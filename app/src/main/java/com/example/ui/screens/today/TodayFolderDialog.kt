@@ -281,204 +281,22 @@ fun TodayFolderDialog(
                     }
                 }
 
-                // 2. CARD: Aussehen anpassen (identical structure to HabitAppearanceCard)
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = AppCard),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = HabitOrange.copy(alpha = 0.15f),
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_palette),
-                                        contentDescription = null,
-                                        tint = HabitOrange,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = tr(language, "Aussehen anpassen", "გარეგნობის მორგება", "定制视觉外观", "Customize Visuals"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                // 2. CARD: Aussehen anpassen (Icon & Farbe)
+                FolderVisualsCard(
+                    language = language,
+                    activeColor = activeColor,
+                    iconSearchQuery = iconSearchQuery,
+                    onIconSearchQueryChange = { iconSearchQuery = it },
+                    selectedCategoryId = selectedCategoryId,
+                    onSelectCategoryId = { selectedCategoryId = it },
+                    displayIcons = displayIcons,
+                    selectedIcon = selectedIcon,
+                    onSelectIcon = { selectedIcon = it },
+                    selectedColor = selectedColor,
+                    onSelectColor = { selectedColor = it },
+                    nestedScrollConnection = nestedScrollConnection
+                )
 
-                        // Icon selector header & search
-                        Text(
-                            text = tr(language, "Icon auswählen", "ხატულას არჩევა", "选择图标", "Select Icon"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        AppTextField(
-                            value = iconSearchQuery,
-                            onValueChange = { iconSearchQuery = it },
-                            placeholderText = tr(language, "Icon durchsuchen...", "ძიება...", "搜索图标...", "Search icon..."),
-                            leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
-                            },
-                            trailingIcon = {
-                                if (iconSearchQuery.isNotBlank()) {
-                                    IconButton(onClick = { iconSearchQuery = "" }, modifier = Modifier.size(24.dp)) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSecondary, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            },
-                            accentColor = activeColor,
-                            testTag = "input_folder_icon_search"
-                        )
-
-                        // Category Chips for Icons
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(HabitIconMapping.categories) { cat ->
-                                val isCatSelected = selectedCategoryId == cat.id
-                                FilterChip(
-                                    selected = isCatSelected,
-                                    onClick = { selectedCategoryId = cat.id },
-                                    label = {
-                                        Text(
-                                            text = cat.getLocalizedName(language),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isCatSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isCatSelected) Color.White else TextSecondary
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = activeColor,
-                                        selectedLabelColor = Color.White,
-                                        containerColor = ProgressTrack,
-                                        labelColor = TextSecondary
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = isCatSelected,
-                                        selectedBorderColor = activeColor,
-                                        borderColor = AppBorder,
-                                        borderWidth = 1.dp,
-                                        selectedBorderWidth = 1.dp
-                                    ),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                            }
-                        }
-
-                        // Icon Grid Box with nested scroll
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(210.dp)
-                                .background(ProgressTrack, RoundedCornerShape(16.dp))
-                                .border(1.dp, AppBorder, RoundedCornerShape(16.dp))
-                                .padding(8.dp)
-                        ) {
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 48.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .nestedScroll(nestedScrollConnection)
-                            ) {
-                                items(displayIcons) { iconPair ->
-                                    val key = iconPair.first
-                                    val isSelected = selectedIcon == key
-                                    var showTooltip by remember { mutableStateOf(false) }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .background(
-                                                if (isSelected) activeColor.copy(alpha = 0.2f) else AppCard,
-                                                RoundedCornerShape(12.dp)
-                                            )
-                                            .border(
-                                                width = if (isSelected) 2.dp else 1.dp,
-                                                color = if (isSelected) activeColor else AppBorder,
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                            .pointerInput(key) {
-                                                detectTapGestures(
-                                                    onTap = { selectedIcon = key },
-                                                    onLongPress = { showTooltip = true }
-                                                )
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = HabitIconMapping.getIcon(key),
-                                            contentDescription = key,
-                                            tint = if (isSelected) activeColor else TextSecondary,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-
-                                        if (showTooltip) {
-                                            val density = LocalDensity.current
-                                            val offsetInPx = with(density) { -52.dp.roundToPx() }
-                                            Popup(
-                                                alignment = Alignment.TopCenter,
-                                                offset = IntOffset(0, offsetInPx),
-                                                onDismissRequest = { showTooltip = false }
-                                            ) {
-                                                Card(
-                                                    colors = CardDefaults.cardColors(containerColor = AppCard),
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    modifier = Modifier
-                                                        .border(1.dp, AppBorder, RoundedCornerShape(8.dp))
-                                                        .widthIn(max = 200.dp)
-                                                ) {
-                                                    Text(
-                                                        text = HabitIconMapping.getIconLabel(key, language),
-                                                        color = TextPrimary,
-                                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                        textAlign = TextAlign.Center
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = AppBorder, thickness = 1.dp)
-
-                        // Color Selection
-                        Text(
-                            text = tr(language, "Farbe auswählen", "ფერის არჩევა", "选择颜色", "Select Color"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        ColorPaletteSelector(
-                            selectedColorKey = selectedColor,
-                            onColorSelected = { selectedColor = it },
-                            language = language
-                        )
-                    }
-                }
 
                 // 3. CARD: Vorschau (Live Preview Card)
                 Card(

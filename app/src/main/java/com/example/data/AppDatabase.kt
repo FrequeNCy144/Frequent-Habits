@@ -178,7 +178,34 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
     }
 }
 
-@Database(entities = [Habit::class, HabitLog::class, DailyNote::class, TimeCapsuleNote::class, MilestoneReward::class], version = 20, exportSchema = false)
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        safeAddColumn(db, "habits", "syncUuid", "TEXT NOT NULL DEFAULT ''")
+        safeAddColumn(db, "habits", "updatedAt", "INTEGER NOT NULL DEFAULT 0")
+        safeAddColumn(db, "daily_notes", "updatedAt", "INTEGER NOT NULL DEFAULT 0")
+        safeAddColumn(db, "time_capsule_notes", "updatedAt", "INTEGER NOT NULL DEFAULT 0")
+        safeAddColumn(db, "milestone_rewards", "syncUuid", "TEXT NOT NULL DEFAULT ''")
+        safeAddColumn(db, "milestone_rewards", "updatedAt", "INTEGER NOT NULL DEFAULT 0")
+
+        try {
+            db.execSQL("UPDATE habits SET updatedAt = createdAt WHERE updatedAt = 0")
+        } catch (_: Exception) {}
+        try {
+            db.execSQL("UPDATE time_capsule_notes SET updatedAt = createdAt WHERE updatedAt = 0")
+        } catch (_: Exception) {}
+        try {
+            db.execSQL("UPDATE milestone_rewards SET updatedAt = unlockedAt WHERE updatedAt = 0")
+        } catch (_: Exception) {}
+    }
+}
+
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        safeAddColumn(db, "habits", "isAggregateSum", "INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+@Database(entities = [Habit::class, HabitLog::class, DailyNote::class, TimeCapsuleNote::class, MilestoneReward::class], version = 22, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
 
@@ -211,7 +238,9 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_16_17,
                 MIGRATION_17_18,
                 MIGRATION_18_19,
-                MIGRATION_19_20
+                MIGRATION_19_20,
+                MIGRATION_20_21,
+                MIGRATION_21_22
             )
             .fallbackToDestructiveMigration()
             .fallbackToDestructiveMigrationOnDowngrade()

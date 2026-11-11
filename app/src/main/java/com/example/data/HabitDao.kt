@@ -9,7 +9,7 @@ interface HabitDao {
     @Query("SELECT * FROM habits ORDER BY sortOrder ASC, id DESC")
     fun getAllHabits(): Flow<List<Habit>>
 
-    @Query("SELECT * FROM habits")
+    @Query("SELECT * FROM habits ORDER BY sortOrder ASC, id DESC")
     suspend fun getAllHabitsRaw(): List<Habit>
 
     @Query("SELECT * FROM habits WHERE id = :id")
@@ -24,13 +24,13 @@ interface HabitDao {
     @Update
     suspend fun updateHabit(habit: Habit)
 
-    @Query("UPDATE habits SET sortOrder = :order WHERE id = :id")
-    suspend fun updateHabitSortOrder(id: Int, order: Int)
+    @Query("UPDATE habits SET sortOrder = :order, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateHabitSortOrder(id: Int, order: Int, updatedAt: Long = System.currentTimeMillis())
 
     @Transaction
-    suspend fun updateHabitSortOrders(orders: List<Pair<Int, Int>>) {
+    suspend fun updateHabitSortOrders(orders: List<Pair<Int, Int>>, updatedAt: Long = System.currentTimeMillis()) {
         orders.forEach { (id, order) ->
-            updateHabitSortOrder(id, order)
+            updateHabitSortOrder(id, order, updatedAt)
         }
     }
 

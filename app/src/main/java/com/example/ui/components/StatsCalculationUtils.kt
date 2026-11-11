@@ -43,7 +43,7 @@ fun calculateHabitAverageScoreInRange(
     val totalDays = java.time.temporal.ChronoUnit.DAYS.between(effectiveStart, actualEnd) + 1
     if (totalDays <= 0) return 0f
 
-    val step = if (totalDays > 180) 5L else 1L
+    val step = if (totalDays > 60) 7L else if (totalDays > 14) 3L else 1L
     var sum = 0f
     var count = 0
     var curr = effectiveStart
@@ -305,24 +305,25 @@ fun calculateHabitVolumePoints(
 ): List<TrendPoint> {
     val today = java.time.LocalDate.now()
     val points = mutableListOf<TrendPoint>()
-    val habitLogs = logs.filter { it.habitId == habit.id }
+    val habitLogs = if (logs.isNotEmpty() && logs.first().habitId == habit.id && logs.last().habitId == habit.id) logs else logs.filter { it.habitId == habit.id }
 
     when (timeframeIndex) {
         0 -> { // Weekly
             for (i in 5 downTo 0) {
                 val weekStart = today.minusWeeks(i.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
                 val weekEnd = weekStart.plusDays(6)
-                
+                val startStr = weekStart.toString()
+                val endStr = weekEnd.toString()
+
                 var totalCompletions = 0
                 habitLogs.forEach { log ->
-                    val logDate = try { java.time.LocalDate.parse(log.date) } catch (e: Exception) { null }
-                    if (logDate != null && !logDate.isBefore(weekStart) && !logDate.isAfter(weekEnd)) {
+                    if (log.date >= startStr && log.date <= endStr) {
                         if (isLogCompleted(habit, log)) {
                             totalCompletions++
                         }
                     }
                 }
-                
+
                 val weekNum = getWeekOfYear(weekStart)
                 val label = "KW$weekNum"
                 points.add(TrendPoint(label, 0f, totalCompletions))
@@ -333,17 +334,18 @@ fun calculateHabitVolumePoints(
                 val monthDate = today.minusMonths(i.toLong())
                 val startOfMonth = monthDate.withDayOfMonth(1)
                 val endOfMonth = monthDate.withDayOfMonth(monthDate.lengthOfMonth())
-                
+                val startStr = startOfMonth.toString()
+                val endStr = endOfMonth.toString()
+
                 var totalCompletions = 0
                 habitLogs.forEach { log ->
-                    val logDate = try { java.time.LocalDate.parse(log.date) } catch (e: Exception) { null }
-                    if (logDate != null && !logDate.isBefore(startOfMonth) && !logDate.isAfter(endOfMonth)) {
+                    if (log.date >= startStr && log.date <= endStr) {
                         if (isLogCompleted(habit, log)) {
                             totalCompletions++
                         }
                     }
                 }
-                
+
                 val monthName = monthDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
                 points.add(TrendPoint(monthName, 0f, totalCompletions))
             }
@@ -353,17 +355,18 @@ fun calculateHabitVolumePoints(
                 val yearDate = today.minusYears(i.toLong())
                 val startOfYear = yearDate.withDayOfYear(1)
                 val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
-                
+                val startStr = startOfYear.toString()
+                val endStr = endOfYear.toString()
+
                 var totalCompletions = 0
                 habitLogs.forEach { log ->
-                    val logDate = try { java.time.LocalDate.parse(log.date) } catch (e: Exception) { null }
-                    if (logDate != null && !logDate.isBefore(startOfYear) && !logDate.isAfter(endOfYear)) {
+                    if (log.date >= startStr && log.date <= endStr) {
                         if (isLogCompleted(habit, log)) {
                             totalCompletions++
                         }
                     }
                 }
-                
+
                 val yearLabel = yearDate.year.toString()
                 points.add(TrendPoint(yearLabel, 0f, totalCompletions))
             }

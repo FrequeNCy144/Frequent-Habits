@@ -23,7 +23,9 @@ object BackupManager {
         val milestoneRewards = db.habitDao().getAllMilestoneRewardsRaw()
 
         val rootJson = JSONObject()
-        rootJson.put("version", 3)
+        rootJson.put("version", 4)
+
+        val habitMap = habits.associateBy { it.id }
 
         val habitsArray = JSONArray()
         for (habit in habits) {
@@ -72,6 +74,9 @@ object BackupManager {
                     put("completedAt", habit.completedAt)
                 }
                 put("completionNote", habit.completionNote)
+                put("syncUuid", habit.syncUuid)
+                put("isAggregateSum", habit.isAggregateSum)
+                put("updatedAt", habit.updatedAt)
             }
             habitsArray.put(hJson)
         }
@@ -79,9 +84,12 @@ object BackupManager {
 
         val logsArray = JSONArray()
         for (log in logs) {
+            val parentHabit = habitMap[log.habitId]
             val lJson = JSONObject().apply {
                 put("id", log.id)
                 put("habitId", log.habitId)
+                put("habitSyncUuid", parentHabit?.syncUuid ?: "")
+                put("habitName", parentHabit?.name ?: "")
                 put("date", log.date)
                 put("value", log.value.toDouble())
                 put("timestamp", log.timestamp)
@@ -97,6 +105,7 @@ object BackupManager {
             val nJson = JSONObject().apply {
                 put("date", note.date)
                 put("content", note.content)
+                put("updatedAt", note.updatedAt)
             }
             notesArray.put(nJson)
         }
@@ -110,6 +119,7 @@ object BackupManager {
                 put("targetPeriod", tcNote.targetPeriod)
                 put("content", tcNote.content)
                 put("createdAt", tcNote.createdAt)
+                put("updatedAt", tcNote.updatedAt)
             }
             timeCapsuleArray.put(tcJson)
         }
@@ -117,9 +127,11 @@ object BackupManager {
 
         val milestoneArray = JSONArray()
         for (mReward in milestoneRewards) {
+            val parentHabit = habitMap[mReward.habitId]
             val mJson = JSONObject().apply {
                 put("id", mReward.id)
                 put("habitId", mReward.habitId)
+                put("habitSyncUuid", parentHabit?.syncUuid ?: "")
                 put("rewardText", mReward.rewardText)
                 put("description", mReward.description)
                 put("isRedeemed", mReward.isRedeemed)
@@ -127,6 +139,8 @@ object BackupManager {
                 put("conditionType", mReward.conditionType)
                 put("conditionValue", mReward.conditionValue)
                 put("trophyId", mReward.trophyId)
+                put("syncUuid", mReward.syncUuid)
+                put("updatedAt", mReward.updatedAt)
             }
             milestoneArray.put(mJson)
         }
@@ -192,13 +206,34 @@ object BackupManager {
             } catch (e: Exception) {
                 put("saved_habit_folders", JSONArray())
             }
+            put("settings_updated_at", prefs.getLong("settings_updated_at", System.currentTimeMillis()))
         }
         rootJson.put("settings", settingsJson)
+        val loadedFolders = com.example.data.FolderStorageHelper.loadFolders(context)
+        val rootFoldersArray = JSONArray()
+        for (folder in loadedFolders) {
+            rootFoldersArray.put(JSONObject().apply {
+                put("id", folder.id)
+                put("name", folder.name)
+                put("icon", folder.icon)
+                put("color", folder.color)
+                put("isCollapsed", folder.isCollapsed)
+                put("sortOrder", folder.sortOrder)
+                put("syncUuid", folder.syncUuid)
+                put("updatedAt", folder.updatedAt)
+            })
+        }
+        rootJson.put("folders", rootFoldersArray)
+        rootJson.put("tombstones", com.example.data.sync.SyncTombstoneManager.exportTombstonesToJson(context))
 
         rootJson.toString(2)
     }
 
-    suspend fun restoreDatabaseFromJson(context: Context, jsonString: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restoreDatabaseFromJson(
+        context: Context,
+        jsonString: String,
+        preserveDevicePreferences: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             val cleanJson = jsonString.trim().removePrefix("\uFEFF")
             val rootJson = if (cleanJson.startsWith("{")) JSONObject(cleanJson) else JSONObject()
@@ -224,6 +259,7 @@ object BackupManager {
 
             for (i in 0 until habitsArray.length()) {
                 val hJson = habitsArray.getJSONObject(i)
+                val rawUuid = hJson.optString("syncUuid", "")
                 val habit = Habit(
                     id = hJson.getInt("id"),
                     name = hJson.getString("name"),
@@ -258,7 +294,10 @@ object BackupManager {
                     challengeSuccessRate = hJson.optInt("challengeSuccessRate", 90),
                     isCompletedGoal = hJson.optBoolean("isCompletedGoal", false),
                     completedAt = if (hJson.has("completedAt") && !hJson.isNull("completedAt")) hJson.getLong("completedAt") else null,
-                    completionNote = hJson.optString("completionNote", "")
+                    completionNote = hJson.optString("completionNote", ""),
+                    syncUuid = if (rawUuid.isNotBlank()) rawUuid else java.util.UUID.randomUUID().toString(),
+                    isAggregateSum = hJson.optBoolean("isAggregateSum", false),
+                    updatedAt = hJson.optLong("updatedAt", hJson.optLong("createdAt", System.currentTimeMillis()))
                 )
                 db.habitDao().insertHabit(habit)
             }
@@ -282,7 +321,8 @@ object BackupManager {
                     val nJson = notesArray.getJSONObject(i)
                     val note = DailyNote(
                         date = nJson.getString("date"),
-                        content = nJson.getString("content")
+                        content = nJson.getString("content"),
+                        updatedAt = nJson.optLong("updatedAt", System.currentTimeMillis())
                     )
                     db.habitDao().insertDailyNote(note)
                 }
@@ -296,7 +336,8 @@ object BackupManager {
                         type = tcJson.getString("type"),
                         targetPeriod = tcJson.getString("targetPeriod"),
                         content = tcJson.getString("content"),
-                        createdAt = tcJson.optLong("createdAt", System.currentTimeMillis())
+                        createdAt = tcJson.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = tcJson.optLong("updatedAt", tcJson.optLong("createdAt", System.currentTimeMillis()))
                     )
                     db.habitDao().insertTimeCapsuleNote(tcNote)
                 }
@@ -314,10 +355,19 @@ object BackupManager {
                         unlockedAt = mJson.optLong("unlockedAt", 0L),
                         conditionType = mJson.optString("conditionType", ""),
                         conditionValue = mJson.optInt("conditionValue", 0),
-                        trophyId = mJson.optString("trophyId", "")
+                        trophyId = mJson.optString("trophyId", ""),
+                        syncUuid = mJson.optString("syncUuid", "").ifBlank { java.util.UUID.randomUUID().toString() },
+                        updatedAt = mJson.optLong("updatedAt", System.currentTimeMillis())
                     )
                     db.habitDao().insertMilestoneReward(mReward)
                 }
+            }
+
+            // Restore tombstones
+            val tombstonesArray = rootJson.optJSONArray("tombstones")
+            if (tombstonesArray != null) {
+                val tombstones = com.example.data.sync.SyncTombstoneManager.parseTombstonesFromJson(tombstonesArray)
+                com.example.data.sync.SyncTombstoneManager.mergeRemoteTombstones(context, tombstones)
             }
 
             if (settingsJson != null) {
@@ -343,9 +393,12 @@ object BackupManager {
                 }
 
                 if (settingsJson.has("language")) editor.putString("language", settingsJson.optString("language", "en"))
-                if (settingsJson.has("accent_color_name")) editor.putString("accent_color_name", settingsJson.optString("accent_color_name", "PURPLE"))
-                if (settingsJson.has("dark_mode_enabled")) editor.putBoolean("dark_mode_enabled", settingsJson.optBoolean("dark_mode_enabled", true))
-                if (settingsJson.has("widget_opacity")) editor.putFloat("widget_opacity", settingsJson.optDouble("widget_opacity", 1.0).toFloat())
+                if (!preserveDevicePreferences) {
+                    if (settingsJson.has("accent_color_name")) editor.putString("accent_color_name", settingsJson.optString("accent_color_name", "PURPLE"))
+                    if (settingsJson.has("dark_mode_enabled")) editor.putBoolean("dark_mode_enabled", settingsJson.optBoolean("dark_mode_enabled", true))
+                    if (settingsJson.has("theme_mode")) editor.putString("theme_mode", settingsJson.optString("theme_mode", "SYSTEM"))
+                    if (settingsJson.has("widget_opacity")) editor.putFloat("widget_opacity", settingsJson.optDouble("widget_opacity", 1.0).toFloat())
+                }
                 if (settingsJson.has("vibration_enabled")) editor.putBoolean("vibration_enabled", settingsJson.optBoolean("vibration_enabled", true))
                 if (settingsJson.has("info_cards_enabled")) editor.putBoolean("info_cards_enabled", settingsJson.optBoolean("info_cards_enabled", true))
                 if (settingsJson.has("colored_folder_cards_enabled")) editor.putBoolean("colored_folder_cards_enabled", settingsJson.optBoolean("colored_folder_cards_enabled", true))
@@ -360,6 +413,7 @@ object BackupManager {
                 if (settingsJson.has("smart_insight_dismissed_date")) editor.putString("smart_insight_dismissed_date", settingsJson.optString("smart_insight_dismissed_date", ""))
                 if (settingsJson.has("has_onboarded")) editor.putBoolean("has_onboarded", settingsJson.optBoolean("has_onboarded", false))
                 if (settingsJson.has("current_perfect_streak")) editor.putInt("current_perfect_streak", settingsJson.optInt("current_perfect_streak", 0))
+                if (settingsJson.has("settings_updated_at")) editor.putLong("settings_updated_at", settingsJson.optLong("settings_updated_at", System.currentTimeMillis()))
 
                 val dismissedArr = settingsJson.optJSONArray("dismissed_reviews")
                 if (dismissedArr != null) {
@@ -379,14 +433,31 @@ object BackupManager {
                     editor.putStringSet("known_unlocked_achievement_ids", set)
                 }
 
-                if (settingsJson.has("saved_habit_folders")) {
-                    val folderArray = settingsJson.optJSONArray("saved_habit_folders")
-                    if (folderArray != null) {
-                        editor.putString("saved_habit_folders", folderArray.toString())
+                val rootFolders = rootJson.optJSONArray("folders")
+                val settingsFolders = settingsJson.optJSONArray("saved_habit_folders")
+                val folderArray = rootFolders ?: settingsFolders
+                if (folderArray != null) {
+                    val folderList = mutableListOf<HabitFolder>()
+                    for (f in 0 until folderArray.length()) {
+                        val fObj = folderArray.getJSONObject(f)
+                        folderList.add(
+                            HabitFolder(
+                                id = fObj.optInt("id", 0),
+                                name = fObj.optString("name", "Ordner"),
+                                icon = fObj.optString("icon", "folder"),
+                                color = fObj.optString("color", "purple"),
+                                isCollapsed = fObj.optBoolean("isCollapsed", false),
+                                sortOrder = fObj.optInt("sortOrder", f),
+                                syncUuid = fObj.optString("syncUuid", "").ifBlank { java.util.UUID.randomUUID().toString() },
+                                updatedAt = fObj.optLong("updatedAt", System.currentTimeMillis())
+                            )
+                        )
                     }
+                    com.example.data.FolderStorageHelper.saveFolders(context, folderList)
                 }
 
                 editor.apply()
+                com.example.data.FolderStorageHelper.init(context)
 
                 if (settingsJson.has("user_saved_color_slots")) {
                     val colorPrefs = context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
@@ -409,191 +480,23 @@ object BackupManager {
         }
     }
 
-    suspend fun restoreDatabaseFromInputStream(context: Context, inputStream: java.io.InputStream): Boolean = withContext(Dispatchers.IO) {
-        restoreDatabaseFromInputStreamDetailed(context, inputStream).first
-    }
+    suspend fun restoreDatabaseFromInputStream(context: Context, inputStream: java.io.InputStream): Boolean =
+        BackupArchiveHelper.restoreDatabaseFromInputStream(context, inputStream)
 
-    suspend fun restoreDatabaseFromInputStreamDetailed(context: Context, inputStream: java.io.InputStream): Pair<Boolean, String> = withContext(Dispatchers.IO) {
-        try {
-            val bytes = inputStream.readBytes()
-            if (bytes.isEmpty()) return@withContext Pair(false, "Datei ist leer (0 Bytes)")
+    suspend fun restoreDatabaseFromInputStreamDetailed(context: Context, inputStream: java.io.InputStream): Pair<Boolean, String> =
+        BackupArchiveHelper.restoreDatabaseFromInputStreamDetailed(context, inputStream)
 
-            var jsonString: String? = null
+    suspend fun exportBackupToOutputStream(context: Context, outputStream: java.io.OutputStream): Boolean =
+        BackupArchiveHelper.exportBackupToOutputStream(context, outputStream)
 
-            // 1. Try reading as ZIP archive
-            try {
-                val zis = java.util.zip.ZipInputStream(bytes.inputStream())
-                var entry = zis.nextEntry
-                var hasZipEntries = false
-                val audioDir = java.io.File(context.filesDir, "audios")
-                if (!audioDir.exists()) audioDir.mkdirs()
+    suspend fun createBackupZipFile(context: Context): java.io.File =
+        BackupArchiveHelper.createBackupZipFile(context)
 
-                while (entry != null) {
-                    hasZipEntries = true
-                    val entryName = entry.name
-                    val isJsonEntry = entryName.equals("backup.json", ignoreCase = true) ||
-                            entryName.endsWith(".json", ignoreCase = true)
+    suspend fun exportBackupToUri(context: Context, targetUri: Uri): Boolean =
+        BackupArchiveHelper.exportBackupToUri(context, targetUri)
 
-                    if (isJsonEntry && jsonString == null) {
-                        val baos = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(4096)
-                        var n: Int
-                        while (zis.read(buf).also { n = it } > 0) {
-                            baos.write(buf, 0, n)
-                        }
-                        jsonString = baos.toString(Charsets.UTF_8.name())
-                    } else if (entryName.startsWith("audios/")) {
-                        val audioFileName = entryName.removePrefix("audios/")
-                        if (audioFileName.isNotEmpty()) {
-                            val destFile = java.io.File(audioDir, audioFileName)
-                            destFile.outputStream().use { os ->
-                                val buf = ByteArray(4096)
-                                var n: Int
-                                while (zis.read(buf).also { n = it } > 0) {
-                                    os.write(buf, 0, n)
-                                }
-                            }
-                        }
-                    }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
-                }
-                zis.close()
-                if (!hasZipEntries) jsonString = null
-            } catch (e: Exception) {
-                jsonString = null
-            }
-
-            // 2. Fallback to plain JSON string if not a ZIP archive or if ZIP extraction didn't yield jsonString
-            if (jsonString == null) {
-                jsonString = String(bytes, Charsets.UTF_8)
-            }
-
-            val success = restoreDatabaseFromJson(context, jsonString)
-            if (success) {
-                Pair(true, "OK")
-            } else {
-                Pair(false, "Ungültiges JSON-Format")
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Pair(false, e.localizedMessage ?: "Wiederherstellungsfehler")
-        }
-    }
-
-    suspend fun exportBackupToOutputStream(context: Context, outputStream: java.io.OutputStream): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val jsonContent = exportDatabaseToJson(context)
-            val audioFiles = com.example.ui.components.AudioSoundscapeManager.listImportedAudios(context)
-
-            val zos = java.util.zip.ZipOutputStream(outputStream)
-            // 1. Write backup.json
-            zos.putNextEntry(java.util.zip.ZipEntry("backup.json"))
-            zos.write(jsonContent.toByteArray(Charsets.UTF_8))
-            zos.closeEntry()
-
-            // 2. Write custom audio files
-            audioFiles.forEach { aFile ->
-                try {
-                    zos.putNextEntry(java.util.zip.ZipEntry("audios/${aFile.name}"))
-                    aFile.inputStream().use { input ->
-                        input.copyTo(zos)
-                    }
-                    zos.closeEntry()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-            zos.close()
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
-    suspend fun createBackupZipFile(context: Context): java.io.File = withContext(Dispatchers.IO) {
-        val backupDir = java.io.File(context.cacheDir, "backups")
-        if (!backupDir.exists()) backupDir.mkdirs()
-        val sdf = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US)
-        val file = java.io.File(backupDir, "backup_frequent_habits_${sdf.format(Date())}.zip")
-        file.outputStream().use { os ->
-            exportBackupToOutputStream(context, os)
-        }
-        file
-    }
-
-    suspend fun exportBackupToUri(context: Context, targetUri: Uri): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val success = context.contentResolver.openOutputStream(targetUri)?.use { os ->
-                exportBackupToOutputStream(context, os)
-            } ?: false
-            if (success) {
-                val timeStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-                context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("last_backup_time", timeStr)
-                    .apply()
-            }
-            success
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
-    suspend fun performBackup(context: Context, treeUriStr: String): Boolean = withContext(Dispatchers.IO) {
-        if (treeUriStr.isEmpty()) return@withContext false
-        try {
-            val treeUri = Uri.parse(treeUriStr)
-            val rootFolder = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext false
-            if (!rootFolder.exists() || !rootFolder.canWrite()) return@withContext false
-
-            val sdf = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)
-            val dateStr = sdf.format(Date())
-            val filename = "backup_frequent_habits_$dateStr.zip"
-
-            val backupFile = rootFolder.createFile("application/zip", filename) ?: return@withContext false
-            val success = context.contentResolver.openOutputStream(backupFile.uri)?.use { os ->
-                exportBackupToOutputStream(context, os)
-            } ?: false
-
-            if (!success) return@withContext false
-
-            // Cleanup oldest backups if count > 3
-            val files = rootFolder.listFiles()
-            val backupFiles = mutableListOf<DocumentFile>()
-            if (files != null) {
-                for (file in files) {
-                    if (file.isFile) {
-                        val name = file.name
-                        if (name != null && name.startsWith("backup_frequent_habits_") && (name.endsWith(".zip") || name.endsWith(".json"))) {
-                            backupFiles.add(file)
-                        }
-                    }
-                }
-            }
-            backupFiles.sortBy { it.name }
-
-            if (backupFiles.size > 3) {
-                val toDeleteCount = backupFiles.size - 3
-                for (i in 0 until toDeleteCount) {
-                    backupFiles[i].delete()
-                }
-            }
-
-            val timeStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-            context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-                .edit()
-                .putString("last_backup_time", timeStr)
-                .apply()
-
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
+    suspend fun performBackup(context: Context, treeUriStr: String): Boolean =
+        BackupArchiveHelper.performBackup(context, treeUriStr)
 
     fun getLastBackupTime(context: Context): String {
         val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)

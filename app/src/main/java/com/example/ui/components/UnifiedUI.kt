@@ -54,6 +54,7 @@ fun AppTextField(
     unfocusedBorderColor: Color = AppBorder,
     focusedTextColor: Color = TextPrimary,
     unfocusedTextColor: Color = TextPrimary,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     fillMaxWidth: Boolean = true,
     testTag: String? = null
 ) {
@@ -71,6 +72,7 @@ fun AppTextField(
         singleLine = singleLine,
         maxLines = maxLines,
         minLines = minLines,
+        visualTransformation = visualTransformation,
         modifier = modifier
             .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),

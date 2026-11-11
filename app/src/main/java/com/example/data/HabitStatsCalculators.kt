@@ -50,14 +50,19 @@ fun calculateTargetPeriodStats(habit: Habit, logs: List<HabitLog>): HabitTargetS
     fun getTargetCount(start: java.time.LocalDate, end: java.time.LocalDate): Float {
         return when (habit.frequency) {
             "TIMES_WEEKLY" -> {
-                val timesWeekly = habit.specificDays.toIntOrNull() ?: 3
+                val timesWeekly = habit.getPeriodicTargetCount(3)
                 val daysInPeriod = getDaysInPeriod(start, end)
                 (timesWeekly * (daysInPeriod / 7f))
             }
             "TIMES_MONTHLY" -> {
-                val timesMonthly = habit.specificDays.toIntOrNull() ?: 15
+                val timesMonthly = habit.getPeriodicTargetCount(15)
                 val daysInPeriod = getDaysInPeriod(start, end)
                 (timesMonthly * (daysInPeriod / 30f))
+            }
+            "TIMES_YEARLY" -> {
+                val timesYearly = habit.getPeriodicTargetCount(50)
+                val daysInPeriod = getDaysInPeriod(start, end)
+                (timesYearly * (daysInPeriod / 365f))
             }
             else -> {
                 getScheduledDaysCount(start, end).toFloat()
@@ -166,9 +171,6 @@ object StreakCalculator {
             }
         }
 
-        if (todayEpoch - oldestStartEpoch > 365) {
-            oldestStartEpoch = todayEpoch - 365
-        }
 
         if (oldestStartEpoch > todayEpoch) return PerfectDaysStats(0, 0, 0, 0)
 
@@ -200,7 +202,7 @@ object StreakCalculator {
             var checkedAnyOnDay = false
 
             activeHabits.forEach { habit ->
-                if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY") {
+                if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
                     return@forEach
                 }
                 val log = dayLogs[habit.id]
@@ -266,9 +268,10 @@ fun calculateHabitStrength(habit: Habit, logs: List<HabitLog>, todayStr: String?
         try { java.time.LocalDate.parse(it.date).toEpochDay().toInt() } catch (e: Exception) { 0 }
     }.toSet()
     
-    if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY") {
+    if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
         val isWeekly = habit.frequency == "TIMES_WEEKLY"
-        val targetTimes = habit.specificDays.toIntOrNull() ?: if (isWeekly) 3 else 15
+        val isMonthly = habit.frequency == "TIMES_MONTHLY"
+        val targetTimes = habit.getPeriodicTargetCount(if (isWeekly) 3 else if (isMonthly) 15 else 50)
         val activeDays = ((System.currentTimeMillis() - validStartMillis) / (24 * 3600 * 1000) + 1).coerceAtLeast(1)
 
         if (habit.isNegative) {
@@ -307,15 +310,18 @@ fun calculateHabitStrength(habit: Habit, logs: List<HabitLog>, todayStr: String?
             if (habit.type == "NUMBER") {
                 val actualSum = habitLogs.filter { it.date >= limitSdfStr && !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
                 val targetPerPeriod = habit.targetValue
-                val expectedSum = if (isWeekly) targetPerPeriod * 4f else targetPerPeriod
+                val expectedSum = if (isWeekly) targetPerPeriod * 4f else if (isMonthly) targetPerPeriod else (targetPerPeriod / 12f)
                 return if (expectedSum > 0f) ((actualSum / expectedSum) * 100).toInt().coerceIn(0, 100) else 100
             } else {
                 val expectedCompletions = if (isWeekly) {
                     val activeWeeks = (activeDays / 7.0).coerceAtMost(4.0).coerceAtLeast(1.0)
                     (activeWeeks * targetTimes).toInt().coerceAtLeast(1)
-                } else {
+                } else if (isMonthly) {
                     val activeMonths = (activeDays / 30.0).coerceAtMost(1.0).coerceAtLeast(1.0)
                     (activeMonths * targetTimes).toInt().coerceAtLeast(1)
+                } else {
+                    val activePortionOfYear = (28.0 / 365.0)
+                    (activePortionOfYear * targetTimes).toInt().coerceAtLeast(1)
                 }
 
                 val completedInLastPeriod = habitLogs.filter { log ->

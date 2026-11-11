@@ -519,18 +519,29 @@ fun StatsScreen(
         if (showReviewExplanation) {
             ExplanationDialog(
                 title = tr(language, "Rückblicke & Berichte", "მიმოხილვები და ანგარიშები", "回顾与报告", "Reviews & Reports"),
-                explanation = if (language == "de") 
+                explanation = tr(
+                    language,
                     """Rückblicke sind Zusammenfassungen deiner Gewohnheiten.
 
 • Sie werden immer am 1. Tag des Folgemonats bzw. Folgejahres freigeschaltet.
 • Der Score ist der Durchschnitt aller Habit-Stärken zu diesem Zeitpunkt.
-• Du kannst Monats- und Jahresrückblicke einzeln in den Einstellungen aktivieren."""
-                else 
+• Du kannst Monats- und Jahresrückblicke einzeln in den Einstellungen aktivieren.""",
+                    """მიმოხილვები არის შენი ჩვევების პროგრესის შეჯამება.
+
+• ის განბლოკილია მომდევნო თვის ან წლის პირველ დღეს.
+• ქულა არის იმ დროისთვის ყველა ჩვევის ძალის საშუალო.
+• შეგიძლია პარამეტრებიდან ცალ-ცალკე ჩართო ყოველთვიური და ყოველწლიური მიმოხილვა.""",
+                    """回顾是您习惯精进的总结。
+
+• 它们总是在下个月或下一年的第一天解锁。
+• 得分是当时所有习惯强度的平均值。
+• 您可以在设置中分别开启月度或年度回顾。""",
                     """Reviews are summaries of your habit progress.
 
 • They are unlocked on the 1st day of the following month or year.
 • The score is the average of all habit strengths at that time.
-• You can toggle Monthly and Yearly reviews independently in settings.""",
+• You can toggle Monthly and Yearly reviews independently in settings."""
+                ),
                 onDismiss = { showReviewExplanation = false }
             )
         }
@@ -562,63 +573,20 @@ fun StatsScreen(
             )
         }
 
-        if (longPressedHabit != null) {
-            val habit = longPressedHabit!!
-            HabitActionBottomSheet(
-                habit = habit,
-                language = language,
-                isPausedOnSelectedDate = false,
-                isMinimalViableOnSelectedDate = false,
-                onTogglePause = {
-                    viewModel.togglePauseHabit(habit.id)
-                    longPressedHabit = null
-                },
-                onToggleMinimalViable = {
-                    viewModel.toggleMinimalViableHabit(habit.id)
-                    longPressedHabit = null
-                },
-                onEditHabit = {
-                    val h = habit
-                    longPressedHabit = null
-                    onEditHabit?.invoke(h)
-                },
-                onArchiveHabit = {
-                    showArchiveConfirmHabit = habit
-                    longPressedHabit = null
-                },
-                onDeleteHabit = {
-                    showDeleteConfirmHabit = habit
-                    longPressedHabit = null
-                },
-                allFolders = allFolders,
-                onMoveToFolder = { newFolderId ->
-                    viewModel.updateHabit(habit.copy(folderId = newFolderId))
-                    longPressedHabit = null
-                },
-                onStartReorder = {
-                    longPressedHabit = null
-                    onReorderClick?.invoke()
-                },
-                onDismiss = { longPressedHabit = null }
-            )
-        }
-
-        showDeleteConfirmHabit?.let { habitToDelete ->
-            TodayDeleteConfirmDialog(
-                habit = habitToDelete,
-                viewModel = viewModel,
-                language = language,
-                onDismiss = { showDeleteConfirmHabit = null }
-            )
-        }
-
-        showArchiveConfirmHabit?.let { habitToArchive ->
-            TodayArchiveConfirmDialog(
-                habit = habitToArchive,
-                viewModel = viewModel,
-                language = language,
-                onDismiss = { showArchiveConfirmHabit = null }
-            )
-        }
+        com.example.ui.screens.stats.StatsHabitActionDialogs(
+            longPressedHabit = longPressedHabit,
+            showDeleteConfirmHabit = showDeleteConfirmHabit,
+            showArchiveConfirmHabit = showArchiveConfirmHabit,
+            allFolders = allFolders,
+            viewModel = viewModel,
+            language = language,
+            onDismissBottomSheet = { longPressedHabit = null },
+            onEditHabit = onEditHabit,
+            onReorderClick = onReorderClick,
+            onDismissDeleteDialog = { showDeleteConfirmHabit = null },
+            onDismissArchiveDialog = { showArchiveConfirmHabit = null },
+            onRequestDelete = { showDeleteConfirmHabit = it },
+            onRequestArchive = { showArchiveConfirmHabit = it }
+        )
     }
 }

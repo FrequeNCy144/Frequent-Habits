@@ -62,6 +62,8 @@ fun OverallPerfectDaysCard(
         if (perfectDaysStats.perfectDaysStreak == 1) "Day" else "Days"
     )
 
+    val isEInk = LocalEInkMode.current
+
     // Row of 2 streak cards (Aktuelle Serie & Beste Serie) matching HabitDetailScreen design
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -74,8 +76,8 @@ fun OverallPerfectDaysCard(
             modifier = Modifier
                 .weight(1f)
                 .border(
-                    1.dp,
-                    AppBorder,
+                    if (isEInk) 1.5.dp else 1.2.dp,
+                    if (isEInk) Color(0xFF111115) else AppBorder,
                     RoundedCornerShape(20.dp)
                 )
         ) {
@@ -142,8 +144,8 @@ fun OverallPerfectDaysCard(
             modifier = Modifier
                 .weight(1f)
                 .border(
-                    1.dp,
-                    AppBorder,
+                    if (isEInk) 1.5.dp else 1.2.dp,
+                    if (isEInk) Color(0xFF111115) else AppBorder,
                     RoundedCornerShape(20.dp)
                 )
         ) {

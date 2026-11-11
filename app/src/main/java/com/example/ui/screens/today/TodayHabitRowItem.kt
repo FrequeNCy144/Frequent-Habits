@@ -105,7 +105,12 @@ fun TodayHabitRowItem(
             isWeeklyNumeric = uiItem.isWeeklyNumeric,
             weeklySum = uiItem.weeklySum,
             isMonthlyNumeric = uiItem.isMonthlyNumeric,
-            monthlySum = uiItem.monthlySum
+            monthlySum = uiItem.monthlySum,
+            isYearlyTargetReached = uiItem.isYearlyTargetReached,
+            yearlyLoggedCount = uiItem.yearlyLoggedCount,
+            yearlyTargetCount = uiItem.yearlyTargetCount,
+            isYearlyNumeric = uiItem.isYearlyNumeric,
+            yearlySum = uiItem.yearlySum
         )
     }
 

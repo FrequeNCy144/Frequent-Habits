@@ -50,7 +50,13 @@ data class Habit(
     val challengeMode: String = "ACCUMULATE", // "ACCUMULATE", "STREAK", "SUCCESS_RATE"
     @ColumnInfo(defaultValue = "90")
     val challengeSuccessRate: Int = 90, // e.g. 90%
-    val folderId: Int? = null
+    val folderId: Int? = null,
+    @ColumnInfo(defaultValue = "''")
+    val syncUuid: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val isAggregateSum: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(
@@ -80,7 +86,9 @@ data class HabitLog(
 @Immutable
 data class DailyNote(
     @PrimaryKey val date: String, // format: "yyyy-MM-dd"
-    val content: String
+    val content: String,
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "time_capsule_notes")
@@ -90,7 +98,9 @@ data class TimeCapsuleNote(
     val type: String, // "MONTHLY" or "YEARLY"
     val targetPeriod: String, // format: "yyyy-MM" or "yyyy"
     val content: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(
@@ -113,7 +123,11 @@ data class MilestoneReward(
     val unlockedAt: Long = 0L,
     val conditionType: String = "", // "STREAK", "COMPLETIONS", "TROPHY_COUPLED"
     val conditionValue: Int = 0, // e.g., 30 for 30 completions
-    val trophyId: String = "" // if conditionType == "TROPHY_COUPLED", e.g., "STREAK_BRONZE"
+    val trophyId: String = "", // if conditionType == "TROPHY_COUPLED", e.g., "STREAK_BRONZE"
+    @ColumnInfo(defaultValue = "''")
+    val syncUuid: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = System.currentTimeMillis()
 ) : java.io.Serializable
 
 @Immutable
@@ -192,7 +206,7 @@ data class PerfectDaysStats(
     val totalCompletionRate: Int = 0
 )
 
-fun isHabitActiveOnDate(habit: Habit, dateStr: String): Boolean {
+fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = null): Boolean {
     if (habit.isArchived) return false
     if (habit.isCompletedGoal) {
         val compDateStr = habit.completedAt?.let {
@@ -214,16 +228,85 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String): Boolean {
     }
 
     return when (habit.frequency) {
-        "DAILY", "TIMES_WEEKLY", "TIMES_MONTHLY" -> true
+        "DAILY", "TIMES_WEEKLY", "TIMES_MONTHLY", "TIMES_YEARLY" -> true
         "INTERVAL" -> {
-            val n = (habit.specificDays.toIntOrNull() ?: 2).coerceAtLeast(1)
-            val daysBetween = java.time.temporal.ChronoUnit.DAYS.between(startLocalDate, date)
-            daysBetween >= 0 && daysBetween % n == 0L
+            val raw = habit.specificDays
+            val isAlternate = raw.contains(":alternate")
+            val daysPart = if (raw.contains(":")) raw.substringBefore(":") else raw
+            val n = (daysPart.toIntOrNull() ?: 2).coerceAtLeast(1)
+
+            if (isAlternate) {
+                // Starr / Alternate: Exakt alle N Tage ab Startdatum
+                val daysBetween = java.time.temporal.ChronoUnit.DAYS.between(startLocalDate, date)
+                daysBetween >= 0 && daysBetween % n == 0L
+            } else {
+                // Flexibel: Fällig nach N Tagen seit letztem Abschluss, bleibt danach täglich aktiv bis erledigt
+                if (logs != null) {
+                    val completedDatesBefore = logs
+                        .filter { it.habitId == habit.id && it.date < dateStr && isLogCompleted(habit, it) }
+                        .mapNotNull {
+                            try { java.time.LocalDate.parse(it.date) } catch (_: Exception) { null }
+                        }
+                    val lastCompleted = completedDatesBefore.maxOrNull()
+                    val anchorDate = if (lastCompleted != null && lastCompleted.isAfter(startLocalDate)) {
+                        lastCompleted
+                    } else {
+                        startLocalDate
+                    }
+                    val daysSinceAnchor = java.time.temporal.ChronoUnit.DAYS.between(anchorDate, date)
+                    if (lastCompleted == null) {
+                        // Noch nie abgeschlossen -> Fällig ab Startdatum
+                        daysSinceAnchor >= 0
+                    } else {
+                        // Nach letztem Abschluss: Erst nach N Tagen fällig, dann jeden Tag bis erledigt
+                        daysSinceAnchor >= n
+                    }
+                } else {
+                    // Fallback wenn keine Logs übergeben wurden (z. B. einfache Datumsprüfung)
+                    val daysBetween = java.time.temporal.ChronoUnit.DAYS.between(startLocalDate, date)
+                    daysBetween >= 0 && daysBetween % n == 0L
+                }
+            }
         }
         "SPECIFIC" -> {
-            val isoDayNum = date.dayOfWeek.value // Monday = 1, ..., Sunday = 7
-            val specList = habit.specificDays.split(",").mapNotNull { it.trim().toIntOrNull() }
-            specList.contains(isoDayNum)
+            val spec = habit.specificDays
+            when {
+                spec.startsWith("month:") -> {
+                    val daysStr = spec.removePrefix("month:")
+                    val dayOfMonth = date.dayOfMonth
+                    val lastDayOfMonth = date.lengthOfMonth()
+                    val targetDays = daysStr.split(",").map { it.trim() }
+                    targetDays.any { t ->
+                        if (t == "L" || t == "last" || t == "32") {
+                            dayOfMonth == lastDayOfMonth
+                        } else {
+                            val num = t.toIntOrNull()
+                            if (num != null) {
+                                dayOfMonth == num
+                            } else false
+                        }
+                    }
+                }
+                spec.startsWith("year:") -> {
+                    val datesStr = spec.removePrefix("year:")
+                    val month = date.monthValue
+                    val day = date.dayOfMonth
+                    val isLeap = date.isLeapYear
+                    val currentMonthDayStr = String.format(java.util.Locale.US, "%02d-%02d", month, day)
+                    val targetDates = datesStr.split(",").map { it.trim() }
+                    targetDates.any { t ->
+                        if (t == currentMonthDayStr) true
+                        else if (t == "02-29" && !isLeap && month == 2 && day == 28) true
+                        else false
+                    }
+                }
+                else -> {
+                    val rawDays = spec.removePrefix("week:")
+                    val isoDayNum = date.dayOfWeek.value // Monday = 1, ..., Sunday = 7
+                    val specList = rawDays.split(",").mapNotNull { it.trim().toIntOrNull() }
+                    specList.contains(isoDayNum)
+                }
+            }
         }
         else -> true
     }
@@ -258,6 +341,16 @@ fun isLogCompleted(habit: Habit, log: HabitLog?): Boolean {
     }
 }
 
+fun Habit.getPeriodicTargetCount(defaultTarget: Int = 3): Int {
+    val raw = this.specificDays
+    val numStr = if (raw.contains(":")) raw.substringBefore(":") else raw
+    return numStr.toIntOrNull() ?: defaultTarget
+}
+
+fun Habit.isCalendarPeriodicMode(): Boolean {
+    return this.specificDays.contains(":calendar")
+}
+
 fun getLogStatus(habit: Habit, log: HabitLog?, dateStr: String, startSdfStr: String, todayStr: String, isWeeklyTargetReached: Boolean = false): String {
     if (dateStr < startSdfStr || dateStr > todayStr || !isHabitActiveOnDate(habit, dateStr)) {
         return "INACTIVE"
@@ -271,7 +364,7 @@ fun getLogStatus(habit: Habit, log: HabitLog?, dateStr: String, startSdfStr: Str
     if (log != null && isLogCompleted(habit, log)) {
         return "SUCCESS"
     }
-    if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY") {
+    if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
         return if (isWeeklyTargetReached) "SUCCESS" else {
             if (habit.isNegative) "SUCCESS" else if (dateStr == todayStr) "PENDING" else "INACTIVE"
         }
@@ -345,7 +438,12 @@ data class HabitUiItem(
     val isWeeklyNumeric: Boolean = false,
     val weeklySum: Float = 0f,
     val isMonthlyNumeric: Boolean = false,
-    val monthlySum: Float = 0f
+    val monthlySum: Float = 0f,
+    val isYearlyTargetReached: Boolean = false,
+    val yearlyLoggedCount: Int = 0,
+    val yearlyTargetCount: Int = 0,
+    val isYearlyNumeric: Boolean = false,
+    val yearlySum: Float = 0f
 )
 
 @Immutable
@@ -367,7 +465,9 @@ data class HabitFolder(
     val icon: String = "folder",
     val color: String = "purple",
     val isCollapsed: Boolean = false,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val syncUuid: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 typealias HabitWithStats = HabitStatModel

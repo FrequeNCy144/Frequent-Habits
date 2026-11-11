@@ -57,12 +57,13 @@ fun HabitScoreTrendCard(
         calculateHabitTrendPoints(habit, logs, selectedTimeframeIndex)
     }
 
+    val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+            .border(if (isEInk) 1.5.dp else 1.2.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(20.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -92,7 +93,7 @@ fun HabitScoreTrendCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 InfoIconButton(
                     title = tr(language, "Habit Score Trend", "ჩვევების ქულის ტენდენცია", "习惯得分趋势", "Habit Score Trend"),
-                    explanation = if (language == "de") "Zeigt die historische Entwicklung deines Gewohnheits-Scores (0–100) im gewählten Zeitraum." else "Shows the historical progression of your habit strength score (0–100) over time.",
+                    explanation = tr(language, "Zeigt die historische Entwicklung deines Gewohnheits-Scores (0–100) im gewählten Zeitraum.", "აჩვენებს შენი ჩვევის ქულის (0–100) ისტორიულ განვითარებას არჩეულ პერიოდში.", "显示所选时间段内习惯得分（0–100）的历史演变。", "Shows the historical progression of your habit strength score (0–100) over time."),
                     onClick = onInfoClick
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -122,11 +123,11 @@ fun HabitScoreTrendCard(
                 selectedTimeframeIndex = selectedTimeframeIndex,
                 onTimeframeSelected = { selectedTimeframeIndex = it },
                 language = language,
-                customLabels = if (language == "de") {
-                    listOf("Wöchentlich", "Monatlich", "Jährlich")
-                } else {
-                    listOf("Weekly", "Monthly", "Yearly")
-                }
+                customLabels = listOf(
+                    tr(language, "Wöchentlich", "ყოველკვირეული", "每周", "Weekly"),
+                    tr(language, "Monatlich", "ყოველთვიური", "每月", "Monthly"),
+                    tr(language, "Jährlich", "ყოველწლიური", "每年", "Yearly")
+                )
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -385,12 +386,13 @@ fun OverallScoreTrendCard(
         calculateOverallTrendPoints(allHabits, allLogs, selectedTimeframeIndex)
     }
 
+    val isEInkOverall = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+            .border(if (isEInkOverall) 1.5.dp else 1.2.dp, if (isEInkOverall) Color(0xFF111115) else AppBorder, RoundedCornerShape(20.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -420,7 +422,7 @@ fun OverallScoreTrendCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 InfoIconButton(
                     title = tr(language, "Gesamt Score Trend", "საერთო ქულის ტენდენცია", "综合得分趋势", "Overall Score Trend"),
-                    explanation = if (language == "de") "Zeigt die historische Entwicklung deines Gesamt-Konto-Scores (0–100) über alle Gewohnheiten." else "Shows the historical progression of your overall account strength score (0–100) across all habits.",
+                    explanation = tr(language, "Zeigt die historische Entwicklung deines Gesamt-Konto-Scores (0–100) über alle Gewohnheiten.", "აჩვენებს შენი საერთო ანგარიშის ქულის (0–100) ისტორიულ განვითარებას ყველა ჩვევაში.", "显示所有习惯的综合得分（0–100）的历史演变。", "Shows the historical progression of your overall account strength score (0–100) across all habits."),
                     onClick = onInfoClick
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -450,11 +452,11 @@ fun OverallScoreTrendCard(
                 selectedTimeframeIndex = selectedTimeframeIndex,
                 onTimeframeSelected = { selectedTimeframeIndex = it },
                 language = language,
-                customLabels = if (language == "de") {
-                    listOf("Wöchentlich", "Monatlich", "Jährlich")
-                } else {
-                    listOf("Weekly", "Monthly", "Yearly")
-                },
+                customLabels = listOf(
+                    tr(language, "Wöchentlich", "ყოველკვირეული", "每周", "Weekly"),
+                    tr(language, "Monatlich", "ყოველთვიური", "每月", "Monthly"),
+                    tr(language, "Jährlich", "ყოველწლიური", "每年", "Yearly")
+                ),
                 accentColor = accentColor
             )
 

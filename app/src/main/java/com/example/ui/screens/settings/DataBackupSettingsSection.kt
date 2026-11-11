@@ -173,8 +173,8 @@ fun LazyListScope.dataBackupSettingsSection(
                                 Text(
                                     text = tr(
                                         language,
-                                        "Importiere deine gesamte Historie (ZIP) direkt aus dem Loop Habit Tracker, oder lade einzelne CSV-Dateien (Loop, Bull, Custom) hoch.",
-                                        "Import your entire history (ZIP) directly from Loop Habit Tracker, or upload individual CSV files (Loop, Bull, Custom)."
+                                        "Importiere deine gesamte Historie (ZIP) direkt aus Loop Habit Tracker oder HabitBuilder (Olivér Falvai), oder lade CSV-Dateien hoch.",
+                                        "Import your entire history (ZIP) directly from Loop Habit Tracker or HabitBuilder (Olivér Falvai), or upload CSV files."
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
@@ -194,6 +194,16 @@ fun LazyListScope.dataBackupSettingsSection(
                                 }
                             }
                         }
+                    }
+
+                    // Card 2b: WebDAV Cloud-Synchronisation (Nextcloud / NAS / eigener Server)
+                    item {
+                        WebDavSyncSettingsCard(lang = language)
+                    }
+
+                    // Card 2c: Obsidian Daily Notes Integration
+                    item {
+                        ObsidianSettingsCard(viewModel = viewModel, language = language)
                     }
 
                     // Card 3: Lokales SAF Backup & Wiederherstellung

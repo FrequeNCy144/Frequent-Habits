@@ -258,7 +258,7 @@ fun RewardsOverviewSheet(
                                                 Icon(painter = painterResource(id = R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
-                                                    text = if (language == "de") "Link öffnen 🔗" else "Open Link 🔗",
+                                                    text = tr(language, "Link öffnen 🔗", "ბმულის გახსნა 🔗", "打开链接 🔗", "Open Link 🔗"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -418,7 +418,7 @@ fun RewardsOverviewSheet(
                                                     Icon(painter = painterResource(id = R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.size(14.dp))
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
-                                                        text = if (language == "de") "Link öffnen 🔗" else "Open Link 🔗",
+                                                        text = tr(language, "Link öffnen 🔗", "ბმულის გახსნა 🔗", "打开链接 🔗", "Open Link 🔗"),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -463,7 +463,7 @@ fun RewardsOverviewSheet(
                                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                                                     ) {
                                                         Text(
-                                                            text = if (language == "de") "Rückgängig" else "Undo",
+                                                            text = tr(language, "Rückgängig", "გაუქმება", "撤销", "Undo"),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = TextSecondary
                                                         )

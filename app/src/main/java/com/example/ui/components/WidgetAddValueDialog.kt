@@ -70,8 +70,15 @@ fun WidgetAddValueDialog(
         // Loading state
     } else if (habitToLog != null) {
         val habit = habitToLog!!
-        val existingLog = logs.find { it.habitId == habit.id && it.date == selectedDate }
-        val currentValue = existingLog?.value ?: 0f
+        val isNumerical = habit.type == "NUMBER" || habit.type == "NUMERICAL" || (habit.targetValue > 1f && habit.type != "BINARY")
+
+        if (!isNumerical) {
+            LaunchedEffect(Unit) {
+                onDismiss()
+            }
+        } else {
+            val existingLog = logs.find { it.habitId == habit.id && it.date == selectedDate }
+            val currentValue = existingLog?.value ?: 0f
 
         val unitLower = habit.unit.lowercase().trim()
         val isMinutesUnit = unitLower in listOf("minuten", "minutes", "min", "minute", "m")
@@ -160,7 +167,7 @@ fun WidgetAddValueDialog(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
-            containerColor = Color(0xFF14151E),
+            containerColor = AppCard,
             contentColor = TextPrimary,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             dragHandle = {
@@ -283,7 +290,7 @@ fun WidgetAddValueDialog(
                 )
             }
         }
-    } else {
+    } } else {
         LaunchedEffect(Unit) {
             onDismiss()
         }

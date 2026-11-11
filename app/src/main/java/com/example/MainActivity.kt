@@ -157,7 +157,20 @@ class MainActivity : ComponentActivity() {
         }
 
         try { com.example.ui.HabitIconMapping.initSystemAccentColor(this) } catch (_: Throwable) {}
-        enableEdgeToEdge()
+        com.example.data.EInkPreferences.init(applicationContext)
+        val initialEInk = com.example.data.EInkPreferences.isEInkModeEnabled(applicationContext)
+        val initialDark = if (initialEInk) false else {
+            val p = getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+            val mode = p.getString("theme_mode", null)
+            if (mode == "LIGHT") false else if (mode == "DARK") true else p.getBoolean("dark_mode_enabled", true)
+        }
+        val isInitialLightBars = initialEInk || !initialDark
+        try {
+            val barStyle = if (isInitialLightBars) androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) else androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        } catch (_: Throwable) {
+            enableEdgeToEdge()
+        }
 
         var initError: Throwable? = null
         val viewModel = try {
@@ -217,14 +230,20 @@ class MainActivity : ComponentActivity() {
                 try { crashPrefs.edit().remove("last_crash").apply() } catch (_: Throwable) {}
             }
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val eInkEnabled by viewModel.eInkModeEnabled.collectAsStateWithLifecycle()
             val systemInDark = androidx.compose.foundation.isSystemInDarkTheme()
-            val effectiveDarkMode = when (themeMode) {
+            val effectiveDarkMode = if (eInkEnabled) false else when (themeMode) {
                 "DARK" -> true
                 "LIGHT" -> false
                 else -> systemInDark
             }
-            LaunchedEffect(effectiveDarkMode) {
-                com.example.ui.theme.updateThemeColors(effectiveDarkMode)
+            LaunchedEffect(effectiveDarkMode, eInkEnabled) {
+                com.example.ui.theme.updateThemeColors(effectiveDarkMode, isEInk = eInkEnabled)
+                val isLightBars = eInkEnabled || !effectiveDarkMode
+                try {
+                    val barStyle = if (isLightBars) androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) else androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                } catch (_: Throwable) {}
             }
             val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
             LaunchedEffect(accentColorName) {
@@ -234,11 +253,13 @@ class MainActivity : ComponentActivity() {
             val infoCardsEnabled by viewModel.infoCardsEnabled.collectAsStateWithLifecycle()
             CompositionLocalProvider(
                 LocalDarkMode provides effectiveDarkMode,
+                LocalEInkMode provides eInkEnabled,
                 LocalHapticsEnabled provides hapticsEnabled,
                 LocalInfoCardsEnabled provides infoCardsEnabled
             ) {
                 MyApplicationTheme(
                     darkTheme = effectiveDarkMode,
+                    isEInk = eInkEnabled,
                     dynamicColor = accentColorName.equals("SYSTEM", ignoreCase = true)
                 ) {
                     MainAppScreen(viewModel = viewModel)
@@ -261,51 +282,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleWidgetIntent(intent: Intent?, viewModel: HabitsViewModel) {
-        if (intent?.action == "com.example.widget.ACTION_WIDGET_ADD_VALUE") {
-            val habitId = intent.getIntExtra("com.example.widget.EXTRA_HABIT_ID", -1)
-            if (habitId != -1) {
-                viewModel.setPendingWidgetHabitId(habitId)
-            }
-        } else if (intent != null && intent.hasExtra(FocusTimerService.EXTRA_OPEN_HABIT_ID)) {
-            val habitId = intent.getLongExtra(FocusTimerService.EXTRA_OPEN_HABIT_ID, -1L)
-            if (habitId != -1L) {
-                viewModel.setPendingWidgetHabitId(habitId.toInt())
-            }
-            intent.removeExtra(FocusTimerService.EXTRA_OPEN_HABIT_ID)
-        }
+        MainActivityIntentHelper.handleWidgetIntent(intent, viewModel)
     }
 
     private fun handleReviewIntent(intent: Intent?, viewModel: HabitsViewModel) {
-        if (intent != null && intent.hasExtra("OPEN_REVIEW_TYPE")) {
-            val reviewType = intent.getStringExtra("OPEN_REVIEW_TYPE")
-            val year = intent.getIntExtra("REVIEW_YEAR", -1)
-            val month = intent.getIntExtra("REVIEW_MONTH", -1)
-            if (reviewType == "MONTHLY" && year != -1 && month != -1) {
-                viewModel.setDeepLinkReviewMonth(year to month)
-            } else if (reviewType == "YEARLY" && year != -1) {
-                viewModel.setDeepLinkReviewYear(year)
-            }
-            intent.removeExtra("OPEN_REVIEW_TYPE")
-        }
+        MainActivityIntentHelper.handleReviewIntent(intent, viewModel)
     }
-}
-
-@Composable
-fun rememberResumeAnimationTrigger(): Int {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var trigger by remember { mutableIntStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                trigger++
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-    return trigger
 }
 
 @Composable
@@ -480,92 +462,64 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
         }
     }
 
-    if (showStorySlotLockedDialog) {
-        AlertDialog(
-            onDismissRequest = { showStorySlotLockedDialog = false },
-            icon = {
-                Icon(imageVector = Icons.Default.Lock, contentDescription = null, tint = accentColor, modifier = Modifier.size(28.dp))
-            },
-            title = {
-                Text(
-                    text = tr(language, "🔒 Slot gesperrt (Story-Modus)", "🔒 Slot Locked (Story Mode)"),
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            },
-            text = {
-                val activeCount = allHabitsForPopup.filter { !it.isArchived }.size
-                Text(
-                    text = tr(
-                        language,
-                        "Im Story-Modus kannst du erst eine weitere Gewohnheit erstellen, wenn du deinen nächsten Slot freigeschaltet hast:\n\n• Absolviere 30 Tage mit ≥ 85% Erfolgsquote\n• Aktuell: $activeCount / $unlockedStorySlots Slot belegt\n\nDu kannst in den Einstellungen auch jederzeit in das 'Freie Spiel' wechseln.",
-                        "In Story Mode, you can only create another habit once you unlock your next slot:\n\n• Complete 30 days with ≥ 85% success rate\n• Currently: $activeCount / $unlockedStorySlots slot filled\n\nYou can also switch to 'Free Play' in settings at any time."
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showStorySlotLockedDialog = false
-                        navController.navigate("MORE?subpage=appearance") {
-                            launchSingleTop = true
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor)
-                ) {
-                    Text(text = tr(language, "Zu den Einstellungen", "Go to Settings"), color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showStorySlotLockedDialog = false }
-                ) {
-                    Text(text = tr(language, "Verstanden", "Got it"), color = TextSecondary)
-                }
-            },
-            containerColor = AppCard,
-            shape = RoundedCornerShape(20.dp)
-        )
-    }
+    StorySlotLockedDialog(
+        show = showStorySlotLockedDialog,
+        onDismiss = { showStorySlotLockedDialog = false },
+        onNavigateToSettings = {
+            showStorySlotLockedDialog = false
+            navController.navigate("MORE?subpage=appearance") {
+                launchSingleTop = true
+            }
+        },
+        accentColor = accentColor,
+        activeCount = allHabitsForPopup.count { !it.isArchived },
+        unlockedStorySlots = unlockedStorySlots,
+        language = language
+    )
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
             if (currentRoute != null && !currentRoute.startsWith("DETAIL") && currentRoute != "CREATE" && currentRoute != "OVERALL_STATS" && currentRoute != "REORDER" && !currentRoute.startsWith("MORE") && editingHabit == null) {
-                HabitBottomNavigation(
-                    selectedTab = selectedTab,
-                    onTabSelected = { tab ->
-                        if (tab == "STATS" && allHabitsForPopup.none { !it.isArchived }) {
-                            Toast.makeText(
-                                context,
-                                tr(language, "Erstelle zuerst eine Gewohnheit, um Statistiken zu sehen.", "შექმენით ჩვევა ჯერ სტატისტიკის სანახავად.", "请先创建一个习惯以查看统计数据。", "Create a habit first to view statistics."),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            val targetState = when (tab) {
-                                "TODAY" -> todayListState
-                                "STATS" -> statsListState
-                                "PROFILE" -> profileListState
-                                else -> null
-                            }
-                            selectedTab = tab
-                            navController.navigate(tab) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(modifier = Modifier.widthIn(max = 680.dp)) {
+                        HabitBottomNavigation(
+                            selectedTab = selectedTab,
+                            onTabSelected = { tab ->
+                                if (tab == "STATS" && allHabitsForPopup.none { !it.isArchived }) {
+                                    Toast.makeText(
+                                        context,
+                                        tr(language, "Erstelle zuerst eine Gewohnheit, um Statistiken zu sehen.", "შექმენით ჩვევა ჯერ სტატისტიკის სანახავად.", "请先创建一个习惯以查看统计数据。", "Create a habit first to view statistics."),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    val targetState = when (tab) {
+                                        "TODAY" -> todayListState
+                                        "STATS" -> statsListState
+                                        "PROFILE" -> profileListState
+                                        else -> null
+                                    }
+                                    selectedTab = tab
+                                    navController.navigate(tab) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                    coroutineScope.launch {
+                                        targetState?.scrollToItem(0, 0)
+                                    }
                                 }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                            coroutineScope.launch {
-                                targetState?.scrollToItem(0, 0)
-                            }
-                        }
-                    },
-                    onAddClick = handleAddHabit,
-                    language = language
-                )
+                            },
+                            onAddClick = handleAddHabit,
+                            language = language
+                        )
+                    }
+                }
             }
         },
         containerColor = AppBg,
@@ -575,24 +529,31 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .background(AppBg)
-                .padding(top = innerPadding.calculateTopPadding())
+                .padding(top = innerPadding.calculateTopPadding()),
+            contentAlignment = Alignment.TopCenter
         ) {
-            com.example.ui.navigation.MainNavHost(
-                navController = navController,
-                viewModel = viewModel,
-                language = language,
-                profileListState = profileListState,
-                todayListState = todayListState,
-                statsListState = statsListState,
-                editingHabit = editingHabit,
-                onSetEditingHabit = { viewModel.setEditingHabit(it) },
-                showCreateFirstHabitHint = showCreateFirstHabitHint,
-                onSetShowCreateFirstHabitHint = { showCreateFirstHabitHint = it },
-                handleAddHabit = handleAddHabit,
-                allHabitsForPopup = allHabitsForPopup,
-                innerPadding = innerPadding,
-                coroutineScope = coroutineScope
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+            ) {
+                com.example.ui.navigation.MainNavHost(
+                    navController = navController,
+                    viewModel = viewModel,
+                    language = language,
+                    profileListState = profileListState,
+                    todayListState = todayListState,
+                    statsListState = statsListState,
+                    editingHabit = editingHabit,
+                    onSetEditingHabit = { viewModel.setEditingHabit(it) },
+                    showCreateFirstHabitHint = showCreateFirstHabitHint,
+                    onSetShowCreateFirstHabitHint = { showCreateFirstHabitHint = it },
+                    handleAddHabit = handleAddHabit,
+                    allHabitsForPopup = allHabitsForPopup,
+                    innerPadding = innerPadding,
+                    coroutineScope = coroutineScope
+                )
+            }
 
             // Fading overlay at the bottom so content beautifully fades out behind the floating nav bar
             if (currentRoute != null && !currentRoute.startsWith("DETAIL") && currentRoute != "CREATE" && currentRoute != "OVERALL_STATS" && currentRoute != "REORDER" && !currentRoute.startsWith("MORE") && editingHabit == null) {
@@ -625,5 +586,3 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
     )
     }
 }
-
-// AUDIO SOUNDSCAPE MANAGER & PERSISTENCE

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.AppCard
 import com.example.ui.theme.PrimaryViolet
 import kotlin.math.cos
 import kotlin.math.sin
@@ -28,9 +29,9 @@ fun CircularTimerGaugeCanvas(
         val outerRadius = (size.minDimension / 2f) - 12.dp.toPx()
         val innerRadius = outerRadius - 14.dp.toPx()
 
-        // 1. Inner dark background circle
+        // 1. Inner card background circle
         drawCircle(
-            color = Color(0xFF13141E),
+            color = AppCard,
             radius = innerRadius,
             center = center
         )

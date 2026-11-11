@@ -26,7 +26,7 @@ fun getEncouragementText(completed: Int, total: Int, language: String): String {
             "Your future is shaped by your habits today."
         )
         val index = (completed + total + (System.currentTimeMillis() / 86400000L).toInt()) % german.size
-        return if (language == "de") german[index] else english[index]
+        return tr(language, german[index], english[index])
     }
     
     val fraction = completed.toFloat() / total
@@ -53,7 +53,7 @@ fun getEncouragementText(completed: Int, total: Int, language: String): String {
                 "You don't have to be perfect, you just have to start."
             )
             val index = (completed + total + (System.currentTimeMillis() / 86400000L).toInt()) % german.size
-            if (language == "de") german[index] else english[index]
+            tr(language, german[index], english[index])
         }
         fraction < 0.5f -> {
             val german = listOf(
@@ -77,7 +77,7 @@ fun getEncouragementText(completed: Int, total: Int, language: String): String {
                 "Your future self is already applauding."
             )
             val index = (completed + total + (System.currentTimeMillis() / 86400000L).toInt()) % german.size
-            if (language == "de") german[index] else english[index]
+            tr(language, german[index], english[index])
         }
         fraction < 1.0f -> {
             val german = listOf(
@@ -101,7 +101,7 @@ fun getEncouragementText(completed: Int, total: Int, language: String): String {
                 "Your routine is growing stronger. Almost complete!"
             )
             val index = (completed + total + (System.currentTimeMillis() / 86400000L).toInt()) % german.size
-            if (language == "de") german[index] else english[index]
+            tr(language, german[index], english[index])
         }
         else -> {
             val german = listOf(
@@ -125,7 +125,7 @@ fun getEncouragementText(completed: Int, total: Int, language: String): String {
                 "Masterful! You prove to yourself every day what you are capable of."
             )
             val index = (completed + total + (System.currentTimeMillis() / 86400000L).toInt()) % german.size
-            if (language == "de") german[index] else english[index]
+            tr(language, german[index], english[index])
         }
     }
 }

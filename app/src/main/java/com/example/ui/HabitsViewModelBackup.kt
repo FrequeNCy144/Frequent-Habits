@@ -345,3 +345,47 @@ fun HabitsViewModel.wipeAllData() {
         HabitWidgetProvider.triggerUpdate(getApplication())
     }
 }
+
+fun HabitsViewModel.triggerManualSync(onComplete: ((Boolean, String) -> Unit)? = null) {
+    viewModelScope.launch {
+        refreshWebDavConfigured()
+        val result = com.example.data.sync.WebDavSyncManager.sync(getApplication(), force = true)
+        val success = result is com.example.data.sync.SyncResult.Success
+        val msg = when (result) {
+            is com.example.data.sync.SyncResult.Success -> "Synchronisation erfolgreich"
+            is com.example.data.sync.SyncResult.NotConfigured -> "WebDAV nicht eingerichtet"
+            is com.example.data.sync.SyncResult.Offline -> "Offline (Keine Verbindung)"
+            is com.example.data.sync.SyncResult.AuthError -> "Anmeldung fehlgeschlagen"
+            is com.example.data.sync.SyncResult.ServerError -> "Serverfehler (${result.code})"
+            is com.example.data.sync.SyncResult.NetworkError -> "Netzwerkfehler"
+        }
+        if (!success) {
+            val log = when (result) {
+                is com.example.data.sync.SyncResult.AuthError -> result.errorLog
+                is com.example.data.sync.SyncResult.ServerError -> result.errorLog
+                is com.example.data.sync.SyncResult.NetworkError -> result.errorLog
+                is com.example.data.sync.SyncResult.Offline -> result.errorLog
+                is com.example.data.sync.SyncResult.NotConfigured -> result.errorLog
+                else -> ""
+            }
+            if (log.isNotBlank()) {
+                _syncErrorLog.value = log
+            }
+        }
+        onComplete?.invoke(success, msg)
+    }
+}
+
+fun HabitsViewModel.initObsidianSync() {
+    val app = getApplication<android.app.Application>()
+    try {
+        if (!com.example.data.obsidian.ObsidianDailyNotesManager.getFolderUri(app).isNullOrBlank()) {
+            if (com.example.data.obsidian.ObsidianDailyNotesManager.isEveningSyncEnabled(app)) {
+                com.example.data.obsidian.ObsidianDailyNotesManager.scheduleEveningSync(app)
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                com.example.data.obsidian.ObsidianDailyNotesManager.checkAndCatchUpYesterday(app, language.value)
+            }
+        }
+    } catch (_: Throwable) {}
+}

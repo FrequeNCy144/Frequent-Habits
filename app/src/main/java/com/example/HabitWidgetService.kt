@@ -11,6 +11,8 @@ import com.example.data.FolderStorageHelper
 import com.example.data.Habit
 import com.example.data.HabitFolder
 import com.example.data.HabitLog
+import com.example.data.getPeriodicTargetCount
+import com.example.data.isCalendarPeriodicMode
 import com.frequent.habits.R
 import java.text.SimpleDateFormat
 import java.util.*
@@ -63,67 +65,74 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
                 val widgetLogs = db.habitDao().getLogsForDateRaw(selectedDate)
                 logsMap = widgetLogs.associateBy { it.habitId }
 
-                val active = allHabits
-                    .filter { !it.isArchived && com.example.data.isHabitActiveOnDate(it, selectedDate) }
+                val activeUiItems = com.example.ui.HabitUiEngine.calculateActiveHabitUiItems(allHabits, allLogsList, selectedDate)
 
                 val allFolders = FolderStorageHelper.loadFolders(context)
-                val folderMap = allFolders.associateBy { it.id }
+                val validFolderIds = allFolders.map { it.id }.toSet()
+                val habitsByFolder = activeUiItems
+                    .filter { it.habit.folderId != null && validFolderIds.contains(it.habit.folderId) }
+                    .groupBy { it.habit.folderId!! }
 
-                val folderElements = allFolders.map { Pair(true, it.sortOrder to it.id) }
-                val looseHabits = active.filter { it.folderId == null || !folderMap.containsKey(it.folderId) }
-                val looseElements = looseHabits.map { Pair(false, it.sortOrder to it.id) }
+                val looseHabits = activeUiItems.filter { it.habit.folderId == null || !validFolderIds.contains(it.habit.folderId) }
 
-                val sortedElements = (folderElements + looseElements).sortedWith(
-                    compareBy<Pair<Boolean, Pair<Int, Int>>> { it.second.first }.thenByDescending { it.second.second }
-                )
+                val visibleFolders = allFolders.filter { folder ->
+                    val contained = habitsByFolder[folder.id] ?: emptyList()
+                    contained.isNotEmpty()
+                }
+
+                val folderGroupItems = visibleFolders.map { folder ->
+                    val contained = habitsByFolder[folder.id] ?: emptyList()
+                    val pos = contained.firstOrNull()?.let { activeUiItems.indexOf(it) } ?: (10000 + folder.sortOrder)
+                    pos to (folder to contained)
+                }
+
+                val looseHabitItems = looseHabits.map { uiItem ->
+                    val pos = activeUiItems.indexOf(uiItem)
+                    pos to uiItem
+                }
+
+                val sortedDisplayItems = (folderGroupItems.map { it.first to (true to it.second) } +
+                        looseHabitItems.map { it.first to (false to it.second) })
+                    .sortedBy { it.first }
 
                 val items = mutableListOf<WidgetListItem>()
-                val looseHabitMap = looseHabits.associateBy { it.id }
 
-                sortedElements.forEach { element ->
-                    val isFolder = element.first
-                    val id = element.second.second
+                sortedDisplayItems.forEach { pair ->
+                    val isFolder = pair.second.first
+                    val payload = pair.second.second
                     if (isFolder) {
-                        val folder = folderMap[id] ?: return@forEach
-                        val habitsInFolder = active
-                            .filter { it.folderId == folder.id }
-                            .sortedWith(compareBy<Habit> { it.sortOrder }.thenByDescending { it.id })
+                        @Suppress("UNCHECKED_CAST")
+                        val folderPair = payload as Pair<HabitFolder, List<com.example.data.HabitUiItem>>
+                        val folder = folderPair.first
+                        val contained = folderPair.second
+                        val completedCount = contained.count { it.isCompleted }
+                        val isAllCompleted = completedCount == contained.size && contained.isNotEmpty()
+                        val isAllFailed = contained.isNotEmpty() && contained.all { it.isFailed }
 
-                        if (habitsInFolder.isNotEmpty()) {
-                            val completedCount = habitsInFolder.count { h ->
-                                val log = logsMap[h.id]
-                                if (h.isNegative) {
-                                    log == null || com.example.data.isLogCompleted(h, log)
-                                } else {
-                                    log != null && com.example.data.isLogCompleted(h, log)
-                                }
-                            }
-                            val isAllCompleted = completedCount == habitsInFolder.size && habitsInFolder.isNotEmpty()
-                            val isAllFailed = habitsInFolder.isNotEmpty() && habitsInFolder.all { h ->
-                                val log = logsMap[h.id]
-                                log != null && log.value == -1f
-                            }
-                            items.add(
-                                WidgetListItem.FolderHeader(
-                                    folder = folder,
-                                    totalCount = habitsInFolder.size,
-                                    completedCount = completedCount,
-                                    isAllCompleted = isAllCompleted,
-                                    isAllFailed = isAllFailed
-                                )
+                        items.add(
+                            WidgetListItem.FolderHeader(
+                                folder = folder,
+                                totalCount = contained.size,
+                                completedCount = completedCount,
+                                isAllCompleted = isAllCompleted,
+                                isAllFailed = isAllFailed
                             )
+                        )
 
-                            if (!folder.isCollapsed) {
-                                habitsInFolder.forEach { habit ->
-                                    items.add(WidgetListItem.HabitItem(habit = habit, isNested = true, folderColor = folder.color))
-                                }
+                        if (!folder.isCollapsed) {
+                            contained.forEach { uiItem ->
+                                items.add(
+                                    WidgetListItem.HabitItem(
+                                        habit = uiItem.habit,
+                                        isNested = true,
+                                        folderColor = folder.color
+                                    )
+                                )
                             }
                         }
                     } else {
-                        val habit = looseHabitMap[id]
-                        if (habit != null) {
-                            items.add(WidgetListItem.HabitItem(habit = habit, isNested = false))
-                        }
+                        val uiItem = payload as com.example.data.HabitUiItem
+                        items.add(WidgetListItem.HabitItem(habit = uiItem.habit, isNested = false))
                     }
                 }
 
@@ -144,13 +153,12 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         if (position < 0 || position >= widgetItems.size) return null
 
         try {
-            val sharedPrefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-            val habitPrefs = context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
-            val isDark = sharedPrefs.getBoolean("dark_mode_enabled", habitPrefs.getBoolean("dark_mode_enabled", true))
+            val isDark = com.example.widget.WidgetThemeHelper.isWidgetInDarkMode(context)
+            val isEInk = com.example.widget.WidgetThemeHelper.isEInkMode(context)
 
             return when (val item = widgetItems[position]) {
-                is WidgetListItem.FolderHeader -> renderFolderHeader(item, isDark)
-                is WidgetListItem.HabitItem -> renderHabitItem(item.habit, item.isNested, item.folderColor, isDark)
+                is WidgetListItem.FolderHeader -> renderFolderHeader(item, isDark, isEInk)
+                is WidgetListItem.HabitItem -> renderHabitItem(item.habit, item.isNested, item.folderColor, isDark, isEInk)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -158,7 +166,7 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         }
     }
 
-    private fun renderFolderHeader(item: WidgetListItem.FolderHeader, isDark: Boolean): RemoteViews {
+    private fun renderFolderHeader(item: WidgetListItem.FolderHeader, isDark: Boolean, isEInk: Boolean = false): RemoteViews {
         val views = RemoteViews(context.packageName, if (isDark) R.layout.widget_folder_item else R.layout.widget_folder_item_light)
         val folder = item.folder
 
@@ -168,11 +176,17 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         views.setInt(R.id.widget_folder_icon, "setColorFilter", folderColorInt)
 
         views.setTextViewText(R.id.widget_folder_name, folder.name)
-        views.setTextColor(R.id.widget_folder_name, if (isDark) 0xFFE4E3EC.toInt() else 0xFF111115.toInt())
+        val widgetScale = com.example.data.WidgetPreferences.getWidgetScale(context)
+        views.setTextViewTextSize(R.id.widget_folder_name, android.util.TypedValue.COMPLEX_UNIT_SP, 14f * widgetScale)
+        views.setTextColor(R.id.widget_folder_name, if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFFE4E3EC.toInt() else 0xFF111115.toInt())
+
+        val fPadV = dpToPx((6 * widgetScale).toInt().coerceAtLeast(4))
+        val fPadH = dpToPx((10 * widgetScale).toInt().coerceAtLeast(8))
+        views.setViewPadding(R.id.widget_folder_layout, fPadH, fPadV, fPadH, fPadV)
 
         val chevronResId = if (folder.isCollapsed) R.drawable.ic_arrow_drop_down else R.drawable.ic_arrow_drop_up
         views.setImageViewResource(R.id.widget_folder_chevron, chevronResId)
-        views.setInt(R.id.widget_folder_chevron, "setColorFilter", if (isDark) 0xFF9E9E9E.toInt() else 0xFF757575.toInt())
+        views.setInt(R.id.widget_folder_chevron, "setColorFilter", if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFF9E9E9E.toInt() else 0xFF757575.toInt())
 
         val checkResId = when {
             item.isAllCompleted && item.totalCount > 0 -> R.drawable.ic_widget_circle_checked
@@ -202,27 +216,29 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         return views
     }
 
-    private fun renderHabitItem(habit: Habit, isNested: Boolean, folderColor: String?, isDark: Boolean): RemoteViews {
+    private fun renderHabitItem(
+        habit: Habit,
+        isNested: Boolean,
+        folderColor: String?,
+        isDark: Boolean,
+        isEInk: Boolean = false
+    ): RemoteViews {
         val log = logsMap[habit.id]
         val views = RemoteViews(context.packageName, if (isDark) R.layout.widget_habit_item else R.layout.widget_habit_item_light)
+
+        val widgetScale = com.example.data.WidgetPreferences.getWidgetScale(context)
+        val padV = dpToPx((8 * widgetScale).toInt().coerceAtLeast(6))
+        val padH = dpToPx((10 * widgetScale).toInt().coerceAtLeast(8))
+        val padLeft = if (isNested) dpToPx((16 * widgetScale).toInt().coerceAtLeast(14)) else padH
 
         if (isNested) {
             views.setViewVisibility(R.id.widget_folder_indicator, android.view.View.VISIBLE)
             val fColorInt = getColorInt(folderColor ?: "purple")
             views.setInt(R.id.widget_folder_indicator, "setBackgroundColor", fColorInt)
-            val padLeft = dpToPx(16)
-            val padTop = dpToPx(8)
-            val padRight = dpToPx(10)
-            val padBottom = dpToPx(8)
-            views.setViewPadding(R.id.widget_habit_layout, padLeft, padTop, padRight, padBottom)
         } else {
             views.setViewVisibility(R.id.widget_folder_indicator, android.view.View.GONE)
-            val padLeft = dpToPx(10)
-            val padTop = dpToPx(8)
-            val padRight = dpToPx(10)
-            val padBottom = dpToPx(8)
-            views.setViewPadding(R.id.widget_habit_layout, padLeft, padTop, padRight, padBottom)
         }
+        views.setViewPadding(R.id.widget_habit_layout, padLeft, padV, padH, padV)
 
         var isPeriodicTargetReached = false
         var weeklySumVal = 0f
@@ -233,33 +249,38 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         var monthlyTargetVal = 0
 
         if (habit.frequency == "TIMES_WEEKLY") {
-            val weeklyTarget = habit.specificDays.toIntOrNull() ?: 3
+            val isCalendar = habit.isCalendarPeriodicMode()
+            val weeklyTarget = habit.getPeriodicTargetCount(3)
             weeklyTargetVal = weeklyTarget
             val curDate = try { java.time.LocalDate.parse(selectedDate) } catch (e: Exception) { java.time.LocalDate.now() }
-            val startOf7Days = curDate.minusDays(6)
+            val startOfWindow = if (isCalendar) {
+                curDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            } else {
+                curDate.minusDays(6)
+            }
             val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
             val habitStartDate = try {
                 java.time.Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
             } catch (e: Exception) { curDate }
 
-            val effectiveStart = if (startOf7Days.isBefore(habitStartDate)) habitStartDate else startOf7Days
+            val effectiveStart = if (startOfWindow.isBefore(habitStartDate)) habitStartDate else startOfWindow
             val daysInWindow = (java.time.temporal.ChronoUnit.DAYS.between(effectiveStart, curDate) + 1).toInt().coerceIn(1, 7)
 
-            if (habit.type == "NUMBER") {
+            if (habit.type == "NUMBER" && habit.isAggregateSum) {
                 val startStr = effectiveStart.toString()
                 val endStr = curDate.toString()
                 val habitLogsInWindow = allLogsList.filter { l ->
                     l.habitId == habit.id && l.date >= startStr && l.date <= endStr
                 }
                 weeklySumVal = habitLogsInWindow.filter { !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
-                val effectiveTarget = if (daysInWindow < 7) ((habit.targetValue * daysInWindow) / 7f).coerceAtLeast(0.1f) else habit.targetValue
+                val effectiveTarget = habit.targetValue
                 isPeriodicTargetReached = if (habit.isNegative) {
                     weeklySumVal <= effectiveTarget
                 } else {
                     weeklySumVal >= effectiveTarget
                 }
             } else {
-                val effectiveTarget = if (daysInWindow < 7) ((weeklyTarget.toFloat() * daysInWindow) / 7f).toInt().coerceAtLeast(1) else weeklyTarget
+                val effectiveTarget = weeklyTarget
                 weeklyTargetVal = effectiveTarget
                 if (habit.isNegative) {
                     val habitLogsMap = allLogsList.filter { it.habitId == habit.id }.associateBy { it.date }
@@ -288,33 +309,38 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
                 }
             }
         } else if (habit.frequency == "TIMES_MONTHLY") {
-            val monthlyTarget = habit.specificDays.toIntOrNull() ?: 15
+            val isCalendar = habit.isCalendarPeriodicMode()
+            val monthlyTarget = habit.getPeriodicTargetCount(15)
             monthlyTargetVal = monthlyTarget
             val curDate = try { java.time.LocalDate.parse(selectedDate) } catch (e: Exception) { java.time.LocalDate.now() }
-            val startOf30Days = curDate.minusDays(29)
+            val startOfWindow = if (isCalendar) {
+                curDate.withDayOfMonth(1)
+            } else {
+                curDate.minusDays(29)
+            }
             val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
             val habitStartDate = try {
                 java.time.Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
             } catch (e: Exception) { curDate }
 
-            val effectiveStart = if (startOf30Days.isBefore(habitStartDate)) habitStartDate else startOf30Days
+            val effectiveStart = if (startOfWindow.isBefore(habitStartDate)) habitStartDate else startOfWindow
             val daysInWindow = (java.time.temporal.ChronoUnit.DAYS.between(effectiveStart, curDate) + 1).toInt().coerceIn(1, 30)
 
-            if (habit.type == "NUMBER") {
+            if (habit.type == "NUMBER" && habit.isAggregateSum) {
                 val startStr = effectiveStart.toString()
                 val endStr = curDate.toString()
                 val habitLogsInWindow = allLogsList.filter { l ->
                     l.habitId == habit.id && l.date >= startStr && l.date <= endStr
                 }
                 monthlySumVal = habitLogsInWindow.filter { !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
-                val effectiveTarget = if (daysInWindow < 30) ((habit.targetValue * daysInWindow) / 30f).coerceAtLeast(0.1f) else habit.targetValue
+                val effectiveTarget = habit.targetValue
                 isPeriodicTargetReached = if (habit.isNegative) {
                     monthlySumVal <= effectiveTarget
                 } else {
                     monthlySumVal >= effectiveTarget
                 }
             } else {
-                val effectiveTarget = if (daysInWindow < 30) ((monthlyTarget.toFloat() * daysInWindow) / 30f).toInt().coerceAtLeast(1) else monthlyTarget
+                val effectiveTarget = monthlyTarget
                 monthlyTargetVal = effectiveTarget
                 if (habit.isNegative) {
                     val habitLogsMap = allLogsList.filter { it.habitId == habit.id }.associateBy { it.date }
@@ -342,13 +368,37 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
                     isPeriodicTargetReached = monthlyCountVal >= adjustedTarget
                 }
             }
+        } else if (habit.frequency == "TIMES_YEARLY") {
+            val isCalendar = habit.isCalendarPeriodicMode()
+            val yearlyTarget = habit.getPeriodicTargetCount(50)
+            val curDate = try { java.time.LocalDate.parse(selectedDate) } catch (e: Exception) { java.time.LocalDate.now() }
+            val startOfWindow = if (isCalendar) curDate.withDayOfYear(1) else curDate.minusDays(364)
+            val startStr = startOfWindow.toString()
+            val endStr = curDate.toString()
+            val habitLogsInWindow = allLogsList.filter { l ->
+                l.habitId == habit.id && l.date >= startStr && l.date <= endStr
+            }
+            if (habit.type == "NUMBER" && habit.isAggregateSum) {
+                val sumVal = habitLogsInWindow.filter { !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
+                isPeriodicTargetReached = if (habit.isNegative) sumVal <= habit.targetValue else sumVal >= habit.targetValue
+            } else {
+                val pausedInWindow = habitLogsInWindow.count { it.isPaused }
+                val completedCount = habitLogsInWindow.count { !it.isPaused && com.example.data.isLogCompleted(habit, it) }
+                val adjustedTarget = (yearlyTarget - pausedInWindow).coerceAtLeast(1)
+                isPeriodicTargetReached = completedCount >= adjustedTarget
+            }
         }
 
         val status = com.example.data.getLogStatus(habit, log, selectedDate, "1970-01-01", selectedDate, isPeriodicTargetReached)
+        val isTodayCompleted = log != null && com.example.data.isLogCompleted(habit, log)
+        val isPeriodicFrequency = habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY"
+        val isPeriodicTargetOnly = isPeriodicFrequency && isPeriodicTargetReached && !isTodayCompleted
 
         val bgRes = when {
+            isEInk && isTodayCompleted -> R.drawable.widget_item_completed_bg_eink
+            isEInk -> R.drawable.widget_item_normal_bg_eink
             status == "PAUSED" -> if (isDark) R.drawable.widget_item_paused_bg else R.drawable.widget_item_paused_bg_light
-            status == "SUCCESS" -> if (isDark) R.drawable.widget_item_completed_bg else R.drawable.widget_item_completed_bg_light
+            isTodayCompleted -> if (isDark) R.drawable.widget_item_completed_bg else R.drawable.widget_item_completed_bg_light
             status == "FAILED" -> if (isDark) R.drawable.widget_item_failed_bg else R.drawable.widget_item_failed_bg_light
             else -> if (isDark) R.drawable.widget_item_normal_bg else R.drawable.widget_item_normal_bg_light
         }
@@ -373,48 +423,23 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
 
         val isNumerical = (habit.type == "NUMBER" || habit.type == "NUMERICAL")
 
-        val nameText = when {
-            habit.frequency == "TIMES_WEEKLY" && isNumerical -> {
-                val formattedSum = if (weeklySumVal % 1f == 0f) weeklySumVal.toInt().toString() else String.format(Locale.US, "%.1f", weeklySumVal)
-                val formattedTarget = if (habit.targetValue % 1f == 0f) habit.targetValue.toInt().toString() else String.format(Locale.US, "%.1f", habit.targetValue)
-                val limitPrefix = if (habit.isNegative) "max " else ""
-                "${habit.name} ($formattedSum/$limitPrefix$formattedTarget in 7d)"
-            }
-            habit.frequency == "TIMES_MONTHLY" && isNumerical -> {
-                val formattedSum = if (monthlySumVal % 1f == 0f) monthlySumVal.toInt().toString() else String.format(Locale.US, "%.1f", monthlySumVal)
-                val formattedTarget = if (habit.targetValue % 1f == 0f) habit.targetValue.toInt().toString() else String.format(Locale.US, "%.1f", habit.targetValue)
-                val limitPrefix = if (habit.isNegative) "max " else ""
-                "${habit.name} ($formattedSum/$limitPrefix$formattedTarget in 30d)"
-            }
-            habit.frequency == "TIMES_WEEKLY" -> {
-                "${habit.name} ($weeklyCountVal/$weeklyTargetVal in 7d)"
-            }
-            habit.frequency == "TIMES_MONTHLY" -> {
-                "${habit.name} ($monthlyCountVal/$monthlyTargetVal in 30d)"
-            }
-            isNumerical -> {
-                val formattedCurrent = if (currentVal % 1f == 0f) currentVal.toInt().toString() else String.format(Locale.US, "%.1f", currentVal)
-                val formattedTarget = if (habit.targetValue % 1f == 0f) habit.targetValue.toInt().toString() else String.format(Locale.US, "%.1f", habit.targetValue)
-                val limitPrefix = if (habit.isNegative) "max " else ""
-                "${habit.name} ($formattedCurrent/$limitPrefix$formattedTarget)"
-            }
-            else -> habit.name
-        }
+        val nameText = habit.name
         views.setTextViewText(R.id.widget_habit_name, nameText)
-        views.setTextColor(R.id.widget_habit_name, if (isDark) 0xFFE4E3EC.toInt() else 0xFF111115.toInt())
+        views.setTextViewTextSize(R.id.widget_habit_name, android.util.TypedValue.COMPLEX_UNIT_SP, 14f * widgetScale)
+        views.setTextColor(R.id.widget_habit_name, if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFFE4E3EC.toInt() else 0xFF111115.toInt())
 
         val isLimitFailed = habit.isNegative && isNumerical && (
             (habit.frequency == "TIMES_WEEKLY" && weeklySumVal > habit.targetValue) ||
             (habit.frequency == "TIMES_MONTHLY" && monthlySumVal > habit.targetValue) ||
-            (habit.frequency != "TIMES_WEEKLY" && habit.frequency != "TIMES_MONTHLY" && currentVal > habit.targetValue)
+            (habit.frequency != "TIMES_YEARLY" && habit.frequency != "TIMES_WEEKLY" && habit.frequency != "TIMES_MONTHLY" && currentVal > habit.targetValue)
         )
 
         val checkIcon = when {
             status == "PAUSED" -> R.drawable.ic_widget_circle_paused
             status == "FAILED" || isLimitFailed -> R.drawable.ic_widget_failed_cross
+            isTodayCompleted -> R.drawable.ic_widget_circle_checked
+            isPeriodicTargetOnly -> if (isNumerical) R.drawable.ic_widget_circle_plus_checked else R.drawable.ic_widget_circle_weekly_done
             isNumerical -> R.drawable.ic_widget_circle_plus
-            status == "SUCCESS" -> R.drawable.ic_widget_circle_checked
-            (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY") && isPeriodicTargetReached -> R.drawable.ic_widget_circle_weekly_done
             else -> R.drawable.ic_widget_circle_unchecked
         }
         views.setImageViewResource(R.id.widget_habit_check, checkIcon)

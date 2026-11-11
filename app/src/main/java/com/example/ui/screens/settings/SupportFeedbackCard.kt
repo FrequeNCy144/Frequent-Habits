@@ -75,38 +75,12 @@ fun SupportFeedbackCard(
 
             // Grid of Action Buttons
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Row 1: Rate & GitHub
+                // Row 1: GitHub & Feedback / Issues
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            try {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
-                                context.startActivity(intent)
-                            } catch (e: Exception) {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${context.packageName}"))
-                                context.startActivity(intent)
-                            }
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        border = BorderStroke(1.dp, AppBorder),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Star, contentDescription = "Rate", modifier = Modifier.size(18.dp), tint = PrimaryViolet)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "Bewerten", "შეფასება", "评价应用", "Rate App"),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
                     OutlinedButton(
                         onClick = { uriHandler.openUri("https://github.com/FrequeNCy144/Frequent-Habits") },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
@@ -124,44 +98,19 @@ fun SupportFeedbackCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
 
-                // Row 2: Bug & Feature
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
                     OutlinedButton(
-                        onClick = { uriHandler.openUri("https://github.com/FrequeNCy144/Frequent-Habits/issues/new?template=bug_report.md") },
+                        onClick = { uriHandler.openUri("https://github.com/FrequeNCy144/Frequent-Habits/issues/new/choose") },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
                         border = BorderStroke(1.dp, AppBorder),
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.BugReport, contentDescription = "Bug", modifier = Modifier.size(18.dp), tint = ErrorRed)
+                        Icon(Icons.Default.BugReport, contentDescription = "Feedback", modifier = Modifier.size(18.dp), tint = ErrorRed)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = tr(language, "Bug melden", "შეცდომის შეტყობინება", "反馈问题", "Report Bug"),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = { uriHandler.openUri("https://github.com/FrequeNCy144/Frequent-Habits/issues/new?template=feature_request.md") },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        border = BorderStroke(1.dp, AppBorder),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Lightbulb, contentDescription = "Feature", modifier = Modifier.size(18.dp), tint = HabitYellow)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "Feature anfordern", "ფუნქციის მოთხოვნა", "提出新功能建议", "Request Feature"),
+                            text = tr(language, "Feedback & Issues", "უკუკავშირი", "反馈与 Issue", "Feedback & Issues"),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

@@ -85,53 +85,7 @@ fun HabitAppearanceCard(
                     )
 
                     val activeColor = HabitIconMapping.getColor(selectedColor)
-                    var selectedCategoryId by remember { mutableStateOf("all") }
-
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(HabitIconMapping.categories) { cat ->
-                            val isCatSelected = selectedCategoryId == cat.id
-                            FilterChip(
-                                selected = isCatSelected,
-                                onClick = { selectedCategoryId = cat.id },
-                                label = {
-                                    Text(
-                                        text = cat.getLocalizedName(language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isCatSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isCatSelected) Color.White else TextSecondary
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = activeColor,
-                                    selectedLabelColor = Color.White,
-                                    containerColor = ProgressTrack,
-                                    labelColor = TextSecondary
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = isCatSelected,
-                                    selectedBorderColor = activeColor,
-                                    borderColor = AppBorder,
-                                    borderWidth = 1.dp,
-                                    selectedBorderWidth = 1.dp
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        }
-                    }
-
-                    val displayIcons = remember(selectedCategoryId, filteredIcons) {
-                        if (selectedCategoryId == "all") {
-                            filteredIcons
-                        } else {
-                            val cat = HabitIconMapping.categories.find { it.id == selectedCategoryId }
-                            val keys = cat?.keys ?: emptyList()
-                            filteredIcons.filter { keys.contains(it.first) }
-                        }
-                    }
+                    val displayIcons = filteredIcons
 
                     val nestedScrollConnection = remember {
                         object : NestedScrollConnection {

@@ -85,12 +85,13 @@ fun HabitStreakAchievementCard(
     val tierNamesDe = listOf("Holz-Serie", "Bronze-Serie", "Silber-Serie", "Gold-Serie", "Diamant-Serie")
     val tierNamesEn = listOf("Wood Streak", "Bronze Streak", "Silver Streak", "Gold Streak", "Diamond Streak")
 
+    val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .border(if (isEInk) 1.5.dp else 1.2.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(16.dp))
     ) {
         Column(
             modifier = Modifier
@@ -166,8 +167,11 @@ fun HabitStreakAchievementCard(
             var hasAnimatedStreakProgress by rememberSaveable(habitName) { mutableStateOf(false) }
             val animStreakFraction = remember { Animatable(if (hasAnimatedStreakProgress) progressFraction else 0f) }
 
-            LaunchedEffect(progressFraction) {
-                if (!hasAnimatedStreakProgress) {
+            LaunchedEffect(progressFraction, isEInk) {
+                if (isEInk) {
+                    animStreakFraction.snapTo(progressFraction)
+                    hasAnimatedStreakProgress = true
+                } else if (!hasAnimatedStreakProgress) {
                     animStreakFraction.snapTo(0f)
                     animStreakFraction.animateTo(
                         targetValue = progressFraction,
@@ -311,6 +315,7 @@ fun GlobalAchievementCard(
         else -> Color(0xFFFFD700)
     }
 
+    val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (isUnlocked) AppCard else AppCard.copy(alpha = 0.6f)
@@ -319,8 +324,8 @@ fun GlobalAchievementCard(
         modifier = Modifier
             .fillMaxWidth()
             .border(
-                width = 1.dp,
-                color = if (isUnlocked) borderTint.copy(alpha = 0.4f) else AppBorder.copy(alpha = 0.4f),
+                width = if (isEInk) 1.5.dp else 1.2.dp,
+                color = if (isEInk) Color(0xFF111115) else if (isUnlocked) borderTint.copy(alpha = 0.55f) else AppBorder,
                 shape = RoundedCornerShape(16.dp)
             )
     ) {
@@ -381,8 +386,11 @@ fun GlobalAchievementCard(
                     var hasAnimatedAchieveProgress by rememberSaveable(title) { mutableStateOf(false) }
                     val animAchieveFraction = remember { Animatable(if (hasAnimatedAchieveProgress) progressFraction else 0f) }
 
-                    LaunchedEffect(progressFraction) {
-                        if (!hasAnimatedAchieveProgress) {
+                    LaunchedEffect(progressFraction, isEInk) {
+                        if (isEInk) {
+                            animAchieveFraction.snapTo(progressFraction)
+                            hasAnimatedAchieveProgress = true
+                        } else if (!hasAnimatedAchieveProgress) {
                             animAchieveFraction.snapTo(0f)
                             animAchieveFraction.animateTo(
                                 targetValue = progressFraction,

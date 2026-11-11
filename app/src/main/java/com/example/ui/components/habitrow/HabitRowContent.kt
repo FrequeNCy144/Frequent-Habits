@@ -1,5 +1,6 @@
 package com.example.ui.components.habitrow
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.Habit
 import com.example.tr
 import com.example.getLocalizedUnit
@@ -50,7 +52,12 @@ fun HabitRowContent(
     isWeeklyNumeric: Boolean = false,
     weeklySum: Float = 0f,
     isMonthlyNumeric: Boolean = false,
-    monthlySum: Float = 0f
+    monthlySum: Float = 0f,
+    isYearlyTargetReached: Boolean = false,
+    yearlyLoggedCount: Int = 0,
+    yearlyTargetCount: Int = 0,
+    isYearlyNumeric: Boolean = false,
+    yearlySum: Float = 0f
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -101,6 +108,7 @@ fun HabitRowContent(
                 overflow = TextOverflow.Ellipsis
             )
 
+
             val subtitleText = if (isPaused) {
                 tr(language, "Skipped", "გამოტოვებული", "已跳过", "Skipped")
             } else if (habit.frequency == "TIMES_WEEKLY") {
@@ -110,14 +118,10 @@ fun HabitRowContent(
                     val formattedTarget = if (targetVal % 1f == 0f) targetVal.toInt().toString() else targetVal.toString()
                     val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else ""
                     val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ") else ""
-                    val todayPart = if (currentValue > 0f) {
-                        val formattedToday = if (currentValue % 1f == 0f) currentValue.toInt().toString() else currentValue.toString()
-                        " (" + tr(language, "Heute: +$formattedToday", "დღეს: +$formattedToday", "今日: +$formattedToday", "Today: +$formattedToday") + ")"
-                    } else ""
-                    "$formattedSum / $limitPrefix$formattedTarget$unitStr " + tr(language, "in 7 Tagen", "7 დღეში", "7 天内", "in 7 days") + todayPart
+                    "$formattedSum / $limitPrefix$formattedTarget$unitStr"
                 } else {
                     val todayDone = if (currentValue > 0f) " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today") + ")" else ""
-                    "$weeklyLoggedCount/$weeklyTargetCount " + tr(language, "in 7 Tagen", "7 დღეში", "7 天内", "in 7 days") + todayDone
+                    "$weeklyLoggedCount/$weeklyTargetCount$todayDone"
                 }
             } else if (habit.frequency == "TIMES_MONTHLY") {
                 if (isMonthlyNumeric) {
@@ -126,15 +130,24 @@ fun HabitRowContent(
                     val formattedTarget = if (targetVal % 1f == 0f) targetVal.toInt().toString() else targetVal.toString()
                     val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else ""
                     val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ") else ""
-                    val todayPart = if (currentValue > 0f) {
-                        val formattedToday = if (currentValue % 1f == 0f) currentValue.toInt().toString() else currentValue.toString()
-                        " (" + tr(language, "Heute: +$formattedToday", "დღეს: +$formattedToday", "今日: +$formattedToday", "Today: +$formattedToday") + ")"
-                    } else ""
-                    "$formattedSum / $limitPrefix$formattedTarget$unitStr " + tr(language, "in 30 Tagen", "30 დღეში", "30 天内", "in 30 days") + todayPart
+                    "$formattedSum / $limitPrefix$formattedTarget$unitStr"
                 } else {
                     val todayDone = if (currentValue > 0f) " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today") + ")" else ""
-                    "$monthlyLoggedCount/$monthlyTargetCount " + tr(language, "in 30 Tagen", "30 დღეში", "30 天内", "in 30 days") + todayDone
+                    "$monthlyLoggedCount/$monthlyTargetCount$todayDone"
                 }
+            } else if (habit.frequency == "TIMES_YEARLY") {
+                if (isYearlyNumeric) {
+                    val formattedSum = if (yearlySum % 1f == 0f) yearlySum.toInt().toString() else yearlySum.toString()
+                    val targetVal = habit.targetValue
+                    val formattedTarget = if (targetVal % 1f == 0f) targetVal.toInt().toString() else targetVal.toString()
+                    val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else ""
+                    val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ") else ""
+                    "$formattedSum / $limitPrefix$formattedTarget$unitStr"
+                } else {
+                    val todayDone = if (currentValue > 0f) " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today") + ")" else ""
+                    "$yearlyLoggedCount/$yearlyTargetCount$todayDone"
+                }
+
             } else if (isNumerical) {
                 val displayValue = if (isFailed && !habit.isNegative) 0f else currentValue
                 val formattedVal = if (displayValue % 1f == 0f) displayValue.toInt().toString() else displayValue.toString()
@@ -192,6 +205,9 @@ fun HabitRowContent(
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary.copy(alpha = 0.5f)
                     )
+                }
+
+                if (subtitleText.isNotBlank()) {
                     Text(
                         text = subtitleText,
                         style = if (isNumerical && !isPaused) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
@@ -200,7 +216,7 @@ fun HabitRowContent(
                             isPaused -> HabitOrange
                             isCompleted -> SuccessGreen
                             isFailed -> FailedRed
-                            (habit.frequency == "TIMES_WEEKLY" && isWeeklyTargetReached) || (habit.frequency == "TIMES_MONTHLY" && isMonthlyTargetReached) -> SuccessGreen
+                            (habit.frequency == "TIMES_WEEKLY" && isWeeklyTargetReached) || (habit.frequency == "TIMES_MONTHLY" && isMonthlyTargetReached) || (habit.frequency == "TIMES_YEARLY" && isYearlyTargetReached) -> SuccessGreen
                             anchorCompleted && isStackAuraActive -> HabitOrange
                             isMinimalViable -> PrimaryViolet
                             else -> if (isNumerical) habitColor else TextSecondary

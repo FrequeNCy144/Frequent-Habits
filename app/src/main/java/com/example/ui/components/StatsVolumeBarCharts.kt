@@ -48,12 +48,13 @@ fun HabitVolumeProgressionCard(
         calculateHabitVolumePoints(habit, logs, selectedTimeframeIndex)
     }
 
+    val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+            .border(if (isEInk) 1.5.dp else 1.2.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(20.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -83,7 +84,7 @@ fun HabitVolumeProgressionCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 InfoIconButton(
                     title = tr(language, "Abschluss-Volumen", "დასრულების მოცულობა", "完成量统计", "Completion Volume"),
-                    explanation = if (language == "de") "Zeigt die absoluten erfolgreichen Gewohnheitsabschlüsse pro Periode." else "Shows absolute completed habit goals per selected period.",
+                    explanation = tr(language, "Zeigt die absoluten erfolgreichen Gewohnheitsabschlüsse pro Periode.", "აჩვენებს აბსოლუტურ წარმატებულ ჩვევების შესრულებას პერიოდის მიხედვით.", "显示所选时间段内绝对成功的习惯完成次数。", "Shows absolute completed habit goals per selected period."),
                     onClick = onInfoClick
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -113,11 +114,11 @@ fun HabitVolumeProgressionCard(
                 selectedTimeframeIndex = selectedTimeframeIndex,
                 onTimeframeSelected = { selectedTimeframeIndex = it },
                 language = language,
-                customLabels = if (language == "de") {
-                    listOf("Wöchentlich", "Monatlich", "Jährlich")
-                } else {
-                    listOf("Weekly", "Monthly", "Yearly")
-                },
+                customLabels = listOf(
+                    tr(language, "Wöchentlich", "ყოველკვირეული", "每周", "Weekly"),
+                    tr(language, "Monatlich", "ყოველთვიური", "每月", "Monthly"),
+                    tr(language, "Jährlich", "ყოველწლიური", "每年", "Yearly")
+                ),
                 accentColor = accentColor
             )
 
@@ -213,12 +214,13 @@ fun OverallVolumeProgressionCard(
         calculateOverallVolumePoints(allHabits, allLogs, selectedTimeframeIndex)
     }
 
+    val isEInkOverall = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+            .border(if (isEInkOverall) 1.5.dp else 1.2.dp, if (isEInkOverall) Color(0xFF111115) else AppBorder, RoundedCornerShape(20.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -248,7 +250,7 @@ fun OverallVolumeProgressionCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 InfoIconButton(
                     title = tr(language, "Gesamt-Volumen", "მთლიანი მოცულობის პროგრესი", "累计完成量走势", "Total Volume Progression"),
-                    explanation = if (language == "de") "Zeigt die absolute Anzahl aller erfolgreich absolvierten Abschlüsse im ausgewählten Zeitraum." else "Shows total completed habit goals recorded across all habits per selected period.",
+                    explanation = tr(language, "Zeigt die absolute Anzahl aller erfolgreich absolvierten Abschlüsse im ausgewählten Zeitraum.", "აჩვენებს ყველა წარმატებით შესრულებული ჩვევის საერთო რაოდენობას არჩეულ პერიოდში.", "显示所选期间内记录的所有已完成习惯目标的总数。", "Shows total completed habit goals recorded across all habits per selected period."),
                     onClick = onInfoClick
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -278,11 +280,11 @@ fun OverallVolumeProgressionCard(
                 selectedTimeframeIndex = selectedTimeframeIndex,
                 onTimeframeSelected = { selectedTimeframeIndex = it },
                 language = language,
-                customLabels = if (language == "de") {
-                    listOf("Wöchentlich", "Monatlich", "Jährlich")
-                } else {
-                    listOf("Weekly", "Monthly", "Yearly")
-                },
+                customLabels = listOf(
+                    tr(language, "Wöchentlich", "ყოველკვირეული", "每周", "Weekly"),
+                    tr(language, "Monatlich", "ყოველთვიური", "每月", "Monthly"),
+                    tr(language, "Jährlich", "ყოველწლიური", "每年", "Yearly")
+                ),
                 accentColor = accentColor
             )
 

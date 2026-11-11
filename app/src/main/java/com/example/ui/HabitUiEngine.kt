@@ -82,7 +82,7 @@ object HabitUiEngine {
                 val compDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(habit.completedAt))
                 date > compDateStr
             } else false
-            !isCompletedInFuture && isHabitActiveOnDate(habit, date)
+            !isCompletedInFuture && isHabitActiveOnDate(habit, date, logs)
         }
         val logsMap = logs.filter { it.date == date }.associateBy { it.habitId }
         var completedCount = 0
@@ -105,7 +105,7 @@ object HabitUiEngine {
                 val compDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(habit.completedAt))
                 date > compDateStr
             } else false
-            !isCompletedInFuture && (isHabitActiveOnDate(habit, date) || logsForDateMap.containsKey(habit.id))
+            !isCompletedInFuture && (isHabitActiveOnDate(habit, date, logs) || logsForDateMap.containsKey(habit.id))
         }
         val mappedItems = activeHabits.map { habit ->
             val log = logsForDateMap[habit.id]
@@ -145,30 +145,31 @@ object HabitUiEngine {
 
             if (habit.frequency == "TIMES_WEEKLY") {
                 val curDate = try { LocalDate.parse(date) } catch (e: Exception) { LocalDate.now() }
-                val startOf7Days = curDate.minusDays(6)
+                val isCalendar = habit.isCalendarPeriodicMode()
+                val startOfWindow = if (isCalendar) {
+                    curDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                } else {
+                    curDate.minusDays(6)
+                }
                 val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
                 val habitStartDate = try {
                     java.time.Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                 } catch (e: Exception) { curDate }
 
-                val effectiveStart = if (startOf7Days.isBefore(habitStartDate)) habitStartDate else startOf7Days
-                val startOf7DaysStr = effectiveStart.toString()
-                val endOf7DaysStr = curDate.toString()
+                val effectiveStart = if (startOfWindow.isBefore(habitStartDate)) habitStartDate else startOfWindow
+                val startOfWindowStr = effectiveStart.toString()
+                val endOfWindowStr = curDate.toString()
                 val habitLogsInWindow = logs.filter { l ->
-                    l.habitId == habit.id && l.date >= startOf7DaysStr && l.date <= endOf7DaysStr
+                    l.habitId == habit.id && l.date >= startOfWindowStr && l.date <= endOfWindowStr
                 }
 
                 val daysInWindow = (java.time.temporal.ChronoUnit.DAYS.between(effectiveStart, curDate) + 1).toInt().coerceIn(1, 7)
                 val pausedInWindow = habitLogsInWindow.count { it.isPaused }
                 val activeDays = (daysInWindow - pausedInWindow).coerceAtLeast(1)
 
-                if (habit.type == "NUMBER") {
+                if (habit.type == "NUMBER" && habit.isAggregateSum) {
                     isWeeklyNumeric = true
-                    val effectiveTarget = if (activeDays < 7) {
-                        ((habit.targetValue * activeDays) / 7f).coerceAtLeast(0.1f)
-                    } else {
-                        habit.targetValue
-                    }
+                    val effectiveTarget = habit.targetValue
                     weeklySum = habitLogsInWindow.filter { !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
                     isWeeklyTargetReached = if (habit.isNegative) {
                         weeklySum <= effectiveTarget
@@ -180,12 +181,8 @@ object HabitUiEngine {
                         if (habit.isNegative) "FAILED" else "PENDING"
                     }
                 } else {
-                    val rawTarget = habit.specificDays.toIntOrNull() ?: 3
-                    weeklyTargetCount = if (daysInWindow < 7) {
-                        ((rawTarget.toFloat() * daysInWindow) / 7f).toInt().coerceAtLeast(1)
-                    } else {
-                        rawTarget
-                    }
+                    val rawTarget = habit.getPeriodicTargetCount(3)
+                    weeklyTargetCount = rawTarget
                     if (habit.isNegative) {
                         val habitLogsMap = logs.filter { it.habitId == habit.id }.associateBy { it.date }
                         var cleanInWindow = 0
@@ -215,29 +212,27 @@ object HabitUiEngine {
 
             if (habit.frequency == "TIMES_MONTHLY") {
                 val curDate = try { LocalDate.parse(date) } catch (e: Exception) { LocalDate.now() }
-                val startOf30Days = curDate.minusDays(29)
+                val isCalendar = habit.isCalendarPeriodicMode()
+                val startOfWindow = if (isCalendar) {
+                    curDate.withDayOfMonth(1)
+                } else {
+                    curDate.minusDays(29)
+                }
                 val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
                 val habitStartDate = try {
                     java.time.Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                 } catch (e: Exception) { curDate }
 
-                val effectiveStart = if (startOf30Days.isBefore(habitStartDate)) habitStartDate else startOf30Days
+                val effectiveStart = if (startOfWindow.isBefore(habitStartDate)) habitStartDate else startOfWindow
                 val startStr = effectiveStart.toString()
                 val endStr = curDate.toString()
                 val habitLogsInWindow = logs.filter { l ->
                     l.habitId == habit.id && l.date >= startStr && l.date <= endStr
                 }
 
-                // If habit has existed for fewer than 30 days, pro-rate the window target
-                val daysInWindow = (java.time.temporal.ChronoUnit.DAYS.between(effectiveStart, curDate) + 1).toInt().coerceIn(1, 30)
-
-                if (habit.type == "NUMBER") {
+                if (habit.type == "NUMBER" && habit.isAggregateSum) {
                     isMonthlyNumeric = true
-                    val effectiveNumericTarget = if (daysInWindow < 30) {
-                        ((habit.targetValue * daysInWindow) / 30f).coerceAtLeast(0.1f)
-                    } else {
-                        habit.targetValue
-                    }
+                    val effectiveNumericTarget = habit.targetValue
                     monthlySum = habitLogsInWindow.filter { !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
                     isMonthlyTargetReached = if (habit.isNegative) {
                         monthlySum <= effectiveNumericTarget
@@ -248,12 +243,8 @@ object HabitUiEngine {
                         if (habit.isNegative) "FAILED" else "PENDING"
                     }
                 } else {
-                    val rawTargetCount = habit.specificDays.toIntOrNull() ?: 15
-                    monthlyTargetCount = if (daysInWindow < 30) {
-                        ((rawTargetCount.toFloat() * daysInWindow) / 30f).toInt().coerceAtLeast(1)
-                    } else {
-                        rawTargetCount
-                    }
+                    val rawTargetCount = habit.getPeriodicTargetCount(15)
+                    monthlyTargetCount = rawTargetCount
                     if (habit.isNegative) {
                         val habitLogsMap = logs.filter { it.habitId == habit.id }.associateBy { it.date }
                         var cleanInWindow = 0
@@ -273,6 +264,68 @@ object HabitUiEngine {
                         monthlyLoggedCount = habitLogsInWindow.count { !it.isPaused && isLogCompleted(habit, it) }
                         val adjustedTarget = (monthlyTargetCount - pausedInWindow).coerceAtLeast(1)
                         isMonthlyTargetReached = monthlyLoggedCount >= adjustedTarget
+                    }
+                }
+            }
+
+            var isYearlyTargetReached = false
+            var yearlyLoggedCount = 0
+            var yearlyTargetCount = 0
+            var isYearlyNumeric = false
+            var yearlySum = 0f
+
+            if (habit.frequency == "TIMES_YEARLY") {
+                val curDate = try { LocalDate.parse(date) } catch (e: Exception) { LocalDate.now() }
+                val isCalendar = habit.isCalendarPeriodicMode()
+                val startOfWindow = if (isCalendar) {
+                    curDate.withDayOfYear(1)
+                } else {
+                    curDate.minusDays(364)
+                }
+                val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
+                val habitStartDate = try {
+                    java.time.Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                } catch (e: Exception) { curDate }
+
+                val effectiveStart = if (startOfWindow.isBefore(habitStartDate)) habitStartDate else startOfWindow
+                val startStr = effectiveStart.toString()
+                val endStr = curDate.toString()
+                val habitLogsInWindow = logs.filter { l ->
+                    l.habitId == habit.id && l.date >= startStr && l.date <= endStr
+                }
+
+                if (habit.type == "NUMBER" && habit.isAggregateSum) {
+                    isYearlyNumeric = true
+                    val effectiveNumericTarget = habit.targetValue
+                    yearlySum = habitLogsInWindow.filter { !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
+                    isYearlyTargetReached = if (habit.isNegative) {
+                        yearlySum <= effectiveNumericTarget
+                    } else {
+                        yearlySum >= effectiveNumericTarget
+                    }
+                    status = if (isYearlyTargetReached) "SUCCESS" else {
+                        if (habit.isNegative) "FAILED" else "PENDING"
+                    }
+                } else {
+                    val rawTargetCount = habit.getPeriodicTargetCount(50)
+                    yearlyTargetCount = rawTargetCount
+                    if (habit.isNegative) {
+                        val habitLogsMap = logs.filter { it.habitId == habit.id }.associateBy { it.date }
+                        var cleanInWindow = 0
+                        var pausedInWindow = 0
+                        var dDate = effectiveStart
+                        while (!dDate.isAfter(curDate)) {
+                            val l = habitLogsMap[dDate.toString()]
+                            if (l?.isPaused == true) pausedInWindow++
+                            else if (l == null || isLogCompleted(habit, l)) cleanInWindow++
+                            dDate = dDate.plusDays(1)
+                        }
+                        yearlyLoggedCount = cleanInWindow
+                        val adjustedTarget = (yearlyTargetCount - pausedInWindow).coerceAtLeast(1)
+                        isYearlyTargetReached = yearlyLoggedCount >= adjustedTarget
+                    } else {
+                        yearlyLoggedCount = habitLogsInWindow.count { !it.isPaused && isLogCompleted(habit, it) }
+                        isYearlyTargetReached = yearlyLoggedCount >= yearlyTargetCount
                     }
                 }
             }
@@ -303,7 +356,12 @@ object HabitUiEngine {
                 isWeeklyNumeric = isWeeklyNumeric,
                 weeklySum = weeklySum,
                 isMonthlyNumeric = isMonthlyNumeric,
-                monthlySum = monthlySum
+                monthlySum = monthlySum,
+                isYearlyTargetReached = isYearlyTargetReached,
+                yearlyLoggedCount = yearlyLoggedCount,
+                yearlyTargetCount = yearlyTargetCount,
+                isYearlyNumeric = isYearlyNumeric,
+                yearlySum = yearlySum
             )
         }
         val itemsById = mappedItems.associateBy { it.habit.id }

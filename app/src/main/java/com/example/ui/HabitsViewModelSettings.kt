@@ -61,6 +61,20 @@ fun HabitsViewModel.setDarkModeEnabled(enabled: Boolean) {
     setThemeMode(if (enabled) "DARK" else "LIGHT")
 }
 
+fun HabitsViewModel.setEInkModeEnabled(enabled: Boolean) {
+    _eInkModeEnabled.value = enabled
+    sharedPrefs.edit().putBoolean("e_ink_mode_enabled", enabled).apply()
+    com.example.data.EInkPreferences.setEInkModeEnabled(getApplication(), enabled)
+    com.example.ui.theme.updateThemeColors(if (enabled) false else _darkModeEnabled.value, isEInk = enabled)
+    HabitWidgetProvider.triggerUpdate(getApplication())
+}
+
+fun HabitsViewModel.setWidgetScale(scale: Float) {
+    _widgetScale.value = scale
+    com.example.data.WidgetPreferences.setWidgetScale(getApplication(), scale)
+    HabitWidgetProvider.triggerUpdate(getApplication())
+}
+
 fun HabitsViewModel.setWidgetOpacity(opacity: Float) {
     val clamped = opacity.coerceIn(0f, 1f)
     _widgetOpacity.value = clamped

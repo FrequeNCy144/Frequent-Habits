@@ -17,7 +17,13 @@ object WidgetBitmapUtils {
         return com.example.ui.HabitIconMapping.getColorInt(colorName)
     }
 
-    fun drawProgressBarBitmap(progressPercent: Int, isCompleted: Boolean, accentColorInt: Int, isDark: Boolean): Bitmap {
+    fun drawProgressBarBitmap(
+        progressPercent: Int,
+        isCompleted: Boolean,
+        accentColorInt: Int,
+        isDark: Boolean,
+        isEInk: Boolean = false
+    ): Bitmap {
         val width = 400
         val height = 24
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -29,7 +35,11 @@ object WidgetBitmapUtils {
         val trackPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.FILL
-            color = if (isDark) Color.parseColor("#20FFFFFF") else Color.parseColor("#EAEAEF")
+            color = when {
+                isEInk -> Color.WHITE
+                isDark -> Color.parseColor("#20FFFFFF")
+                else -> Color.parseColor("#EAEAEF")
+            }
         }
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, trackPaint)
 
@@ -52,12 +62,16 @@ object WidgetBitmapUtils {
             canvas.restore()
         }
 
-        // 3. Subtle Border
+        // 3. Subtle / High-contrast Border
         val borderPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = if (isDark) Color.parseColor("#2C2C38") else Color.parseColor("#E5E5ED")
+            strokeWidth = if (isEInk) 3f else 2f
+            color = when {
+                isEInk -> Color.parseColor("#111115")
+                isDark -> Color.parseColor("#2C2C38")
+                else -> Color.parseColor("#E5E5ED")
+            }
         }
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
 
@@ -79,13 +93,41 @@ object WidgetBitmapUtils {
         return bitmap
     }
 
-    fun drawWidgetBackgroundBitmapStatic(isDark: Boolean, opacity: Float): Bitmap {
-        val width = 400
-        val height = 400
+    fun drawWidgetBackgroundBitmapStatic(
+        isDark: Boolean,
+        opacity: Float,
+        isEInk: Boolean = false,
+        targetWidthPx: Int = 400,
+        targetHeightPx: Int = 400
+    ): Bitmap {
+        val width = targetWidthPx.coerceIn(80, 2400)
+        val height = targetHeightPx.coerceIn(50, 2400)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val cornerRadius = 32f
-        val rect = RectF(1.5f, 1.5f, width.toFloat() - 1.5f, height.toFloat() - 1.5f)
+        val minDim = width.coerceAtMost(height)
+        val cornerRadius = (28f * (minDim / 400f).coerceIn(0.45f, 1.15f)).coerceIn(12f, 32f)
+        val strokeWidth = if (isEInk) 4f else 3f
+        val halfStroke = strokeWidth / 2f
+        val rect = RectF(halfStroke, halfStroke, width.toFloat() - halfStroke, height.toFloat() - halfStroke)
+
+        if (isEInk) {
+            // Pure white opaque background with crisp e-ink outline
+            val fillPaint = Paint().apply {
+                isAntiAlias = true
+                style = Paint.Style.FILL
+                color = Color.WHITE
+            }
+            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
+
+            val borderPaint = Paint().apply {
+                isAntiAlias = true
+                style = Paint.Style.STROKE
+                this.strokeWidth = strokeWidth
+                color = Color.parseColor("#111115")
+            }
+            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
+            return bitmap
+        }
 
         val alphaInt = (opacity.coerceIn(0f, 1f) * 255).toInt()
 
@@ -112,7 +154,7 @@ object WidgetBitmapUtils {
                 val borderPaint = Paint().apply {
                     isAntiAlias = true
                     style = Paint.Style.STROKE
-                    strokeWidth = 3f
+                    this.strokeWidth = strokeWidth
                     color = strokeColor
                 }
                 canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)

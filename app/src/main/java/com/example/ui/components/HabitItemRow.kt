@@ -65,7 +65,12 @@ fun HabitItemRow(
     isWeeklyNumeric: Boolean = false,
     weeklySum: Float = 0f,
     isMonthlyNumeric: Boolean = false,
-    monthlySum: Float = 0f
+    monthlySum: Float = 0f,
+    isYearlyTargetReached: Boolean = false,
+    yearlyLoggedCount: Int = 0,
+    yearlyTargetCount: Int = 0,
+    isYearlyNumeric: Boolean = false,
+    yearlySum: Float = 0f
 ) {
     val context = LocalContext.current
     val habitColor = HabitIconMapping.getColor(habit.color)
@@ -158,16 +163,21 @@ fun HabitItemRow(
         (1f - popProgress) * -25f
     } else 0f
 
+    val isEInk = LocalEInkMode.current
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+    val pulseAlpha by if (isEInk) {
+        remember { mutableStateOf(0.4f) }
+    } else {
+        infiniteTransition.animateFloat(
+            initialValue = 0.2f,
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
+    }
 
     val stackLineFlowAnim = remember(habit.id) {
         Animatable(if (anchorCompleted && !anchorJustCompleted) 1f else 0f)
@@ -279,7 +289,12 @@ fun HabitItemRow(
                 isWeeklyNumeric = isWeeklyNumeric,
                 weeklySum = weeklySum,
                 isMonthlyNumeric = isMonthlyNumeric,
-                monthlySum = monthlySum
+                monthlySum = monthlySum,
+                isYearlyTargetReached = isYearlyTargetReached,
+                yearlyLoggedCount = yearlyLoggedCount,
+                yearlyTargetCount = yearlyTargetCount,
+                isYearlyNumeric = isYearlyNumeric,
+                yearlySum = yearlySum
             )
 
             Row(
@@ -299,13 +314,20 @@ fun HabitItemRow(
                         onAddQuantity = onAddQuantity
                     )
 
+                    val isPeriodicTargetReached = when (habit.frequency) {
+                        "TIMES_WEEKLY" -> isWeeklyTargetReached
+                        "TIMES_MONTHLY" -> isMonthlyTargetReached
+                        "TIMES_YEARLY" -> isYearlyTargetReached
+                        else -> false
+                    }
+
                     HabitRowStatusCheckbox(
                         habit = habit,
                         isNumerical = isNumerical,
                         isCompleted = isCompleted,
                         isFailed = isFailed,
                         isPaused = isPaused,
-                        isWeeklyTargetReached = isWeeklyTargetReached,
+                        isWeeklyTargetReached = isPeriodicTargetReached,
                         habitColor = habitColor,
                         checkboxScale = checkboxScale,
                         extraPopScale = extraPopScale,

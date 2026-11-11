@@ -12,6 +12,7 @@
         android:scaleType="fitXY" />
 
     <LinearLayout
+        android:id="@+id/widget_main_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
@@ -19,6 +20,7 @@
 
         <!-- Header Row: Daily progress bar on the left, Streak counter on the right -->
         <LinearLayout
+            android:id="@+id/widget_header_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"

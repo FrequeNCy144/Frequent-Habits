@@ -1,11 +1,6 @@
 package com.example.ui.screens
-import com.frequent.habits.R
 
-import androidx.compose.ui.res.painterResource
-
-import java.util.Calendar
-import com.example.data.*
-
+import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -32,6 +27,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,9 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.LocalInfoCardsEnabled
-import com.example.data.Habit
-import com.example.data.HabitLog
-import com.example.data.MilestoneReward
+import com.example.data.*
 import com.example.tr
 import com.example.ui.HabitIconMapping
 import com.example.ui.*
@@ -51,8 +45,10 @@ import com.example.ui.screens.profile.*
 import com.example.ui.screens.stats.*
 import com.example.ui.share.isNewYearReviewPeriod
 import com.example.ui.theme.*
+import com.frequent.habits.R
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Calendar
 
 @Composable
 fun OverallStatsScreen(
@@ -72,6 +68,7 @@ fun OverallStatsScreen(
     val allDailyNotes by viewModel.allDailyNotes.collectAsStateWithLifecycle()
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
+    val isEInk = LocalEInkMode.current
 
     val heatmapMonthOffset by viewModel.heatmapMonthOffset.collectAsStateWithLifecycle()
     val heatmapCanPrevMonth by viewModel.heatmapCanPrevMonth.collectAsStateWithLifecycle()
@@ -163,7 +160,7 @@ fun OverallStatsScreen(
                                 ),
                                 shape = RoundedCornerShape(20.dp)
                             )
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                            .border(if (isEInk) 1.5.dp else 1.dp, if (isEInk) Color(0xFF111115) else Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
                             .padding(18.dp)
                     ) {
                         Row(
@@ -236,8 +233,11 @@ fun OverallStatsScreen(
                 var hasAnimatedStatsStrength by rememberSaveable { mutableStateOf(false) }
                 val animStrength = remember { Animatable(if (hasAnimatedStatsStrength) strength.toFloat() else 0f) }
 
-                LaunchedEffect(strength) {
-                    if (!hasAnimatedStatsStrength) {
+                LaunchedEffect(strength, isEInk) {
+                    if (isEInk) {
+                        animStrength.snapTo(strength.toFloat())
+                        hasAnimatedStatsStrength = true
+                    } else if (!hasAnimatedStatsStrength) {
                         animStrength.snapTo(0f)
                         animStrength.animateTo(
                             targetValue = strength.toFloat(),
@@ -260,12 +260,15 @@ fun OverallStatsScreen(
                     }
                 }
 
+                val cardBorderColor = if (isEInk) Color(0xFF111115) else ringColor.copy(alpha = 0.85f)
+                val cardBorderWidth = 2.dp
+
                 Card(
                     colors = CardDefaults.cardColors(containerColor = AppCard),
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, AppBorder, RoundedCornerShape(22.dp))
+                        .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(22.dp))
                 ) {
                     Column(
                         modifier = Modifier
@@ -306,7 +309,7 @@ fun OverallStatsScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 InfoIconButton(
                                     title = tr(language, "Gesamt-Stärke Score", "სიძლიერის საერთო ქულა", "综合稳固度评分", "Overall Strength Score"),
-                                    explanation = if (language == "de") "Der Durchschnitt der Stärke-Scores (0-100) all deiner aktiven Gewohnheiten. Der Score jeder Gewohnheit basiert auf den letzten 30 Tagen, wobei jüngere Einträge leicht höher gewichtet werden und heute noch ausstehende Aufgaben den Score nicht reduzieren." else "The average strength score (0-100) of all your active habits. Each habit's score is based on the last 30 days, with recent entries weighted slightly higher. Pending tasks for today do not reduce the score.",
+                                    explanation = tr(language, "Der Durchschnitt der Stärke-Scores (0-100) all deiner aktiven Gewohnheiten. Der Score jeder Gewohnheit basiert auf den letzten 30 Tagen, wobei jüngere Einträge leicht höher gewichtet werden und heute noch ausstehende Aufgaben den Score nicht reduzieren.", "ყველა აქტიური ჩვევის სიძლიერის საშუალო ქულა (0-100). თითოეული ჩვევის ქულა ეფუძნება ბოლო 30 დღეს. დღევანდელი მომლოდინე დავალებები არ ამცირებს ქულას.", "所有活跃习惯的平均强度得分（0-100）。每个习惯的得分基于过去30天。今天待办的任务不会降低得分。", "The average strength score (0-100) of all your active habits. Each habit's score is based on the last 30 days, with recent entries weighted slightly higher. Pending tasks for today do not reduce the score."),
                                     onClick = { t, e -> activeExplanation = t to e },
                                     modifier = Modifier.size(28.dp)
                                 )
@@ -508,18 +511,29 @@ fun OverallStatsScreen(
         if (showReviewExplanation) {
             ExplanationDialog(
                 title = tr(language, "Rückblicke & Berichte", "მიმოხილვები და ანგარიშები", "回顾与报告", "Reviews & Reports"),
-                explanation = if (language == "de") 
+                explanation = tr(
+                    language,
                     """Rückblicke sind Zusammenfassungen deiner Gewohnheiten.
 
 • Sie werden immer am 1. Tag des Folgemonats bzw. Folgejahres freigeschaltet.
 • Der Score ist der Durchschnitt aller Habit-Stärken zu diesem Zeitpunkt.
-• Du kannst Monats- und Jahresrückblicke einzeln in den Einstellungen aktivieren."""
-                else 
+• Du kannst Monats- und Jahresrückblicke einzeln in den Einstellungen aktivieren.""",
+                    """მიმოხილვები არის შენი ჩვევების პროგრესის შეჯამება.
+
+• ის განბლოკილია მომდევნო თვის ან წლის პირველ დღეს.
+• ქულა არის იმ დროისთვის ყველა ჩვევის ძალის საშუალო.
+• შეგიძლია პარამეტრებიდან ცალ-ცალკე ჩართო ყოველთვიური და ყოველწლიური მიმოხილვა.""",
+                    """回顾是您习惯精进的总结。
+
+• 它们总是在下个月或下一年的第一天解锁。
+• 得分是当时所有习惯强度的平均值。
+• 您可以在设置中分别开启月度或年度回顾。""",
                     """Reviews are summaries of your habit progress.
 
 • They are unlocked on the 1st day of the following month or year.
 • The score is the average of all habit strengths at that time.
-• You can toggle Monthly and Yearly reviews independently in settings.""",
+• You can toggle Monthly and Yearly reviews independently in settings."""
+                ),
                 onDismiss = { showReviewExplanation = false }
             )
         }

@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapVert
@@ -130,10 +130,10 @@ fun TodayEmptyStateCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(
-                Icons.Default.AutoAwesome,
+                Icons.Default.SelfImprovement,
                 contentDescription = "No habits",
-                tint = TextSecondary.copy(alpha = 0.8f),
-                modifier = Modifier.size(56.dp)
+                tint = PrimaryViolet.copy(alpha = 0.85f),
+                modifier = Modifier.size(64.dp)
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(

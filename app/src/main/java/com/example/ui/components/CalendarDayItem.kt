@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.Habit
 import com.example.data.HabitLog
 import com.example.data.getLogStatus
+import com.example.data.getPeriodicTargetCount
+import com.example.data.isCalendarPeriodicMode
 import com.example.data.isHabitActiveOnDate
 import com.example.data.isLogCompleted
 import com.example.ui.theme.PrimaryViolet
@@ -145,8 +147,12 @@ fun getDayCombinedStatus(dateStr: String, habits: List<Habit>, logs: List<HabitL
         val isPeriodicTargetReached = when (habit.frequency) {
             "TIMES_WEEKLY" -> {
                 val curDate = try { LocalDate.parse(dateStr) } catch (e: Exception) { LocalDate.now() }
-                val startOf7Days = curDate.minusDays(6)
-                val startStr = startOf7Days.toString()
+                val startOfWindow = if (habit.isCalendarPeriodicMode()) {
+                    curDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                } else {
+                    curDate.minusDays(6)
+                }
+                val startStr = startOfWindow.toString()
                 val endStr = curDate.toString()
                 val habitLogsInWindow = logs.filter { l ->
                     l.habitId == habit.id && l.date >= startStr && l.date <= endStr
@@ -159,7 +165,7 @@ fun getDayCombinedStatus(dateStr: String, habits: List<Habit>, logs: List<HabitL
                         weeklySum >= habit.targetValue
                     }
                 } else {
-                    val weeklyTargetCount = habit.specificDays.toIntOrNull() ?: 3
+                    val weeklyTargetCount = habit.getPeriodicTargetCount(3)
                     val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
                     val habitStartDate = try {
                         java.time.Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
@@ -168,13 +174,14 @@ fun getDayCombinedStatus(dateStr: String, habits: List<Habit>, logs: List<HabitL
                         val habitLogsMap = logs.filter { it.habitId == habit.id }.associateBy { it.date }
                         var cleanInWindow = 0
                         var pausedInWindow = 0
-                        for (d in 0..6) {
-                            val checkDate = startOf7Days.plusDays(d.toLong())
-                            if (!checkDate.isBefore(habitStartDate) && !checkDate.isAfter(curDate)) {
-                                val l = habitLogsMap[checkDate.toString()]
+                        var dDate = startOfWindow
+                        while (!dDate.isAfter(curDate)) {
+                            if (!dDate.isBefore(habitStartDate)) {
+                                val l = habitLogsMap[dDate.toString()]
                                 if (l?.isPaused == true) pausedInWindow++
                                 else if (l == null || isLogCompleted(habit, l)) cleanInWindow++
                             }
+                            dDate = dDate.plusDays(1)
                         }
                         val adjustedTarget = (weeklyTargetCount - pausedInWindow).coerceAtLeast(1)
                         cleanInWindow >= adjustedTarget
@@ -188,8 +195,12 @@ fun getDayCombinedStatus(dateStr: String, habits: List<Habit>, logs: List<HabitL
             }
             "TIMES_MONTHLY" -> {
                 val curDate = try { LocalDate.parse(dateStr) } catch (e: Exception) { LocalDate.now() }
-                val startOfMonth = curDate.withDayOfMonth(1)
-                val startStr = startOfMonth.toString()
+                val startOfWindow = if (habit.isCalendarPeriodicMode()) {
+                    curDate.withDayOfMonth(1)
+                } else {
+                    curDate.minusDays(29)
+                }
+                val startStr = startOfWindow.toString()
                 val endStr = curDate.toString()
                 val habitLogsInWindow = logs.filter { l ->
                     l.habitId == habit.id && l.date >= startStr && l.date <= endStr
@@ -202,7 +213,7 @@ fun getDayCombinedStatus(dateStr: String, habits: List<Habit>, logs: List<HabitL
                         monthlySum >= habit.targetValue
                     }
                 } else {
-                    val monthlyTargetCount = habit.specificDays.toIntOrNull() ?: 15
+                    val monthlyTargetCount = habit.getPeriodicTargetCount(15)
                     val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
                     val habitStartDate = try {
                         java.time.Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
@@ -211,14 +222,14 @@ fun getDayCombinedStatus(dateStr: String, habits: List<Habit>, logs: List<HabitL
                         val habitLogsMap = logs.filter { it.habitId == habit.id }.associateBy { it.date }
                         var cleanInWindow = 0
                         var pausedInWindow = 0
-                        val daysInMonth = curDate.dayOfMonth
-                        for (d in 1..daysInMonth) {
-                            val checkDate = startOfMonth.withDayOfMonth(d)
-                            if (!checkDate.isBefore(habitStartDate) && !checkDate.isAfter(curDate)) {
-                                val l = habitLogsMap[checkDate.toString()]
+                        var dDate = startOfWindow
+                        while (!dDate.isAfter(curDate)) {
+                            if (!dDate.isBefore(habitStartDate)) {
+                                val l = habitLogsMap[dDate.toString()]
                                 if (l?.isPaused == true) pausedInWindow++
                                 else if (l == null || isLogCompleted(habit, l)) cleanInWindow++
                             }
+                            dDate = dDate.plusDays(1)
                         }
                         val adjustedTarget = (monthlyTargetCount - pausedInWindow).coerceAtLeast(1)
                         cleanInWindow >= adjustedTarget
@@ -227,6 +238,44 @@ fun getDayCombinedStatus(dateStr: String, habits: List<Habit>, logs: List<HabitL
                         val monthlyLoggedCount = habitLogsInWindow.count { !it.isPaused && isLogCompleted(habit, it) }
                         val adjustedTarget = (monthlyTargetCount - pausedInWindow).coerceAtLeast(1)
                         monthlyLoggedCount >= adjustedTarget
+                    }
+                }
+            }
+            "TIMES_YEARLY" -> {
+                val curDate = try { LocalDate.parse(dateStr) } catch (e: Exception) { LocalDate.now() }
+                val startOfWindow = if (habit.isCalendarPeriodicMode()) curDate.withDayOfYear(1) else curDate.minusDays(364)
+                val startStr = startOfWindow.toString()
+                val endStr = curDate.toString()
+                val habitLogsInWindow = logs.filter { l ->
+                    l.habitId == habit.id && l.date >= startStr && l.date <= endStr
+                }
+                if (habit.type == "NUMBER") {
+                    val yearlySum = habitLogsInWindow.filter { !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
+                    if (habit.isNegative) {
+                        yearlySum <= habit.targetValue
+                    } else {
+                        yearlySum >= habit.targetValue
+                    }
+                } else {
+                    val yearlyTargetCount = habit.getPeriodicTargetCount(50)
+                    if (habit.isNegative) {
+                        val habitLogsMap = logs.filter { it.habitId == habit.id }.associateBy { it.date }
+                        var cleanInWindow = 0
+                        var pausedInWindow = 0
+                        var dDate = startOfWindow
+                        while (!dDate.isAfter(curDate)) {
+                            val l = habitLogsMap[dDate.toString()]
+                            if (l?.isPaused == true) pausedInWindow++
+                            else if (l == null || isLogCompleted(habit, l)) cleanInWindow++
+                            dDate = dDate.plusDays(1)
+                        }
+                        val adjustedTarget = (yearlyTargetCount - pausedInWindow).coerceAtLeast(1)
+                        cleanInWindow >= adjustedTarget
+                    } else {
+                        val pausedInWindow = habitLogsInWindow.count { it.isPaused }
+                        val yearlyLoggedCount = habitLogsInWindow.count { !it.isPaused && isLogCompleted(habit, it) }
+                        val adjustedTarget = (yearlyTargetCount - pausedInWindow).coerceAtLeast(1)
+                        yearlyLoggedCount >= adjustedTarget
                     }
                 }
             }

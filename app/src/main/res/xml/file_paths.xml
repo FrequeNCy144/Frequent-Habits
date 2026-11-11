@@ -3,4 +3,5 @@
     <cache-path name="shared_images" path="images/" />
     <cache-path name="shared_backups" path="backups/" />
     <external-cache-path name="shared_images_ext" path="images/" />
+    <files-path name="shared_audios" path="audios/" />
 </paths>

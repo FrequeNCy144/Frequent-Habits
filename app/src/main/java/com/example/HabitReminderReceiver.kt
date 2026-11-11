@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.frequent.habits.R
 import com.example.data.AppDatabase
+import com.example.data.getPeriodicTargetCount
 import com.example.data.isHabitActiveOnDate
 import com.example.data.isLogCompleted
 import com.example.data.Habit
@@ -155,7 +156,7 @@ class HabitReminderReceiver : BroadcastReceiver() {
             val dateStr = java.time.LocalDate.now().minusDays(offset.toLong()).toString()
             completedDates.contains(dateStr)
         }
-        val targetTimes = habit.specificDays.toIntOrNull() ?: 3
+        val targetTimes = habit.getPeriodicTargetCount(3)
         return completedIn7Days < targetTimes
     }
 

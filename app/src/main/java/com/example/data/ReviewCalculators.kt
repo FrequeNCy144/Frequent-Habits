@@ -86,7 +86,12 @@ fun calculateMonthlyReviewData(
         validStartStr <= thisMonthLastDay
     }.minByOrNull { h ->
         val comps = allLogs.count { it.habitId == h.id && it.date.startsWith(monthPrefix) && isLogCompleted(it, h) }
-        val expected = if (h.frequency == "TIMES_WEEKLY") (h.specificDays.toIntOrNull() ?: 3) * 4 else 28
+        val expected = when (h.frequency) {
+            "TIMES_WEEKLY" -> h.getPeriodicTargetCount(3) * 4
+            "TIMES_MONTHLY" -> h.getPeriodicTargetCount(15)
+            "TIMES_YEARLY" -> (h.getPeriodicTargetCount(50) / 12).coerceAtLeast(1)
+            else -> 28
+        }
         comps.toFloat() / expected.coerceAtLeast(1).toFloat()
     }
     
@@ -95,7 +100,12 @@ fun calculateMonthlyReviewData(
     } else 0
     
     val focusExpected = if (focusHabit != null) {
-        if (focusHabit.frequency == "TIMES_WEEKLY") (focusHabit.specificDays.toIntOrNull() ?: 3) * 4 else 28
+        when (focusHabit.frequency) {
+            "TIMES_WEEKLY" -> focusHabit.getPeriodicTargetCount(3) * 4
+            "TIMES_MONTHLY" -> focusHabit.getPeriodicTargetCount(15)
+            "TIMES_YEARLY" -> (focusHabit.getPeriodicTargetCount(50) / 12).coerceAtLeast(1)
+            else -> 28
+        }
     } else 0
     
     // Power day of week

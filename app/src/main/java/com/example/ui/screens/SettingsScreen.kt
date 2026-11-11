@@ -417,8 +417,6 @@ fun SettingsScreen(
                             audioSettingsSection(
                                 language = language,
                                 importedAudios = importedAudios,
-                                selectedAudioFile = selectedAudioFile,
-                                onShowAudioDialog = { showAudioDialog = true },
                                 onImportAudioClick = {
                                     try {
                                         audioPickerLauncherSettings.launch(AudioSoundscapeManager.AUDIO_MIME_TYPES)
@@ -426,6 +424,15 @@ fun SettingsScreen(
                                         e.printStackTrace()
                                     }
                                 },
+                                onDeleteAudio = { file ->
+                                    file.delete()
+                                    refreshAudios()
+                                },
+                                onAudiosChanged = {
+                                    refreshAudios()
+                                },
+                                selectedAudioFile = selectedAudioFile,
+                                onShowAudioDialog = { showAudioDialog = true },
                                 onSelectAudio = { file ->
                                     selectedAudioFile = file
                                     AudioSoundscapeManager.setLastSelectedAudio(context, file?.name ?: "")

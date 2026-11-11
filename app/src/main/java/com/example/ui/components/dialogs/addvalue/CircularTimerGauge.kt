@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tr
 import com.example.ui.theme.PrimaryViolet
+import com.example.ui.theme.TextPrimary
 import kotlin.math.atan2
 
 fun formatDurationHMS(totalSeconds: Int): String {
@@ -174,7 +175,7 @@ fun CircularTimerGauge(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     ),
-                    color = Color.White
+                    color = TextPrimary
                 )
                 if (!isTimerRunning && hasActiveSession) {
                     Text(
@@ -225,7 +226,7 @@ fun CircularTimerGauge(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
                         textAlign = TextAlign.Center,
-                        color = Color.White
+                        color = TextPrimary
                     ),
                     cursorBrush = SolidColor(PrimaryViolet),
                     keyboardOptions = KeyboardOptions(

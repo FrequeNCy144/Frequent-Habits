@@ -25,8 +25,10 @@ import com.example.ui.components.AudioSoundscapeManager
 import com.example.FocusTimerManager
 import com.example.tr
 import com.example.ui.theme.AppBorder
+import com.example.ui.theme.AppCard
 import com.example.ui.theme.PrimaryViolet
 import com.example.ui.theme.ProgressTrack
+import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.frequent.habits.R
 import java.io.File
@@ -171,7 +173,7 @@ fun WidgetTimerAudioPicker(
                     expanded = isAudioDropdownOpen,
                     onDismissRequest = { isAudioDropdownOpen = false },
                     modifier = Modifier
-                        .background(ProgressTrack)
+                        .background(AppCard)
                         .border(1.dp, AppBorder, RoundedCornerShape(8.dp))
                 ) {
                     if (importedAudios.isEmpty()) {
@@ -194,7 +196,7 @@ fun WidgetTimerAudioPicker(
                                 text = {
                                     Text(
                                         text = file.nameWithoutExtension,
-                                        color = Color.White,
+                                        color = TextPrimary,
                                         fontSize = 13.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

@@ -172,6 +172,8 @@ object CsvImporter {
 
                         if (simpleName.equals("Habits.csv", ignoreCase = true)) {
                             habitsCsvLines = lines
+                        } else if (simpleName.equals("actions.csv", ignoreCase = true)) {
+                            checkmarkFiles["actions.csv"] = lines
                         } else if (!simpleName.equals("Scores.csv", ignoreCase = true) && !simpleName.equals("History.csv", ignoreCase = true)) {
                             if (simpleName.equals("Checkmarks.csv", ignoreCase = true) && pathParts.size == 1) {
                                 checkmarkFiles["Checkmarks.csv"] = lines
@@ -187,7 +189,13 @@ object CsvImporter {
         }
 
         if (habitsCsvLines != null) {
+            val firstRow = habitsCsvLines!!.firstOrNull() ?: emptyList()
+            if (HabitBuilderImporter.isHabitBuilderSingleCsv(firstRow)) {
+                return HabitBuilderImporter.parseHabitBuilderZip(habitsCsvLines, checkmarkFiles["actions.csv"])
+            }
             return parseLoopZipData(habitsCsvLines!!, checkmarkFiles)
+        } else if (checkmarkFiles.containsKey("actions.csv")) {
+            return HabitBuilderImporter.parseHabitBuilderZip(habitsCsvLines, checkmarkFiles["actions.csv"])
         } else if (checkmarkFiles.isNotEmpty()) {
             // ZIP with multiple CSVs but no explicit Habits.csv
             val habitsList = mutableListOf<ImportedHabitData>()
@@ -394,6 +402,11 @@ object CsvImporter {
 
         val headerRow = lines.first().map { it.trim() }
         val headerLower = headerRow.map { it.lowercase(Locale.ROOT) }
+
+        // 0. Is this a HabitBuilder habits.csv?
+        if (HabitBuilderImporter.isHabitBuilderSingleCsv(headerRow)) {
+            return HabitBuilderImporter.parseHabitBuilderSingleCsv(lines)
+        }
 
         // 1. Is this a Loop Habits.csv?
         if (headerLower.any { it.contains("position") } && headerLower.any { it.contains("frequency") }) {

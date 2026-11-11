@@ -3,6 +3,7 @@ package com.example.ui.screens.habitdetail
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,8 +36,12 @@ fun HabitDetailStrengthCard(
     var hasAnimatedDetailStrength by rememberSaveable(habit.id) { mutableStateOf(false) }
     val animStrength = remember(habit.id) { Animatable(if (hasAnimatedDetailStrength) strength.toFloat() else 0f) }
 
-    LaunchedEffect(strength, habit.id) {
-        if (!hasAnimatedDetailStrength) {
+    val isEInk = LocalEInkMode.current
+    LaunchedEffect(strength, habit.id, isEInk) {
+        if (isEInk) {
+            animStrength.snapTo(strength.toFloat())
+            hasAnimatedDetailStrength = true
+        } else if (!hasAnimatedDetailStrength) {
             animStrength.snapTo(0f)
             animStrength.animateTo(
                 targetValue = strength.toFloat(),
@@ -60,6 +66,8 @@ fun HabitDetailStrengthCard(
             else -> SuccessGreen
         }
     }
+    val cardBorderColor = if (isEInk) Color(0xFF111115) else strengthColor.copy(alpha = 0.85f)
+    val cardBorderWidth = 2.dp
     val startDateStr = remember(habit.startDate, language) {
         try {
             val date = java.util.Date(habit.startDate)
@@ -86,7 +94,7 @@ fun HabitDetailStrengthCard(
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(width = 1.dp, color = strengthColor.copy(alpha = 0.5f), shape = RoundedCornerShape(20.dp))
+            .border(width = cardBorderWidth, color = cardBorderColor, shape = RoundedCornerShape(20.dp))
     ) {
         Box(
             modifier = Modifier
@@ -96,7 +104,7 @@ fun HabitDetailStrengthCard(
             Box(modifier = Modifier.align(Alignment.TopEnd)) {
                 InfoIconButton(
                     title = tr(language, "Stärke-Wert", "სიძლიერის ქულა", "稳固度评分", "Strength Score"),
-                    explanation = if (language == "de") "Die gewichtete Stärke dieser Gewohnheit (0-100) basierend auf den letzten 30 Tagen. Neuere Einträge werden etwas stärker gewichtet, sodass sich dein Score schneller erholen kann. Ausstehende Aufgaben für den heutigen Tag reduzieren den Score nicht, solange sie unmarkiert bleiben." else "The strength score of this habit (0-100) based on the last 30 days. Recent entries carry slightly more weight, allowing your score to recover faster. Pending tasks for today do not reduce your score as long as they remain unmarked.",
+                    explanation = tr(language, "Die gewichtete Stärke dieser Gewohnheit (0-100) basierend auf den letzten 30 Tagen. Neuere Einträge werden etwas stärker gewichtet, sodass sich dein Score schneller erholen kann. Ausstehende Aufgaben für den heutigen Tag reduzieren den Score nicht, solange sie unmarkiert bleiben.", "ამ ჩვევის შეწონილი სიძლიერე (0-100) ბოლო 30 დღის მიხედვით. ბოლო ჩანაწერებს მეტი წონა აქვთ. დღევანდელი მომლოდინე დავალებები არ ამცირებს ქულას.", "该习惯基于过去30天的加权强度（0-100）。较新的记录权重略高。今天待办的任务只要未标记就不会降低得分。", "The strength score of this habit (0-100) based on the last 30 days. Recent entries carry slightly more weight, allowing your score to recover faster. Pending tasks for today do not reduce your score as long as they remain unmarked."),
                     onClick = onInfoClick
                 )
             }
@@ -160,14 +168,43 @@ fun HabitDetailStrengthCard(
                         color = strengthColor,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
                     )
-                    if (startDateStr.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = tr(language, "Aktiv seit: $startDateStr", "აქტიურია: $startDateStr-დან", "自 $startDateStr 起激活", "Active since: $startDateStr"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
-                        )
+                    val hasWindowTag = habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY"
+                    if (startDateStr.isNotBlank() || hasWindowTag) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (startDateStr.isNotBlank()) {
+                                Text(
+                                    text = tr(language, "Aktiv seit: $startDateStr", "აქტიურია: $startDateStr-დან", "自 $startDateStr 起激活", "Active since: $startDateStr"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                                )
+                            }
+                            if (hasWindowTag) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = ProgressTrack.copy(alpha = 0.7f),
+                                    border = BorderStroke(1.dp, AppBorder.copy(alpha = 0.6f))
+                                ) {
+                                    val windowText = when (habit.frequency) {
+                                        "TIMES_WEEKLY" -> tr(language, "7-Tage-Fenster", "7 დღიანი ფანჯარა", "7天窗口", "7-day window")
+                                        "TIMES_MONTHLY" -> tr(language, "30-Tage-Fenster", "30 დღიანი ფანჯარა", "30天窗口", "30-day window")
+                                        else -> tr(language, "Kalenderjahr", "წლიური", "年度", "Calendar year")
+                                    }
+                                    Text(
+                                        text = windowText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 11.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        color = TextSecondary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

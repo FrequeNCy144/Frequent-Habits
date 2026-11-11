@@ -13,13 +13,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.border
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-
-
-
-
-
+import com.example.ui.theme.LocalEInkMode
 
 fun Modifier.animatedGlowingBorder(
     glowColor: Color,
@@ -27,6 +24,17 @@ fun Modifier.animatedGlowingBorder(
     borderWidth: Dp = 2.dp,
     baseColor: Color? = null
 ): Modifier = composed {
+    val isEInk = LocalEInkMode.current
+    if (isEInk) {
+        // E-Ink mode: Strictly NO infinite transition, NO pulsing aura, NO ghosting!
+        // Render a clean, crisp, static high-contrast border
+        return@composed this.border(
+            width = 1.5.dp,
+            color = Color(0xFF111115),
+            shape = RoundedCornerShape(cornerRadius)
+        )
+    }
+
     val infiniteTransition = rememberInfiniteTransition(label = "glow_pulse")
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.6f,

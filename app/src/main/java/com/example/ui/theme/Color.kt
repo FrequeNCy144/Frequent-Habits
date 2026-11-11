@@ -13,8 +13,19 @@ var AppBorder by mutableStateOf(Color(0xFF2E2E37))
 var PrimaryViolet by mutableStateOf(Color(0xFF783CFA))   // Exact vibrant purple accent (+ New button, checked items, active day)
 var SecondaryViolet by mutableStateOf(Color(0xFFA78BFA)) // Soft purple highlight/text
 
-fun updateThemeColors(isDark: Boolean) {
-    if (isDark) {
+fun updateThemeColors(isDark: Boolean, isEInk: Boolean = false) {
+    if (isEInk) {
+        AppBg = Color(0xFFFFFFFF)
+        AppCard = Color(0xFFFFFFFF)
+        AppBorder = Color(0xFF111115)
+        TextPrimary = Color(0xFF000000)
+        TextSecondary = Color(0xFF222226)
+        ProgressTrack = Color(0xFFE5E5EA)
+        ProgressEndText = Color(0xFF000000)
+        SuccessBg = Color(0xFFF0FDF4)
+        FailedBg = Color(0xFFFEF2F2)
+        PausedBg = Color(0xFFFEFCE8)
+    } else if (isDark) {
         AppBg = Color(0xFF0C0C0E)
         AppCard = Color(0xFF1E1E24)
         AppBorder = Color(0xFF2E2E37)
@@ -26,14 +37,14 @@ fun updateThemeColors(isDark: Boolean) {
         FailedBg = Color(0xFF311721)
         PausedBg = Color(0xFF321E18)
     } else {
-        AppBg = Color(0xFFF9F9FB)
+        AppBg = Color(0xFFF0F2F6)
         AppCard = Color(0xFFFFFFFF)
-        AppBorder = Color(0xFFE5E5ED)
-        TextPrimary = Color(0xFF111115)
-        TextSecondary = Color(0xFF6B6B76)
-        ProgressTrack = Color(0xFFF1F1F5)
+        AppBorder = Color(0xFFCBD2DE)
+        TextPrimary = Color(0xFF0F172A)
+        TextSecondary = Color(0xFF64748B)
+        ProgressTrack = Color(0xFFE2E8F0)
         ProgressEndText = Color(0xFF6366F1)
-        SuccessBg = Color(0xFFD1FAE5)
+        SuccessBg = Color(0xFFDCFCE7)
         FailedBg = Color(0xFFFEE2E2)
         PausedBg = Color(0xFFFEF3C7)
     }

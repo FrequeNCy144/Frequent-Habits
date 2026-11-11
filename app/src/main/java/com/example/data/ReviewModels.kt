@@ -85,7 +85,7 @@ fun calculateStreakFast(habit: Habit, logs: List<HabitLog>): Pair<Int, Int> {
                 .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         } catch (e: Exception) {
             today
-        }.coerceAtLeast(today.minusDays(365))
+        }
 
         if (habitStartDate.isAfter(today)) return 0 to 0
 
@@ -221,12 +221,25 @@ fun getMonthNameLocalized(month: Int, language: String): String {
         "Januar", "Februar", "März", "April", "Mai", "Juni",
         "Juli", "August", "September", "Oktober", "November", "Dezember"
     )
+    val GeorgianMonths = listOf(
+        "იანვარი", "თებერვალი", "მარტი", "აპრილი", "მაისი", "ივნისი",
+        "ივლისი", "აგვისტო", "სექტემბერი", "ოქტომბერი", "ნოემბერი", "დეკემბერი"
+    )
+    val ChineseMonths = listOf(
+        "一月", "二月", "三月", "四月", "五月", "六月",
+        "七月", "八月", "九月", "十月", "十一月", "十二月"
+    )
     val EnglishMonths = listOf(
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"
     )
     val idx = (month - 1).coerceIn(0, 11)
-    return if (language == "de") GermanMonths[idx] else EnglishMonths[idx]
+    return when (language) {
+        "de" -> GermanMonths[idx]
+        "ka" -> GeorgianMonths[idx]
+        "zh" -> ChineseMonths[idx]
+        else -> EnglishMonths[idx]
+    }
 }
 
 fun getDayOfWeekNameLocalized(dayOfWeek: Int, language: String): String {

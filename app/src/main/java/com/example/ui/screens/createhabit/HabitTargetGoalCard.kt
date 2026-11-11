@@ -364,6 +364,7 @@ fun HabitTargetGoalCard(
                                 AppTextField(
                                     value = targetValue,
                                     onValueChange = onTargetValueChange,
+                                    isError = targetValueError,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true
                                 )
@@ -418,10 +419,16 @@ fun HabitTargetGoalCard(
                                     tr(language, "Ziel-Horizont & Abschließbare Ziele", "მიზნის ჰორიზონტი", "目标周期与可达成目标", "Goal Horizon & Finishable Goals"),
                                     tr(
                                         language,
-                                        "• Dauerhafte Routine: Für fortlaufende Gewohnheiten ohne festes Enddatum (z. B. tägliche Meditation, Betten machen).\n\n• Abschließbares Ziel / Challenge: Für Ziele mit konkretem Gesamtziel (z. B. 30 erfolgreiche Tage oder 300 Seiten insgesamt). Sobald erreicht, wandert es als Erfolg in deine Ruhmeshalle!",
-                                        "• Dauerhafte Routine: Ongoing habits.\n\n• Abschließbares Ziel: Target goals placed in Hall of Fame!",
-                                        "• 持续习惯：日常长期保持的习惯。\n\n• 可达成目标：具有明确终点总量的目标（如 30 天、300 页）。一旦达成即荣耀封存至成就馆！",
-                                        "• Ongoing Routine: For indefinite habits without an end date (e.g. daily meditation).\n\n• Finishable Goal / Challenge: For goals with a set milestone target (e.g. 30 successful days or 300 total pages). Once reached, it is celebrated as mastered in your Hall of Fame!"
+                                        "• Dauerhafte Routine: Für fortlaufende Gewohnheiten ohne festes Enddatum (z. B. tägliche Meditation).\n\n" +
+                                        "• Abschließbares Ziel / Challenge (Passt zu ALLEN Frequenzen!):\n" +
+                                        "  - Bei Täglich, Wochentagen & Intervall: Sammle z. B. 30 erfolgreiche/cleane Tage oder 300 Seiten insgesamt.\n" +
+                                        "  - Bei X-mal pro Woche/Monat: Du sammelst die geforderten erfolgreichen Tage oder Gesamtmengen an, bis dein Meilenstein erreicht ist. Sobald abgeschlossen, wandert das Ziel stolz in deine Ruhmeshalle!",
+                                        "• Ongoing Routine: Continuous habits.\n\n• Finishable Goal: Compatible with ALL frequency types! Accumulate target clean days or units to reach your milestone and move it to your Hall of Fame.",
+                                        "• 持续习惯：日常长期保持的习惯。\n\n• 可达成目标（兼容所有频率模式！）：无论是每天、每周 X 次还是每月 X 次，达标后自动荣耀封存至成就馆！",
+                                        "• Ongoing Routine: For continuous habits without a fixed end date.\n\n" +
+                                        "• Finishable Goal / Challenge (Compatible with ALL frequency types!):\n" +
+                                        "  - For Daily, Weekdays & Interval: Accumulate target clean days or units (e.g. 30 clean days or 300 pages).\n" +
+                                        "  - For X times/Week or Month: Accumulate successful days or total value towards your milestone. Once reached, it moves into your Hall of Fame!"
                                     )
                                 )
                             },

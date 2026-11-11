@@ -40,28 +40,37 @@ fun HabitRowTimerIndicator(
     val isGlobalTimerRunning by FocusTimerManager.isRunning.collectAsState()
     val globalTimerSeconds by FocusTimerManager.secondsRemaining.collectAsState()
 
+    val isEInk = com.example.ui.theme.LocalEInkMode.current
     if (isTimerActiveForThisHabit && (isGlobalTimerRunning || globalTimerSeconds > 0)) {
         val infiniteTransition = rememberInfiniteTransition(label = "pulse_habit_timer")
-        val pulseScale by infiniteTransition.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.15f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pulseScale"
-        )
-        val pulseAlpha by infiniteTransition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pulseAlpha"
-        )
+        val pulseScale by if (isEInk) {
+            remember { mutableStateOf(1.0f) }
+        } else {
+            infiniteTransition.animateFloat(
+                initialValue = 0.94f,
+                targetValue = 1.15f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(900, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "pulseScale"
+            )
+        }
+        val pulseAlpha by if (isEInk) {
+            remember { mutableStateOf(1.0f) }
+        } else {
+            infiniteTransition.animateFloat(
+                initialValue = 0.45f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(900, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "pulseAlpha"
+            )
+        }
 
-        val effectiveAlpha = if (isGlobalTimerRunning) pulseAlpha else 0.7f
+        val effectiveAlpha = if (isEInk) 1f else if (isGlobalTimerRunning) pulseAlpha else 0.7f
 
         val timerMins = globalTimerSeconds / 60
         val timerSecs = globalTimerSeconds % 60

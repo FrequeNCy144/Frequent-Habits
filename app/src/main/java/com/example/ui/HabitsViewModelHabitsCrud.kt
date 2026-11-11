@@ -34,7 +34,8 @@ fun HabitsViewModel.addHabit(
     difficulty: String = "MEDIUM",
     folderId: Int? = null,
     challengeMode: String = "ACCUMULATE",
-    challengeSuccessRate: Int = 90
+    challengeSuccessRate: Int = 90,
+    isAggregateSum: Boolean = false
 ) {
     viewModelScope.launch {
         try {
@@ -74,14 +75,11 @@ fun HabitsViewModel.addHabit(
                 difficulty = difficulty,
                 folderId = finalFolderId,
                 challengeMode = challengeMode,
-                challengeSuccessRate = challengeSuccessRate
+                challengeSuccessRate = challengeSuccessRate,
+                isAggregateSum = isAggregateSum
             )
             val insertedId = repository.insertHabit(habit).toInt()
             val finalHabit = habit.copy(id = insertedId)
-            
-            try {
-                cascadeFolderIdToStack(insertedId, finalFolderId)
-            } catch (e: Exception) {}
             
             milestoneRewards.forEach { reward ->
                 repository.insertMilestoneReward(reward.copy(habitId = insertedId))
@@ -115,6 +113,12 @@ fun HabitsViewModel.updateHabit(
             val oldHabit = repository.getHabitByIdSuspend(habit.id)
             if (oldHabit != null) {
                 com.example.NotificationHelper.cancelAllHabitReminders(getApplication(), oldHabit)
+                if (habit.startDate > oldHabit.startDate) {
+                    val newStartLocalDate = java.time.Instant.ofEpochMilli(habit.startDate)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .toLocalDate()
+                    repository.deleteLogsBeforeDate(habit.id, newStartLocalDate.toString())
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -311,29 +315,47 @@ fun HabitsViewModel.revertHabitOrders(savedOrders: Map<Int, Int>) {
 }
 
 suspend fun HabitsViewModel.cascadeFolderIdToStack(targetHabitId: Int, folderId: Int?) {
-    val currentHabits = allHabits.value
+    val currentHabits = repository.getAllHabitsRaw()
     if (currentHabits.isEmpty()) return
 
-    val visitedIds = mutableSetOf<Int>()
-    val stack = mutableListOf<Habit>()
+    val target = currentHabits.find { it.id == targetHabitId } ?: return
+    // Only cascade downwards if target is a root anchor habit
+    if (target.stackedOnHabitId == null) {
+        val visitedIds = mutableSetOf<Int>()
+        val descendants = mutableListOf<Habit>()
 
-    fun dfs(hId: Int) {
-        if (hId in visitedIds) return
-        visitedIds.add(hId)
-        val h = currentHabits.find { it.id == hId } ?: return
-        stack.add(h)
+        fun collectDescendants(hId: Int) {
+            if (hId in visitedIds) return
+            visitedIds.add(hId)
+            val children = currentHabits.filter { it.stackedOnHabitId == hId }
+            for (child in children) {
+                descendants.add(child)
+                collectDescendants(child.id)
+            }
+        }
 
-        // Find children (habits stacked on h)
-        currentHabits.filter { it.stackedOnHabitId == h.id }.forEach { dfs(it.id) }
-        // Find parent (h is stacked on another)
-        h.stackedOnHabitId?.let { dfs(it) }
-    }
+        collectDescendants(targetHabitId)
 
-    dfs(targetHabitId)
-
-    for (stackHabit in stack) {
-        if (stackHabit.folderId != folderId) {
-            repository.updateHabit(stackHabit.copy(folderId = folderId))
+        for (childHabit in descendants) {
+            if (childHabit.folderId != folderId) {
+                repository.updateHabit(childHabit.copy(folderId = folderId, updatedAt = System.currentTimeMillis()))
+            }
         }
     }
 }
+
+fun HabitsViewModel.saveHabitsWithFoldersAndOrders(reorderedHabits: List<Habit>) {
+    viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        reorderedHabits.forEachIndexed { index, habit ->
+            val existing = repository.getHabitByIdSuspend(habit.id)
+            if (existing != null) {
+                if (existing.sortOrder != index || existing.folderId != habit.folderId) {
+                    repository.updateHabit(existing.copy(sortOrder = index, folderId = habit.folderId, updatedAt = now))
+                }
+            }
+        }
+        HabitWidgetProvider.triggerUpdate(getApplication())
+    }
+}
+

@@ -60,6 +60,14 @@ fun TodayScreen(
     val formattedDisplayDate by viewModel.formattedDisplayDate.collectAsStateWithLifecycle()
     val allDailyNotes by viewModel.allDailyNotes.collectAsStateWithLifecycle()
     val dismissedGoalIds by viewModel.dismissedGoalIds.collectAsStateWithLifecycle()
+    val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
+    val isEInk by viewModel.eInkModeEnabled.collectAsStateWithLifecycle()
+    val isWebDavConfigured by viewModel.isWebDavConfigured.collectAsStateWithLifecycle()
+    val syncErrorLog by viewModel.syncErrorLog.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshWebDavConfigured()
+    }
 
     var showDayOverviewSheet by remember { mutableStateOf(false) }
     var longPressedHabit by remember { mutableStateOf<Habit?>(null) }
@@ -184,139 +192,150 @@ fun TodayScreen(
                 })
             }
     ) {
-        TodayHabitsLazyList(
-            listState = listState,
-            formattedDisplayDate = formattedDisplayDate,
-            hasDailyNote = currentNote.isNotEmpty(),
+        com.example.ui.components.PullToRefreshSyncContainer(
+            isSyncing = isSyncing,
+            isEInk = isEInk,
             accentColor = accentColor,
-            language = language,
-            todayDateString = todayDateString,
-            minWeekStartMillis = minWeekStartMillis,
-            weekStartCalendar = weekStartCalendar,
-            selectedDate = selectedDate,
-            minDateStr = minDateStr,
-            earliestHabitDateStr = earliestHabitDateStr,
-            todayProgressTuple = todayProgressTuple,
-            perfectDaysStats = perfectDaysStats,
-            progressGlowColor = accentColor,
-            gameMode = gameMode,
-            unlockedStorySlots = unlockedStorySlots,
-            allHabits = allHabits,
-            allLogs = allLogs,
-            smartInsightsInAppEnabled = smartInsightsInAppEnabled,
-            userName = userName,
-            smartInsightDismissedDate = smartInsightDismissedDate,
-            habitsWithStats = habitsWithStats,
-            dismissedReviews = dismissedReviews,
-            isReorderMode = isReorderMode,
-            displayItems = displayItems,
-            displayedHabits = displayedHabits,
-            currentlyDraggedHabitId = currentlyDraggedHabitId,
-            dragTranslationY = dragTranslationAnim.value,
-            justCompletedEvent = justCompletedEvent,
             vibrationEnabled = vibrationEnabled,
-            viewModel = viewModel,
-            onOpenDailyNote = { showDailyNoteDialog = true },
-            onTitleClick = {
-                todayClickCount++
-                if (todayClickCount >= 10) {
-                    viewModel.unlockSaskia()
-                    showSaskiaDialog = true
-                }
-            },
-            onAddHabit = {
-                onDismissFirstHabitHint()
-                onAddClick()
-            },
-            onAddFolder = {
-                editingFolder = null
-                showFolderDialog = true
-            },
-            onSelectDay = { viewModel.selectDate(it) },
-            onOpenDayOverview = { showDayOverviewSheet = true },
-            onOpenSettings = onOpenSettings,
-            onCancelReorder = {
-                originalSortOrders?.let { savedOrders -> viewModel.revertHabitOrders(savedOrders) }
-                onReorderModeChange(false)
-                localReorderList = null
-            },
-            onDoneReorder = {
-                localReorderList?.let { list ->
-                    viewModel.saveNewHabitOrder(list.map { it.habit.id })
-                }
-                onReorderModeChange(false)
-                localReorderList = null
-            },
-            onHabitLongClick = { habit -> longPressedHabit = habit },
-            onManualAddValue = { habitId -> manualAddValueHabitId = habitId },
-            onGoalMastered = { habit, achievedVal -> goalToMaster = habit to achievedVal },
-            onMoveHabitUp = { habitId ->
-                val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
-                val updated = HabitReorderHelper.moveHabitInList(currentList, habitId, moveUp = true)
-                localReorderList = updated
-                viewModel.saveNewHabitOrder(updated.map { it.habit.id })
-            },
-            onMoveHabitDown = { habitId ->
-                val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
-                val updated = HabitReorderHelper.moveHabitInList(currentList, habitId, moveUp = false)
-                localReorderList = updated
-                viewModel.saveNewHabitOrder(updated.map { it.habit.id })
-            },
-            onMoveFolderUp = { folderId ->
-                val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
-                val updated = HabitReorderHelper.moveFolderInList(currentList, folderId, moveUp = true)
-                localReorderList = updated
-                viewModel.saveNewHabitOrder(updated.map { it.habit.id })
-                viewModel.moveFolder(folderId, up = true)
-            },
-            onMoveFolderDown = { folderId ->
-                val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
-                val updated = HabitReorderHelper.moveFolderInList(currentList, folderId, moveUp = false)
-                localReorderList = updated
-                viewModel.saveNewHabitOrder(updated.map { it.habit.id })
-                viewModel.moveFolder(folderId, up = false)
-            },
-            onDragStart = { habitId ->
-                currentlyDraggedHabitId = habitId
-                totalDragDeltaY = 0f
-                val layoutInfo = listState.layoutInfo
-                val item = layoutInfo.visibleItemsInfo.find { it.key == "loose_$habitId" || it.key == habitId }
-                dragStartLayoutOffset = item?.offset ?: 0
-                coroutineScope.launch { dragTranslationAnim.snapTo(0f) }
-            },
-            onDragDelta = { dragDelta ->
-                totalDragDeltaY += dragDelta
-                coroutineScope.launch { dragTranslationAnim.snapTo(totalDragDeltaY) }
-                val currentList = localReorderList ?: displayedHabits
-                val draggedIndex = currentList.indexOfFirst { it.habit.id == currentlyDraggedHabitId }
-                if (draggedIndex != -1) {
-                    val approxItemHeight = 72f
-                    val targetIndex = (draggedIndex + (totalDragDeltaY / approxItemHeight).toInt())
-                        .coerceIn(0, currentList.size - 1)
-                    if (targetIndex != draggedIndex) {
-                        val mutableList = currentList.toMutableList()
-                        val item = mutableList.removeAt(draggedIndex)
-                        mutableList.add(targetIndex, item)
-                        val reordered = mutableList.mapIndexed { i, uiItem ->
-                            uiItem.copy(habit = uiItem.habit.copy(sortOrder = i))
-                        }
-                        localReorderList = reordered
-                        totalDragDeltaY -= (targetIndex - draggedIndex) * approxItemHeight
-                        coroutineScope.launch { dragTranslationAnim.snapTo(totalDragDeltaY) }
-                    }
-                }
-            },
-            onDragEnd = {
-                currentlyDraggedHabitId = null
-                coroutineScope.launch { dragTranslationAnim.animateTo(0f) }
-                localReorderList?.let { list ->
-                    viewModel.saveNewHabitOrder(list.map { it.habit.id })
-                }
-            },
-            onEditFolder = { folder ->
-                longPressedFolder = folder
+            enabled = isWebDavConfigured && !isReorderMode,
+            onRefresh = {
+                viewModel.triggerManualSync()
             }
-        )
+        ) {
+            TodayHabitsLazyList(
+                listState = listState,
+                formattedDisplayDate = formattedDisplayDate,
+                hasDailyNote = currentNote.isNotEmpty(),
+                accentColor = accentColor,
+                language = language,
+                todayDateString = todayDateString,
+                minWeekStartMillis = minWeekStartMillis,
+                weekStartCalendar = weekStartCalendar,
+                selectedDate = selectedDate,
+                minDateStr = minDateStr,
+                earliestHabitDateStr = earliestHabitDateStr,
+                todayProgressTuple = todayProgressTuple,
+                perfectDaysStats = perfectDaysStats,
+                progressGlowColor = accentColor,
+                gameMode = gameMode,
+                unlockedStorySlots = unlockedStorySlots,
+                allHabits = allHabits,
+                allLogs = allLogs,
+                smartInsightsInAppEnabled = smartInsightsInAppEnabled,
+                userName = userName,
+                smartInsightDismissedDate = smartInsightDismissedDate,
+                habitsWithStats = habitsWithStats,
+                dismissedReviews = dismissedReviews,
+                isReorderMode = isReorderMode,
+                displayItems = displayItems,
+                displayedHabits = displayedHabits,
+                currentlyDraggedHabitId = currentlyDraggedHabitId,
+                dragTranslationY = dragTranslationAnim.value,
+                justCompletedEvent = justCompletedEvent,
+                vibrationEnabled = vibrationEnabled,
+                viewModel = viewModel,
+                onOpenDailyNote = { showDailyNoteDialog = true },
+                onTitleClick = {
+                    todayClickCount++
+                    if (todayClickCount >= 10) {
+                        viewModel.unlockSaskia()
+                        showSaskiaDialog = true
+                    }
+                },
+                onAddHabit = {
+                    onDismissFirstHabitHint()
+                    onAddClick()
+                },
+                onAddFolder = {
+                    editingFolder = null
+                    showFolderDialog = true
+                },
+                onSelectDay = { viewModel.selectDate(it) },
+                onOpenDayOverview = { showDayOverviewSheet = true },
+                onOpenSettings = onOpenSettings,
+                onCancelReorder = {
+                    originalSortOrders?.let { savedOrders -> viewModel.revertHabitOrders(savedOrders) }
+                    onReorderModeChange(false)
+                    localReorderList = null
+                },
+                onDoneReorder = {
+                    localReorderList?.let { list ->
+                        viewModel.saveNewHabitOrder(list.map { it.habit.id })
+                    }
+                    onReorderModeChange(false)
+                    localReorderList = null
+                },
+                onHabitLongClick = { habit -> longPressedHabit = habit },
+                onManualAddValue = { habitId -> manualAddValueHabitId = habitId },
+                onGoalMastered = { habit, achievedVal -> goalToMaster = habit to achievedVal },
+                onMoveHabitUp = { habitId ->
+                    val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
+                    val updated = HabitReorderHelper.moveHabitInList(currentList, habitId, moveUp = true)
+                    localReorderList = updated
+                    viewModel.saveNewHabitOrder(updated.map { it.habit.id })
+                },
+                onMoveHabitDown = { habitId ->
+                    val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
+                    val updated = HabitReorderHelper.moveHabitInList(currentList, habitId, moveUp = false)
+                    localReorderList = updated
+                    viewModel.saveNewHabitOrder(updated.map { it.habit.id })
+                },
+                onMoveFolderUp = { folderId ->
+                    val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
+                    val updated = HabitReorderHelper.moveFolderInList(currentList, folderId, moveUp = true)
+                    localReorderList = updated
+                    viewModel.saveNewHabitOrder(updated.map { it.habit.id })
+                    viewModel.moveFolder(folderId, up = true)
+                },
+                onMoveFolderDown = { folderId ->
+                    val currentList = localReorderList ?: activeHabitUiItemsForSelectedDate
+                    val updated = HabitReorderHelper.moveFolderInList(currentList, folderId, moveUp = false)
+                    localReorderList = updated
+                    viewModel.saveNewHabitOrder(updated.map { it.habit.id })
+                    viewModel.moveFolder(folderId, up = false)
+                },
+                onDragStart = { habitId ->
+                    currentlyDraggedHabitId = habitId
+                    totalDragDeltaY = 0f
+                    val layoutInfo = listState.layoutInfo
+                    val item = layoutInfo.visibleItemsInfo.find { it.key == "loose_$habitId" || it.key == habitId }
+                    dragStartLayoutOffset = item?.offset ?: 0
+                    coroutineScope.launch { dragTranslationAnim.snapTo(0f) }
+                },
+                onDragDelta = { dragDelta ->
+                    totalDragDeltaY += dragDelta
+                    coroutineScope.launch { dragTranslationAnim.snapTo(totalDragDeltaY) }
+                    val currentList = localReorderList ?: displayedHabits
+                    val draggedIndex = currentList.indexOfFirst { it.habit.id == currentlyDraggedHabitId }
+                    if (draggedIndex != -1) {
+                        val approxItemHeight = 72f
+                        val targetIndex = (draggedIndex + (totalDragDeltaY / approxItemHeight).toInt())
+                            .coerceIn(0, currentList.size - 1)
+                        if (targetIndex != draggedIndex) {
+                            val mutableList = currentList.toMutableList()
+                            val item = mutableList.removeAt(draggedIndex)
+                            mutableList.add(targetIndex, item)
+                            val reordered = mutableList.mapIndexed { i, uiItem ->
+                                uiItem.copy(habit = uiItem.habit.copy(sortOrder = i))
+                            }
+                            localReorderList = reordered
+                            totalDragDeltaY -= (targetIndex - draggedIndex) * approxItemHeight
+                            coroutineScope.launch { dragTranslationAnim.snapTo(totalDragDeltaY) }
+                        }
+                    }
+                },
+                onDragEnd = {
+                    currentlyDraggedHabitId = null
+                    coroutineScope.launch { dragTranslationAnim.animateTo(0f) }
+                    localReorderList?.let { list ->
+                        viewModel.saveNewHabitOrder(list.map { it.habit.id })
+                    }
+                },
+                onEditFolder = { folder ->
+                    longPressedFolder = folder
+                }
+            )
+        }
 
         if (showCreateFirstHabitHint && activeHabitUiItemsForSelectedDate.isEmpty()) {
             CreateFirstHabitArrowHint(
@@ -347,6 +366,8 @@ fun TodayScreen(
             onDismissDayOverviewSheet = { showDayOverviewSheet = false },
             onStartReorder = {
                 showDayOverviewSheet = false
+                longPressedHabit = null
+                longPressedFolder = null
                 if (onNavigateToReorder != null) {
                     onNavigateToReorder.invoke()
                 } else {
@@ -390,13 +411,50 @@ fun TodayScreen(
         )
 
         if (longPressedFolder != null) {
+            val folderId = longPressedFolder!!.id
+            val folderHabits = activeHabitUiItemsForSelectedDate.filter { it.habit.folderId == folderId }
+            val eligibleHabits = folderHabits.filter {
+                (it.habit.minimalViableValue != null && it.habit.minimalViableValue > 0f) || it.habit.minimalViableText.isNotBlank()
+            }
+            val hasFolderMVConfig = eligibleHabits.isNotEmpty()
+            val isFolderMVActive = hasFolderMVConfig && eligibleHabits.all { it.isMinimalViable }
+
             FolderActionBottomSheet(
                 folder = longPressedFolder!!,
                 language = language,
+                hasMinimalViableConfig = hasFolderMVConfig,
+                isMinimalViableActive = isFolderMVActive,
+                onToggleMinimalViable = {
+                    viewModel.toggleMinimalViableFolder(folderId)
+                    longPressedFolder = null
+                },
                 onEditFolder = {
                     editingFolder = longPressedFolder
                     showFolderDialog = true
                     longPressedFolder = null
+                },
+                onReorder = {
+                    longPressedFolder = null
+                    showDayOverviewSheet = false
+                    if (onNavigateToReorder != null) {
+                        onNavigateToReorder.invoke()
+                    } else {
+                        val allActive = allHabits.filter { !it.isArchived && !(it.isFinishable && it.isCompletedGoal) }
+                        originalSortOrders = allActive.associate { it.id to it.sortOrder }
+                        val activeMap = activeHabitUiItemsForSelectedDate.associateBy { it.habit.id }
+                        localReorderList = allActive.map { habit ->
+                            activeMap[habit.id] ?: HabitUiItem(
+                                habit = habit,
+                                currentValue = 0f,
+                                isCompleted = false,
+                                isFailed = false,
+                                isPaused = false,
+                                hasLog = false,
+                                isMinimalViable = false
+                            )
+                        }
+                        onReorderModeChange(true)
+                    }
                 },
                 onDeleteFolder = {
                     viewModel.deleteFolder(longPressedFolder!!)
@@ -405,6 +463,14 @@ fun TodayScreen(
                 onDismiss = {
                     longPressedFolder = null
                 }
+            )
+        }
+
+        if (syncErrorLog != null) {
+            com.example.ui.components.SyncErrorDialog(
+                errorLog = syncErrorLog!!,
+                isEInk = isEInk,
+                onDismiss = { viewModel.dismissSyncErrorLog() }
             )
         }
     }

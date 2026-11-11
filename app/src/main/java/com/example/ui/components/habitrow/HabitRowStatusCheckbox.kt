@@ -178,7 +178,7 @@ fun HabitRowStatusCheckbox(
                     isPaused -> HabitOrange
                     isCompleted -> SuccessGreen
                     isFailed -> FailedRed
-                    habit.frequency == "TIMES_WEEKLY" && isWeeklyTargetReached -> SuccessGreen.copy(alpha = 0.15f)
+                    (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") && isWeeklyTargetReached -> SuccessGreen.copy(alpha = 0.15f)
                     isNumerical -> habitColor.copy(alpha = 0.12f)
                     else -> Color.Transparent
                 },
@@ -190,7 +190,7 @@ fun HabitRowStatusCheckbox(
                     isPaused -> HabitOrange
                     isCompleted -> SuccessGreen
                     isFailed -> FailedRed
-                    habit.frequency == "TIMES_WEEKLY" && isWeeklyTargetReached -> SuccessGreen
+                    (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") && isWeeklyTargetReached -> SuccessGreen
                     isNumerical -> Color.Transparent
                     else -> TextSecondary.copy(alpha = 0.5f)
                 },
@@ -210,14 +210,14 @@ fun HabitRowStatusCheckbox(
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Increment",
-                    tint = habitColor,
+                    tint = if (isCompleted) Color.White else habitColor,
                     modifier = Modifier.size(18.dp)
                 )
             }
             isCompleted -> {
                 Icon(Icons.Default.Check, contentDescription = "Completed", tint = Color.White, modifier = Modifier.size(18.dp))
             }
-            (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY") && isWeeklyTargetReached -> {
+            (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") && isWeeklyTargetReached -> {
                 Icon(Icons.Default.Check, contentDescription = "Target Reached", tint = SuccessGreen, modifier = Modifier.size(18.dp))
             }
         }

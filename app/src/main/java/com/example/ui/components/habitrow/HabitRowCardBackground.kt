@@ -164,11 +164,11 @@ fun Modifier.habitRowCardBackground(
     }
 
     val strokeWidth = if (popProgress > 0f && popProgress < 1f) {
-        (1.dp.toPx() + 2.dp.toPx() * kotlin.math.sin(popProgress * Math.PI.toFloat()))
+        (1.2.dp.toPx() + 2.dp.toPx() * kotlin.math.sin(popProgress * Math.PI.toFloat()))
     } else if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) {
         1.5.dp.toPx() + (0.5.dp.toPx() * stackTargetEffectProgress)
     } else {
-        1.dp.toPx()
+        1.2.dp.toPx()
     }
     drawRoundRect(
         brush = brush,

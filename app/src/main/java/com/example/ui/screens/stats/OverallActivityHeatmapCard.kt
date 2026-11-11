@@ -50,12 +50,13 @@ fun OverallActivityHeatmapCard(
     onNavigateToToday: () -> Unit,
     onExplanationClick: (String, String) -> Unit
 ) {
+    val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+            .border(if (isEInk) 1.5.dp else 1.2.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(20.dp))
     ) {
                     Column(
                         modifier = Modifier

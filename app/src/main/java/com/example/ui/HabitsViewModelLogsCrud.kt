@@ -145,6 +145,26 @@ fun HabitsViewModel.toggleMinimalViableAllHabitsForSelectedDate() {
     }
 }
 
+fun HabitsViewModel.toggleMinimalViableFolder(folderId: Int) {
+    viewModelScope.launch {
+        val date = selectedDate.value
+        val activeHabits = activeHabitUiItemsForSelectedDate.value
+        val folderHabits = activeHabits.filter { it.habit.folderId == folderId }
+        val eligibleHabits = folderHabits.filter {
+            (it.habit.minimalViableValue != null && it.habit.minimalViableValue > 0f) || it.habit.minimalViableText.isNotBlank()
+        }
+        if (eligibleHabits.isEmpty()) return@launch
+
+        val allMinimalViable = eligibleHabits.all { it.isMinimalViable }
+        val targetMVState = !allMinimalViable
+
+        eligibleHabits.forEach { item ->
+            repository.setMinimalViableStateForHabit(item.habit.id, date, targetMVState)
+        }
+        HabitWidgetProvider.triggerUpdate(getApplication())
+    }
+}
+
 fun HabitsViewModel.togglePauseAllHabitsForSelectedDate() {
     viewModelScope.launch {
         val date = selectedDate.value

@@ -68,12 +68,17 @@ object HabitStatsEngine {
                         val log = logsMap[habit.id]
                         val isPaused = log != null && log.isPaused
                         val isWeeklyTargetReached = if (habit.frequency == "TIMES_WEEKLY") {
-                            val weeklyTargetCount = habit.specificDays.toIntOrNull() ?: 3
+                            val weeklyTargetCount = habit.getPeriodicTargetCount(3)
                             val curDate = try { LocalDate.parse(dateStr) } catch (e: Exception) { LocalDate.now() }
-                            val startOf7Days = curDate.minusDays(6).toString()
-                            val endOf7Days = curDate.toString()
+                            val startOfWindow = if (habit.isCalendarPeriodicMode()) {
+                                curDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                            } else {
+                                curDate.minusDays(6)
+                            }
+                            val startStr = startOfWindow.toString()
+                            val endStr = curDate.toString()
                             val weeklyLoggedCount = logs.filter { l ->
-                                l.habitId == habit.id && l.date >= startOf7Days && l.date <= endOf7Days && isLogCompleted(habit, l)
+                                l.habitId == habit.id && l.date >= startStr && l.date <= endStr && isLogCompleted(habit, l)
                             }.size
                             weeklyLoggedCount >= weeklyTargetCount
                         } else false

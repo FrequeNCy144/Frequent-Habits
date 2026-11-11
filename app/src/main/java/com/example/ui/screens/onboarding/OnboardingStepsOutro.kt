@@ -132,8 +132,8 @@ fun OnboardingStepAndMuchMore(language: String) {
                 )
                 FeatureTile(
                     icon = Icons.Default.Security,
-                    title = tr(language, "100% Offline", "100% ოფლაინ", "100% 本地离线", "100% Offline"),
-                    subtitle = tr(language, "Volle Privatsphäre & Backup", "სრული კონფიდენციალურობა", "无追踪、自动本地备份", "Private & Daily Backups"),
+                    title = tr(language, "Offline-First", "ოფლაინ-ფერსთ", "Offline-First", "Offline-First"),
+                    subtitle = tr(language, "Volle Privatsphäre & WebDAV-Sync", "სრული კონფიდენციალურობა", "无追踪与 WebDAV 同步", "Private & WebDAV Sync"),
                     color = HabitGreen,
                     modifier = Modifier.weight(1.2f)
                 )

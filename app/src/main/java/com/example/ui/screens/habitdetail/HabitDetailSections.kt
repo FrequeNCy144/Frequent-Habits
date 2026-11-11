@@ -312,17 +312,18 @@ fun HabitTargetSection(
                 Spacer(modifier = Modifier.width(4.dp))
                 InfoIconButton(
                     title = tr(language, "Zielerfüllung", "მიზნობრივი შესრულება", "目标达成表现", "Target Performance"),
-                    explanation = if (language == "de") "Zeigt deinen Fortschritt im Verhältnis zum festgelegten Zielwert für heute, diese Woche, diesen Monat und dieses Jahr." else "Shows your progress relative to your set target value for today, this week, this month, and this year.",
+                    explanation = tr(language, "Zeigt deinen Fortschritt im Verhältnis zum festgelegten Zielwert für heute, diese Woche, diesen Monat und dieses Jahr.", "აჩვენებს შენს პროგრესს დასახულ მიზანთან შედარებით დღეს, ამ კვირაში, ამ თვესა და ამ წელს.", "显示今天、本周、本月和本年相对于设置目标值的进度。", "Shows your progress relative to your set target value for today, this week, this month, and this year."),
                     onClick = { t, e -> onInfoClick(t, e) }
                 )
             }
 
             // Today, Week, Month, Year rows (omit Quarter)
-            val periodLabels = if (language == "de") {
-                listOf("Heute", "Woche", "Monat", "Jahr")
-            } else {
-                listOf("Today", "Week", "Month", "Year")
-            }
+            val periodLabels = listOf(
+                tr(language, "Heute", "დღეს", "今天", "Today"),
+                tr(language, "Woche", "კვირა", "本周", "Week"),
+                tr(language, "Monat", "თვე", "本月", "Month"),
+                tr(language, "Jahr", "წელი", "本年", "Year")
+            )
 
             val periodStatsList = listOf(
                 stats.today,

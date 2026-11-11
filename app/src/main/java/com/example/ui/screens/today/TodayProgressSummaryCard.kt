@@ -171,6 +171,20 @@ fun TodayProgressSummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Progress Bar
+                    val isEInk = LocalEInkMode.current
+                    val isDark = com.example.LocalDarkMode.current
+                    val trackBackground = if (isEInk) Color(0xFFE2E8F0) else if (!isDark) Color(0xFFE2E8F0) else ProgressTrack
+                    val trackBorder = if (isEInk) Color(0xFF111115) else if (!isDark) Color(0xFFCBD2DE) else AppBorder
+                    val progressFillColor = if (!isDark) Color(0xFF4ADE80) else SuccessGreen
+                    val displayFraction = if (isEInk) fraction else animatedFraction
+                    val progressTextColor = if (isEInk) {
+                        Color(0xFF000000)
+                    } else if (!isDark) {
+                        Color(0xFF0F172A)
+                    } else {
+                        Color.White
+                    }
+
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -183,17 +197,17 @@ fun TodayProgressSummaryCard(
                                 }
                             }
                             .clip(RoundedCornerShape(18.dp))
-                            .background(AppCard)
-                            .border(1.dp, AppBorder, RoundedCornerShape(18.dp)),
+                            .background(trackBackground)
+                            .border(if (isEInk) 1.5.dp else 1.dp, trackBorder, RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        if (animatedFraction > 0f) {
+                        if (displayFraction > 0f) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .fillMaxWidth(animatedFraction.coerceIn(0f, 1f))
+                                    .fillMaxWidth(displayFraction.coerceIn(0f, 1f))
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(SuccessGreen)
+                                    .background(progressFillColor)
                             )
                         }
 
@@ -205,7 +219,7 @@ fun TodayProgressSummaryCard(
                                 text = "$progressText (${(fraction * 100).toInt()}%)",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary
+                                color = progressTextColor
                             )
                         }
                     }

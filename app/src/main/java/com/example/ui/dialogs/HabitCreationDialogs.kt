@@ -5,6 +5,7 @@ import androidx.compose.ui.res.painterResource
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,6 +15,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -22,6 +25,7 @@ import com.example.ui.screens.profile.AchievementBadge
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -276,20 +280,27 @@ fun AddCustomReminderDialog(
     onDismiss: () -> Unit,
     onConfirm: (hour: Int, minute: Int) -> Unit
 ) {
-    var hour by remember {
-        val parsedHour = initialTime?.split(":")?.getOrNull(0)?.toIntOrNull()
-        mutableStateOf(parsedHour ?: 12)
-    }
-    var minute by remember {
-        val parsedMin = initialTime?.split(":")?.getOrNull(1)?.toIntOrNull()
-        mutableStateOf(parsedMin ?: 0)
-    }
-    
-    var hourStr by remember(hour) { mutableStateOf(hour.toString().padStart(2, '0')) }
-    var minuteStr by remember(minute) { mutableStateOf(minute.toString().padStart(2, '0')) }
+    val initialHour = initialTime?.split(":")?.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23)
+    val initialMin = initialTime?.split(":")?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59)
 
+    var hourStr by remember { mutableStateOf(initialHour?.toString()?.padStart(2, '0') ?: "") }
+    var minuteStr by remember { mutableStateOf(initialMin?.toString()?.padStart(2, '0') ?: "") }
+
+    val hourFocusRequester = remember { FocusRequester() }
+    val minuteFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(100)
+        hourFocusRequester.requestFocus()
+    }
+
+    val dialogTitle = if (initialTime != null) {
+        tr(language, "Erinnerung bearbeiten", "შეხსენების რედაქტირება", "编辑提醒", "Edit Reminder", "Modifier le rappel")
+    } else {
+        tr(language, "Erinnerung hinzufügen", "დაამატეთ შეხსენება", "添加提醒", "Add Reminder", "Ajouter un rappel")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -298,88 +309,175 @@ fun AddCustomReminderDialog(
             dismissOnBackPress = true
         ),
         containerColor = AppCard,
+        shape = RoundedCornerShape(20.dp),
         title = {
-            Text(
-                text = tr(language, "Erinnerung hinzufügen", "დაამატეთ შეხსენება", "添加提醒", "Add Reminder"),
-                color = TextPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(PrimaryViolet.copy(alpha = 0.15f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_bell),
+                        contentDescription = null,
+                        tint = PrimaryViolet,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = dialogTitle,
+                    color = TextPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         },
         text = {
-            val scrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(scrollState)
                     .imePadding()
-                    .padding(vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                Text(
+                    text = tr(
+                        language,
+                        "Gib die gewünschte Uhrzeit direkt ein (24-Stunden-Format)",
+                        "შეიყვანეთ დრო (24-საათიანი ფორმატი)",
+                        "直接输入所需时间（24小时制）",
+                        "Enter the desired time (24-hour format)",
+                        "Entrez l'heure souhaitée (format 24h)"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Large Time Input Display
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Hour TextField
+                    // Hour Box
                     Column(
-                        modifier = Modifier.weight(1f)
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(96.dp)
                     ) {
-                        Text(
-                            text = tr(language, "Stunde (0-23)", "საათი (0-23)", "小时 (0-23)", "Hour (0-23)"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                        AppTextField(
+                        OutlinedTextField(
                             value = hourStr,
                             onValueChange = { input ->
                                 val filtered = input.filter { it.isDigit() }.take(2)
                                 hourStr = filtered
-                                val parsed = filtered.toIntOrNull()
-                                if (parsed != null && parsed in 0..23) {
-                                    hour = parsed
+                                if (filtered.length == 2) {
+                                    val h = filtered.toIntOrNull() ?: 0
+                                    if (h > 23) hourStr = "23"
+                                    minuteFocusRequester.requestFocus()
                                 }
                             },
-                            placeholderText = "12",
+                            placeholder = {
+                                Text(
+                                    text = "08",
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    ),
+                                    color = TextSecondary.copy(alpha = 0.35f),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            textStyle = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                color = TextPrimary
+                            ),
+                            singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Next
                             ),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardActions = KeyboardActions(
+                                onNext = { minuteFocusRequester.requestFocus() }
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ProgressTrack,
+                                unfocusedContainerColor = ProgressTrack,
+                                focusedBorderColor = PrimaryViolet,
+                                unfocusedBorderColor = AppBorder,
+                                cursorColor = PrimaryViolet
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(hourFocusRequester)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = tr(language, "Stunde (00-23)", "საათი (00-23)", "小时 (00-23)", "Hour (00-23)", "Heure (00-23)"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
+                    // Colon separator
                     Text(
                         text = ":",
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = 20.dp)
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryViolet
+                        ),
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp)
+                            .offset(y = (-10).dp)
                     )
 
-                    // Minute TextField
+                    // Minute Box
                     Column(
-                        modifier = Modifier.weight(1f)
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(96.dp)
                     ) {
-                        Text(
-                            text = tr(language, "Minute (0-59)", "წუთი (0-59)", "分钟 (0-59)", "Minute (0-59)"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                        AppTextField(
+                        OutlinedTextField(
                             value = minuteStr,
                             onValueChange = { input ->
                                 val filtered = input.filter { it.isDigit() }.take(2)
                                 minuteStr = filtered
-                                val parsed = filtered.toIntOrNull()
-                                if (parsed != null && parsed in 0..59) {
-                                    minute = parsed
+                                if (filtered.length == 2) {
+                                    val m = filtered.toIntOrNull() ?: 0
+                                    if (m > 59) minuteStr = "59"
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
                                 }
                             },
-                            placeholderText = "00",
+                            placeholder = {
+                                Text(
+                                    text = "00",
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    ),
+                                    color = TextSecondary.copy(alpha = 0.35f),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            textStyle = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                color = TextPrimary
+                            ),
+                            singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Done
@@ -390,94 +488,25 @@ fun AddCustomReminderDialog(
                                     focusManager.clearFocus()
                                 }
                             ),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ProgressTrack,
+                                unfocusedContainerColor = ProgressTrack,
+                                focusedBorderColor = PrimaryViolet,
+                                unfocusedBorderColor = AppBorder,
+                                cursorColor = PrimaryViolet
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(minuteFocusRequester)
                         )
-                    }
-                }
-
-                // Quick steppers (+1h, -1h, +15m, -15m)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    val stepButtons = listOf(
-                        "-1h" to {
-                            val h = ((hourStr.toIntOrNull() ?: hour) - 1 + 24) % 24
-                            hour = h
-                            hourStr = h.toString().padStart(2, '0')
-                        },
-                        "+1h" to {
-                            val h = ((hourStr.toIntOrNull() ?: hour) + 1) % 24
-                            hour = h
-                            hourStr = h.toString().padStart(2, '0')
-                        },
-                        "-15m" to {
-                            val m = ((minuteStr.toIntOrNull() ?: minute) - 15 + 60) % 60
-                            minute = m
-                            minuteStr = m.toString().padStart(2, '0')
-                        },
-                        "+15m" to {
-                            val m = ((minuteStr.toIntOrNull() ?: minute) + 15) % 60
-                            minute = m
-                            minuteStr = m.toString().padStart(2, '0')
-                        }
-                    )
-                    stepButtons.forEach { (label, action) ->
-                        Surface(
-                            color = ProgressTrack,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, AppBorder),
-                            modifier = Modifier
-                                .clickable {
-                                    keyboardController?.hide()
-                                    focusManager.clearFocus()
-                                    action()
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            )
-                        }
-                    }
-                }
-
-                // Quick Presets
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    listOf("07:00", "08:30", "12:00", "18:00", "21:00").forEach { preset ->
-                        val parts = preset.split(":")
-                        val ph = parts[0].toInt()
-                        val pm = parts[1].toInt()
-                        val isSelected = (hourStr.toIntOrNull() ?: hour) == ph && (minuteStr.toIntOrNull() ?: minute) == pm
-                        Surface(
-                            color = if (isSelected) PrimaryViolet else ProgressTrack,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (isSelected) PrimaryViolet else AppBorder),
-                            modifier = Modifier
-                                .clickable {
-                                    keyboardController?.hide()
-                                    focusManager.clearFocus()
-                                    hour = ph
-                                    minute = pm
-                                    hourStr = parts[0]
-                                    minuteStr = parts[1]
-                                }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = preset,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else TextSecondary
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = tr(language, "Minute (00-59)", "წუთი (00-59)", "分钟 (00-59)", "Minute (00-59)", "Minute (00-59)"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
             }
@@ -485,82 +514,31 @@ fun AddCustomReminderDialog(
         confirmButton = {
             Button(
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(44.dp),
                 onClick = {
-                    val finalHour = (hourStr.toIntOrNull() ?: hour).coerceIn(0, 23)
-                    val finalMin = (minuteStr.toIntOrNull() ?: minute).coerceIn(0, 59)
+                    val finalHour = (hourStr.toIntOrNull() ?: initialHour ?: 8).coerceIn(0, 23)
+                    val finalMin = (minuteStr.toIntOrNull() ?: initialMin ?: 0).coerceIn(0, 59)
                     onConfirm(finalHour, finalMin)
                 }
             ) {
-                Text(tr(language, "Speichern", "შენახვა", "保存", "Save"), color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    text = tr(language, "Speichern", "შენახვა", "保存", "Save", "Enregistrer"),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel"), color = TextSecondary)
-            }
-        }
-    )
-}
-
-// COMPACT CUSTOM DATE PICKER
-
-@Composable
-fun SimpleDatePickerDialog(
-    initialYear: Int,
-    initialMonth: Int,
-    initialDay: Int,
-    onDateSelected: (year: Int, month: Int, day: Int) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    DisposableEffect(Unit) {
-        val dpd = android.app.DatePickerDialog(
-            context,
-            { _, year, month, dayOfMonth ->
-                onDateSelected(year, month, dayOfMonth)
-            },
-            initialYear,
-            initialMonth,
-            initialDay
-        )
-        dpd.setOnDismissListener { onDismiss() }
-        dpd.show()
-        onDispose {
-            dpd.dismiss()
-        }
-    }
-}
-
-@Composable
-fun ExplanationDialog(
-    title: String,
-    explanation: String,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = AppCard,
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-        },
-        text = {
-            Text(
-                text = explanation,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
                 Text(
-                    text = "OK",
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryViolet
+                    text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
+                    color = TextSecondary,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }

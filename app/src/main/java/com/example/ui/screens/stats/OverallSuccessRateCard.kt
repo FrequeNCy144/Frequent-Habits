@@ -76,7 +76,7 @@ fun calculateHabitSuccessStatsForPeriod(
         return SuccessRateStats()
     }
 
-    val habitLogs = logs.filter { it.habitId == habit.id }
+    val habitLogs = if (logs.isNotEmpty() && logs.first().habitId == habit.id && logs.last().habitId == habit.id) logs else logs.filter { it.habitId == habit.id }
     val logsByDate = habitLogs.associateBy { it.date }
 
     var done = 0
@@ -89,7 +89,7 @@ fun calculateHabitSuccessStatsForPeriod(
         val dateStr = current.toString()
         if (isHabitActiveOnDate(habit, dateStr)) {
             val log = logsByDate[dateStr]
-            val status = if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY") {
+            val status = if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
                 if (dateStr < startSdfStr || dateStr > todayStr) "INACTIVE"
                 else if (log != null && log.isPaused) "PAUSED"
                 else if (log != null && log.value == -1f) "FAILED"
@@ -160,22 +160,26 @@ fun SuccessRateCard(
     val skippedPct = if (totalCount > 0) ((skippedCount.toFloat() / totalCount.toFloat()) * 100f).roundToInt() else 0
     val pendingPct = if (totalCount > 0) ((pendingCount.toFloat() / totalCount.toFloat()) * 100f).roundToInt() else 0
 
-    val animProgress = remember { Animatable(0f) }
-    LaunchedEffect(doneCount, missedCount, skippedCount, pendingCount, selectedTimeframeIndex) {
-        animProgress.snapTo(0f)
-        animProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
-        )
+    val isEInk = LocalEInkMode.current
+    val animProgress = remember { Animatable(if (isEInk) 1f else 0f) }
+    LaunchedEffect(doneCount, missedCount, skippedCount, pendingCount, selectedTimeframeIndex, isEInk) {
+        if (isEInk) {
+            animProgress.snapTo(1f)
+        } else {
+            animProgress.snapTo(0f)
+            animProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+            )
+        }
     }
-    val animatedFactor = animProgress.value
 
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+            .border(if (isEInk) 1.5.dp else 1.2.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(20.dp))
     ) {
         Column(
             modifier = Modifier
@@ -243,6 +247,7 @@ fun SuccessRateCard(
                 val pendingColor = Color(0xFFFACC15)
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val animatedFactor = animProgress.value
                     val strokeWidth = 16.dp.toPx()
                     val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)

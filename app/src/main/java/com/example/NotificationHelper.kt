@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.example.data.Habit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 object NotificationHelper {
@@ -284,5 +287,29 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarmManager.cancel(pendingIntent)
+    }
+
+    fun rescheduleAllAlarms(context: Context) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val db = com.example.data.AppDatabase.getDatabase(context)
+                val habits = db.habitDao().getAllHabitsRaw()
+                for (habit in habits) {
+                    if (!habit.isArchived) {
+                        scheduleAllHabitReminders(context, habit)
+                    }
+                }
+                val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+                if (prefs.getBoolean("reminder_enabled", false)) {
+                    val h = prefs.getInt("reminder_hour", 20)
+                    val m = prefs.getInt("reminder_minute", 0)
+                    scheduleReminder(context, h, m)
+                }
+                scheduleReviewNotifications(context)
+                scheduleSmartInsightNotifications(context)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
     }
 }

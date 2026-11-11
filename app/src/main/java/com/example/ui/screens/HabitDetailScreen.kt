@@ -67,6 +67,10 @@ fun HabitDetailScreen(
     val totalCount = state?.totalCount ?: 0
 
     val allDailyNotes by viewModel.allDailyNotes.collectAsStateWithLifecycle()
+    val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    val habitLogs = remember(habit.id, allLogs) {
+        allLogs.filter { it.habitId == habit.id }
+    }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var activeExplanation by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -176,12 +180,11 @@ fun HabitDetailScreen(
         // Finishable / Milestone Horizon Card with Prognosis
         if (habit.isFinishable && (habit.totalTargetValue ?: 0f) > 0f) {
             item(key = "detail_finishable_milestone") {
-                val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
                 FinishableHabitProgressCard(
                     habit = habit,
                     totalCount = totalCount,
                     currentStreak = currentStreak,
-                    logs = allLogs,
+                    logs = habitLogs,
                     language = language,
                     onInfoClick = { t, e -> activeExplanation = t to e }
                 )
@@ -202,13 +205,12 @@ fun HabitDetailScreen(
 
         // 5. Success rate card (Erfolgsquote)
         item(key = "detail_success_rate") {
-            val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
             var selectedTimeframeIndex by remember { mutableIntStateOf(0) }
 
-            val stats = remember(selectedTimeframeIndex, habit, allLogs) {
+            val stats = remember(selectedTimeframeIndex, habit, habitLogs) {
                 calculateHabitSuccessStatsForPeriod(
                     habit = habit,
-                    logs = allLogs,
+                    logs = habitLogs,
                     periodIndex = selectedTimeframeIndex
                 )
             }
@@ -231,10 +233,9 @@ fun HabitDetailScreen(
 
         // 6. Habit Score Trend Card (Line Chart)
         item(key = "detail_score_trend") {
-            val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
             HabitScoreTrendCard(
                 habit = habit,
-                logs = allLogs,
+                logs = habitLogs,
                 language = language,
                 onInfoClick = { t, e -> activeExplanation = t to e }
             )
@@ -242,10 +243,9 @@ fun HabitDetailScreen(
 
         // 7. Completion Volume Progression Card (Bar Chart)
         item(key = "detail_volume_progression") {
-            val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
             HabitVolumeProgressionCard(
                 habit = habit,
-                logs = allLogs,
+                logs = habitLogs,
                 language = language,
                 accentColor = accentColor,
                 onInfoClick = { t, e -> activeExplanation = t to e }

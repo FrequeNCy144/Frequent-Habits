@@ -22,6 +22,7 @@ import com.example.tr
 import com.example.ui.*
 import com.example.ui.logNumericalHabit
 import com.example.ui.theme.PrimaryViolet
+import com.example.ui.theme.ProgressTrack
 
 @Composable
 fun WidgetAddValueActionButtons(
@@ -59,9 +60,9 @@ fun WidgetAddValueActionButtons(
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFF1B1C28)
+                    containerColor = ProgressTrack
                 ),
-                border = BorderStroke(1.dp, Color(0xFF4A3830))
+                border = BorderStroke(1.dp, Color(0xFFFFA726).copy(alpha = 0.5f))
             ) {
                 Text(
                     text = tr(language, "Reset", "გადატვირთვა", "重置", "Reset"),
@@ -85,7 +86,7 @@ fun WidgetAddValueActionButtons(
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFF1B1C28)
+                    containerColor = ProgressTrack
                 ),
                 border = BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f))
             ) {

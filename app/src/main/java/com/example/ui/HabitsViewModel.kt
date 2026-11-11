@@ -45,7 +45,7 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         application.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
 
     private val database = AppDatabase.getDatabase(application)
-    internal val repository = HabitRepository(database.habitDao())
+    internal val repository = HabitRepository(database.habitDao(), application)
 
     // User / Profile
     internal val avatarFile = File(application.filesDir, "profile_avatar.jpg")
@@ -114,6 +114,16 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
     internal val _darkModeEnabled = MutableStateFlow(sharedPrefs.safeGetBoolean("dark_mode_enabled", true))
     val darkModeEnabled: StateFlow<Boolean> = _darkModeEnabled.asStateFlow()
 
+    internal val _eInkModeEnabled = MutableStateFlow(
+        com.example.data.EInkPreferences.isEInkModeEnabled(application)
+    )
+    val eInkModeEnabled: StateFlow<Boolean> = _eInkModeEnabled.asStateFlow()
+
+    internal val _widgetScale = MutableStateFlow(
+        sharedPrefs.safeGetFloat("widget_scale", com.example.data.WidgetPreferences.SCALE_STANDARD)
+    )
+    val widgetScale: StateFlow<Float> = _widgetScale.asStateFlow()
+
     internal val _widgetOpacity = MutableStateFlow(sharedPrefs.safeGetFloat("widget_opacity", 0.9f))
     val widgetOpacity: StateFlow<Float> = _widgetOpacity.asStateFlow()
 
@@ -122,6 +132,24 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
 
     internal val _infoCardsEnabled = MutableStateFlow(sharedPrefs.safeGetBoolean("info_cards_enabled", true))
     val infoCardsEnabled: StateFlow<Boolean> = _infoCardsEnabled.asStateFlow()
+
+    val isSyncing: StateFlow<Boolean> = com.example.data.sync.WebDavSyncManager.isSyncing
+
+    internal val _isWebDavConfigured = MutableStateFlow(
+        com.example.data.sync.WebDavSyncPreferences.isConfigured(application)
+    )
+    val isWebDavConfigured: StateFlow<Boolean> = _isWebDavConfigured.asStateFlow()
+
+    internal val _syncErrorLog = MutableStateFlow<String?>(null)
+    val syncErrorLog: StateFlow<String?> = _syncErrorLog.asStateFlow()
+
+    fun dismissSyncErrorLog() {
+        _syncErrorLog.value = null
+    }
+
+    fun refreshWebDavConfigured() {
+        _isWebDavConfigured.value = com.example.data.sync.WebDavSyncPreferences.isConfigured(getApplication())
+    }
 
     internal val _coloredFolderCardsEnabled = MutableStateFlow(sharedPrefs.safeGetBoolean("colored_folder_cards_enabled", true))
     val coloredFolderCardsEnabled: StateFlow<Boolean> = _coloredFolderCardsEnabled.asStateFlow()
@@ -290,7 +318,7 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
 
     val activeHabitsForSelectedDate: StateFlow<List<Habit>> = combine(allHabits, allLogs, selectedDate) { habits, logs, date ->
         val loggedIds = logs.filter { it.date == date }.map { it.habitId }.toSet()
-        habits.filter { isHabitActiveOnDate(it, date) || loggedIds.contains(it.id) }
+        habits.filter { isHabitActiveOnDate(it, date, logs) || loggedIds.contains(it.id) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeHabitUiItemsForSelectedDate: StateFlow<List<HabitUiItem>> = combine(allHabits, allLogs, selectedDate) { habits, logs, date ->
@@ -327,6 +355,13 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
             updateAccentColors(_accentColorName.value)
         } catch (_: Exception) {}
         initAchievementObserver()
+        repository.onDataChanged = {
+            com.example.data.sync.WebDavAutoSyncObserver.notifyChange(getApplication())
+        }
+        try {
+            com.example.data.sync.WebDavAutoSyncObserver.syncImmediatelyIfPending(getApplication())
+        } catch (_: Exception) {}
+        try { initObsidianSync() } catch (_: Exception) {}
     }
 
     val overallCalendarData: StateFlow<OverallCalendarData> = combine(allHabits, allLogs) { h, l ->
@@ -445,6 +480,7 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
 
     fun deleteFolder(folder: HabitFolder) {
         viewModelScope.launch {
+            com.example.data.sync.SyncTombstoneManager.recordFolderTombstone(getApplication(), folder.syncUuid, folder.id)
             val habitsInFolder = allHabits.value.filter { it.folderId == folder.id }
             habitsInFolder.forEach { habit ->
                 repository.updateHabit(habit.copy(folderId = null))
@@ -463,7 +499,8 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         if (targetIndex in list.indices) {
             val item = list.removeAt(index)
             list.add(targetIndex, item)
-            val updated = list.mapIndexed { i, f -> f.copy(sortOrder = i) }
+            val now = System.currentTimeMillis()
+            val updated = list.mapIndexed { i, f -> f.copy(sortOrder = i, updatedAt = now) }
             persistFolders(updated)
             HabitWidgetProvider.triggerUpdate(getApplication())
         }
@@ -505,7 +542,15 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
 
     fun addFolder(name: String, icon: String, color: String): Int {
         val newId = (_allFolders.value.maxOfOrNull { it.id } ?: 0) + 1
-        val newFolder = HabitFolder(id = newId, name = name, icon = icon, color = color, sortOrder = _allFolders.value.size)
+        val newFolder = HabitFolder(
+            id = newId,
+            name = name,
+            icon = icon,
+            color = color,
+            sortOrder = _allFolders.value.size,
+            syncUuid = java.util.UUID.randomUUID().toString(),
+            updatedAt = System.currentTimeMillis()
+        )
         val updated = _allFolders.value + newFolder
         persistFolders(updated)
         return newId
@@ -516,7 +561,9 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun updateFolder(folder: HabitFolder) {
-        val updated = _allFolders.value.map { if (it.id == folder.id) folder else it }
+        val uuid = if (folder.syncUuid.isNotBlank()) folder.syncUuid else java.util.UUID.randomUUID().toString()
+        val updatedFolder = folder.copy(syncUuid = uuid, updatedAt = System.currentTimeMillis())
+        val updated = _allFolders.value.map { if (it.id == folder.id) updatedFolder else it }
         persistFolders(updated)
     }
 

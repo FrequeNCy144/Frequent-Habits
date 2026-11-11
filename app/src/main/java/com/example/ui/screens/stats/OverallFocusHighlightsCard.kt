@@ -53,6 +53,10 @@ fun OverallFocusHighlightsCard(
             .sortedByDescending { it.strength }
             .take(2)
     }
+    val isEInk = LocalEInkMode.current
+    val greatBorderColor = if (isEInk) Color(0xFF111115) else SuccessGreen.copy(alpha = 0.7f)
+    val focusBorderColor = if (isEInk) Color(0xFF111115) else ErrorRed.copy(alpha = 0.7f)
+    val cardBorderWidth = if (isEInk) 1.5.dp else 1.2.dp
 
                 Row(
                     modifier = Modifier
@@ -67,7 +71,7 @@ fun OverallFocusHighlightsCard(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .border(1.dp, SuccessGreen.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                            .border(cardBorderWidth, greatBorderColor, RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(
@@ -164,7 +168,7 @@ fun OverallFocusHighlightsCard(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .border(1.dp, ErrorRed.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                            .border(cardBorderWidth, focusBorderColor, RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(

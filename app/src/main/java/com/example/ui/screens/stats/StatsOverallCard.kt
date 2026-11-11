@@ -48,8 +48,12 @@ fun StatsOverallCard(
     var hasAnimatedTodayStrength by rememberSaveable { mutableStateOf(false) }
     val animStrength = remember { Animatable(if (hasAnimatedTodayStrength) strength.toFloat() else 0f) }
 
-    LaunchedEffect(strength) {
-        if (!hasAnimatedTodayStrength) {
+    val isEInk = com.example.ui.theme.LocalEInkMode.current
+    LaunchedEffect(strength, isEInk) {
+        if (isEInk) {
+            animStrength.snapTo(strength.toFloat())
+            hasAnimatedTodayStrength = true
+        } else if (!hasAnimatedTodayStrength) {
             animStrength.snapTo(0f)
             animStrength.animateTo(
                 targetValue = strength.toFloat(),
