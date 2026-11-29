@@ -127,6 +127,50 @@ class HabitRepository(private val habitDao: HabitDao, private val context: Conte
         onDataChanged?.invoke()
     }
 
+    suspend fun migrateLogsOnHabitTypeOrDirectionChange(oldHabit: Habit, newHabit: Habit) {
+        if (oldHabit.type == newHabit.type && oldHabit.isNegative == newHabit.isNegative) return
+        val existingLogs = habitDao.getLogsForHabitRaw(newHabit.id)
+        if (existingLogs.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        for (log in existingLogs) {
+            if (log.isPaused || log.value == -3f || log.value == -1f) continue
+
+            when {
+                oldHabit.type == "BINARY" && newHabit.type == "NUMBER" -> {
+                    when {
+                        oldHabit.isNegative && log.value > 0f -> {
+                            habitDao.insertLog(log.copy(value = -1f, timestamp = now))
+                        }
+                        log.value == -2f || (!oldHabit.isNegative && log.value > 0f) -> {
+                            val newVal = if (newHabit.isNegative) -2f else newHabit.targetValue.coerceAtLeast(0.01f)
+                            habitDao.insertLog(log.copy(value = newVal, timestamp = now))
+                        }
+                    }
+                }
+                oldHabit.type == "NUMBER" && newHabit.type == "BINARY" -> {
+                    when {
+                        isLogCompleted(oldHabit, log) -> {
+                            habitDao.insertLog(log.copy(value = -2f, timestamp = now))
+                        }
+                        log.value != 0f -> {
+                            habitDao.insertLog(log.copy(value = -1f, timestamp = now))
+                        }
+                        else -> {
+                            habitDao.deleteLog(log)
+                        }
+                    }
+                }
+                oldHabit.type == "BINARY" && newHabit.type == "BINARY" && oldHabit.isNegative != newHabit.isNegative -> {
+                    if (!oldHabit.isNegative && log.value > 0f) {
+                        habitDao.insertLog(log.copy(value = -2f, timestamp = now))
+                    }
+                }
+            }
+        }
+        onDataChanged?.invoke()
+    }
+
     suspend fun unlogHabit(habitId: Int, date: String) {
         val habit = habitDao.getHabitByIdSuspend(habitId)
         if (habit != null && context != null) {
@@ -192,6 +236,145 @@ class HabitRepository(private val habitDao: HabitDao, private val context: Conte
     }
     suspend fun deleteMilestoneRewardsForHabit(habitId: Int) {
         habitDao.deleteMilestoneRewardsForHabit(habitId)
+        onDataChanged?.invoke()
+    }
+
+    private fun isMeaningfulLogForMigration(log: HabitLog): Boolean {
+        return log.isPaused || log.isMinimalViable || (log.value != 0f && log.value != -3f)
+    }
+
+    suspend fun countEntriesOnDate(dateStr: String): Pair<Int, Int> {
+        val meaningfulLogsCount = habitDao.getLogsForDateRaw(dateStr)
+            .count { isMeaningfulLogForMigration(it) }
+        val note = habitDao.getDailyNoteRaw(dateStr)
+        val noteCount = if (note != null && note.content.isNotBlank()) 1 else 0
+        val targetDate = try { java.time.LocalDate.parse(dateStr) } catch (_: Exception) { null }
+        val allHabits = habitDao.getAllHabitsRaw()
+        val exceptionsCount = allHabits.sumOf { habit ->
+            HabitScheduleExceptionHelper.parseExceptions(habit)
+                .count { it.activeDate == dateStr }
+        }
+        val habitsCount = if (targetDate != null) {
+            allHabits.count { habit ->
+                val validStart = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
+                val startLocal = java.time.Instant.ofEpochMilli(validStart)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                startLocal == targetDate
+            }
+        } else 0
+        return (meaningfulLogsCount + noteCount + exceptionsCount) to habitsCount
+    }
+
+    suspend fun migrateEntriesToDate(fromDateStr: String, toDateStr: String) {
+        if (fromDateStr == toDateStr) return
+        val fromLogs = habitDao.getLogsForDateRaw(fromDateStr)
+        val now = System.currentTimeMillis()
+        for (log in fromLogs) {
+            val habit = habitDao.getHabitByIdSuspend(log.habitId)
+            habitDao.deleteLog(log)
+            if (habit != null && context != null) {
+                if (habit.syncUuid.isNotBlank()) SyncTombstoneManager.recordLogTombstone(context, habit.syncUuid, fromDateStr)
+                SyncTombstoneManager.recordLogTombstone(context, log.habitId.toString(), fromDateStr)
+            }
+            if (!isMeaningfulLogForMigration(log)) {
+                continue
+            }
+
+            if (habit != null && context != null) {
+                if (habit.syncUuid.isNotBlank()) SyncTombstoneManager.removeTombstone(context, "LOG", "${habit.syncUuid}_${toDateStr}")
+                SyncTombstoneManager.removeTombstone(context, "LOG", "${log.habitId}_${toDateStr}")
+            }
+
+            val existingOnTarget = habitDao.getLogsForHabitOnDate(log.habitId, toDateStr).firstOrNull()
+            when {
+                existingOnTarget == null -> {
+                    habitDao.insertLog(log.copy(id = 0, date = toDateStr, timestamp = now))
+                }
+                !isMeaningfulLogForMigration(existingOnTarget) -> {
+                    habitDao.insertLog(
+                        existingOnTarget.copy(
+                            value = log.value,
+                            isPaused = log.isPaused,
+                            isMinimalViable = log.isMinimalViable,
+                            timestamp = now
+                        )
+                    )
+                }
+                habit != null &&
+                    habit.type == "NUMBER" &&
+                    !habit.isNegative &&
+                    !existingOnTarget.isPaused &&
+                    !log.isPaused &&
+                    existingOnTarget.value > 0f &&
+                    log.value > 0f -> {
+                    habitDao.insertLog(
+                        existingOnTarget.copy(
+                            value = existingOnTarget.value + log.value,
+                            isMinimalViable = existingOnTarget.isMinimalViable || log.isMinimalViable,
+                            timestamp = now
+                        )
+                    )
+                }
+            }
+        }
+
+        val fromNote = habitDao.getDailyNoteRaw(fromDateStr)
+        if (fromNote != null && fromNote.content.isNotBlank()) {
+            val toNote = habitDao.getDailyNoteRaw(toDateStr)
+            val merged = when {
+                toNote == null || toNote.content.isBlank() -> fromNote.content
+                toNote.content.trim() == fromNote.content.trim() -> toNote.content
+                else -> "${toNote.content}\n\n${fromNote.content}"
+            }
+            habitDao.insertDailyNote(DailyNote(toDateStr, merged, updatedAt = now))
+            habitDao.deleteDailyNote(fromNote)
+            context?.let { SyncTombstoneManager.recordDailyNoteTombstone(it, fromDateStr) }
+        }
+
+        val fromLocal = try { java.time.LocalDate.parse(fromDateStr) } catch (_: Exception) { null }
+        val toLocal = try { java.time.LocalDate.parse(toDateStr) } catch (_: Exception) { null }
+        if (fromLocal != null && toLocal != null) {
+            val newStartMillis = EffectiveDateHelper.dateToEpochMillisNoon(toLocal)
+            habitDao.getAllHabitsRaw().forEach { habit ->
+                var updatedHabit = habit
+                var changed = false
+
+                val validStart = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
+                val startLocal = java.time.Instant.ofEpochMilli(validStart)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                if (startLocal == fromLocal) {
+                    updatedHabit = updatedHabit.copy(startDate = newStartMillis)
+                    changed = true
+                }
+
+                val activeExceptions = HabitScheduleExceptionHelper.parseExceptions(updatedHabit)
+                    .filter { it.activeDate == fromDateStr }
+                if (activeExceptions.isNotEmpty()) {
+                    for (ex in activeExceptions) {
+                        val cleaned = HabitScheduleExceptionHelper.withoutExceptionOnDate(updatedHabit, fromDateStr)
+                        updatedHabit = when {
+                            ex.type == HabitScheduleExceptionHelper.TYPE_SWAP &&
+                                !ex.replacedDate.isNullOrBlank() &&
+                                ex.replacedDate != toDateStr -> {
+                                HabitScheduleExceptionHelper.withAddedSwap(cleaned, toDateStr, ex.replacedDate)
+                            }
+                            ex.type == HabitScheduleExceptionHelper.TYPE_BONUS &&
+                                !isHabitActiveOnBaseSchedule(cleaned, toDateStr, emptyList()) &&
+                                !HabitScheduleExceptionHelper.hasAnyExceptionOnDate(cleaned, toDateStr) -> {
+                                HabitScheduleExceptionHelper.withAddedBonus(cleaned, toDateStr)
+                            }
+                            else -> cleaned
+                        }
+                        changed = true
+                    }
+                }
+
+                if (changed) {
+                    val uuid = if (updatedHabit.syncUuid.isNotBlank()) updatedHabit.syncUuid else UUID.randomUUID().toString()
+                    habitDao.updateHabit(updatedHabit.copy(syncUuid = uuid, updatedAt = now))
+                }
+            }
+        }
         onDataChanged?.invoke()
     }
 }

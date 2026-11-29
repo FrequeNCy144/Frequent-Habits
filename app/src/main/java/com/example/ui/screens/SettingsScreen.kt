@@ -1,15 +1,5 @@
 package com.example.ui.screens
-import com.frequent.habits.R
 
-import androidx.compose.ui.res.painterResource
-
-import com.example.ui.HabitIconMapping
-import com.example.ui.dialogs.*
-
-import com.example.ui.components.*
-
-import android.app.TimePickerDialog
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -21,36 +11,24 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.components.AudioSoundscapeManager
 import com.example.LocalDarkMode
-import com.example.LocalHapticsEnabled
-import com.example.LocalInfoCardsEnabled
 import com.example.data.BackupManager
-import com.example.data.Habit
 import com.example.tr
 import com.example.ui.*
-import com.example.ui.components.AudioSoundscapeDialog
-import com.example.ui.dialogs.CsvImportPreviewDialog
+import com.example.ui.components.AudioSoundscapeManager
 import com.example.ui.components.ModernBackButton
+import com.example.ui.dialogs.CsvImportPreviewDialog
 import com.example.ui.screens.settings.*
 import com.example.ui.theme.*
 import java.io.File
@@ -70,29 +48,33 @@ fun SettingsScreen(
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-    val darkModeEnabled by viewModel.darkModeEnabled.collectAsStateWithLifecycle()
     val isCurrentDark = LocalDarkMode.current
     val widgetOpacity by viewModel.widgetOpacity.collectAsStateWithLifecycle()
     val infoCardsEnabled by viewModel.infoCardsEnabled.collectAsStateWithLifecycle()
     val coloredFolderCardsEnabled by viewModel.coloredFolderCardsEnabled.collectAsStateWithLifecycle()
     val reviewNotificationsEnabled by viewModel.reviewNotificationsEnabled.collectAsStateWithLifecycle()
     val insightNotificationsEnabled by viewModel.insightNotificationsEnabled.collectAsStateWithLifecycle()
-    val smartInsightsInAppEnabled by viewModel.smartInsightsInAppEnabled.collectAsStateWithLifecycle()
     val monthlyReviewEnabled by viewModel.monthlyReviewEnabled.collectAsStateWithLifecycle()
     val yearlyReviewEnabled by viewModel.yearlyReviewEnabled.collectAsStateWithLifecycle()
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val profileImageUri by viewModel.profileImageUri.collectAsStateWithLifecycle()
+    val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
+    val isWebDavConfigured by viewModel.isWebDavConfigured.collectAsStateWithLifecycle()
 
     var selectedSubpage by rememberSaveable { mutableStateOf<String?>(initialSubpage) }
+    fun navigateSettingsBack() {
+        selectedSubpage = when {
+            selectedSubpage?.startsWith("data_") == true -> "data"
+            else -> null
+        }
+    }
     BackHandler(enabled = selectedSubpage != null) {
-        selectedSubpage = null
+        navigateSettingsBack()
     }
 
     var showWipeConfirm by remember { mutableStateOf(false) }
     var showArchivedList by remember { mutableStateOf(false) }
     var importedAudios by remember { mutableStateOf<List<File>>(emptyList()) }
-    var selectedAudioFile by remember { mutableStateOf<File?>(null) }
-    var showAudioDialog by remember { mutableStateOf(false) }
 
     val profileImagePickerLauncherSettings = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -135,13 +117,6 @@ fun SettingsScreen(
     val refreshAudios = remember(context) {
         {
             importedAudios = AudioSoundscapeManager.listImportedAudios(context)
-
-            val savedName = AudioSoundscapeManager.getLastSelectedAudio(context)
-            selectedAudioFile = if (savedName.isNotEmpty()) {
-                importedAudios.find { it.name == savedName }
-            } else {
-                null
-            }
         }
     }
 
@@ -156,7 +131,6 @@ fun SettingsScreen(
             val imported = AudioSoundscapeManager.importAudioFromUri(context, uri)
             if (imported != null) {
                 refreshAudios()
-                selectedAudioFile = imported
                 Toast.makeText(
                     context,
                     tr(language, "Audio erfolgreich importiert: ${imported.nameWithoutExtension}", "აუდიო წარმატებით იმპორტირებულია: ${imported.nameWithoutExtension}", "已成功导入音频: ${imported.nameWithoutExtension}", "Audio imported successfully: ${imported.nameWithoutExtension}"),
@@ -211,6 +185,7 @@ fun SettingsScreen(
 
         val csvPreview by viewModel.csvPreviewState.collectAsStateWithLifecycle()
         val isAnalyzingCsv by viewModel.isAnalyzingCsv.collectAsStateWithLifecycle()
+        val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
 
         val csvPickerLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument()
@@ -225,6 +200,7 @@ fun SettingsScreen(
                 preview = csvPreview,
                 isAnalyzing = isAnalyzingCsv,
                 language = language,
+                onUpdateHabit = { idx, updated -> viewModel.updateCsvPreviewHabit(idx, updated) },
                 onConfirm = { replace -> viewModel.confirmCsvImport(replace) },
                 onDismiss = { viewModel.dismissCsvPreview() }
             )
@@ -233,10 +209,14 @@ fun SettingsScreen(
         AnimatedContent(
             targetState = selectedSubpage,
             transitionSpec = {
-                if (targetState != null && initialState == null) {
+                val isForward = (initialState == null && targetState != null) ||
+                    (initialState == "data" && targetState?.startsWith("data_") == true)
+                val isBackward = (targetState == null && initialState != null) ||
+                    (targetState == "data" && initialState?.startsWith("data_") == true)
+                if (isForward) {
                     (slideInHorizontally { width -> width } + fadeIn(animationSpec = tween(300)))
                         .togetherWith(slideOutHorizontally { width -> -width } + fadeOut(animationSpec = tween(300)))
-                } else if (targetState == null && initialState != null) {
+                } else if (isBackward) {
                     (slideInHorizontally { width -> -width } + fadeIn(animationSpec = tween(300)))
                         .togetherWith(slideOutHorizontally { width -> width } + fadeOut(animationSpec = tween(300)))
                 } else {
@@ -261,7 +241,7 @@ fun SettingsScreen(
                         ModernBackButton(
                             onClick = {
                                 if (currentSubpage != null) {
-                                    selectedSubpage = null
+                                    navigateSettingsBack()
                                 } else {
                                     onBack()
                                 }
@@ -272,9 +252,13 @@ fun SettingsScreen(
                         val headerTitle = when (currentSubpage) {
                             "profile" -> tr(language, "Profil & Konto", "Profile & Account")
                             "appearance" -> tr(language, "Erscheinungsbild & Sprache", "Appearance & Language")
+                            "behavior" -> tr(language, "Tracking & Tageslogik", "ტრეკინგი და დღის ლოგიკა", "追踪与每日逻辑", "Tracking & Day Logic", "Suivi et logique du jour")
                             "notifications" -> tr(language, "Push-Benachrichtigungen", "Push Notifications")
                             "audio" -> tr(language, "Töne & Entspannung", "Audio & Soundscapes")
-                            "data" -> tr(language, "Daten, Sicherung & Archiv", "Data, Backup & Archive")
+                            "data" -> tr(language, "Daten, Sync & Archiv", "Data, Sync & Archive")
+                            "data_webdav" -> tr(language, "WebDAV Cloud-Sync", "WebDAV სინქრონიზაცია", "WebDAV 云端同步", "WebDAV Cloud Sync", "Synchronisation WebDAV")
+                            "data_obsidian" -> "Obsidian Daily Notes"
+                            "data_backup" -> tr(language, "Backup & Wiederherstellung", "სარეზერვო ასლი და აღდგენა", "备份与恢复", "Backup & Restore", "Sauvegarde & restauration")
                             "about" -> tr(language, "Support & Über die App", "Support & About")
                             else -> tr(language, "Einstellungen", "Settings")
                         }
@@ -299,95 +283,16 @@ fun SettingsScreen(
                     contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp)
                 ) {
                     if (currentSubpage == null) {
-                        // MAIN SETTINGS CATEGORY LIST (Android System Settings Style)
-                        item {
-                            val settingsCategories = listOf(
-                                Triple("profile", tr(language, "Profil & Konto", "Profile & Account"), if (userName.isNotBlank()) userName else tr(language, "Profilbild & Nutzername bearbeiten", "Edit profile picture & name")) to Pair(painterResource(id = R.drawable.ic_person), Color(0xFF22C55E)),
-                                Triple("appearance", tr(language, "Erscheinungsbild & Sprache", "Appearance & Language"), tr(language, "Sprache, Theme, Widget-Transparenz & Haptik", "Language, Theme, Widget Opacity & Haptics")) to Pair(painterResource(id = R.drawable.ic_palette), HabitOrange),
-                                Triple("notifications", tr(language, "Push-Benachrichtigungen", "Push Notifications"), tr(language, "Erinnerungen, Smart Insights & Rückblicke", "Reminders, Smart Insights & Reviews")) to Pair(painterResource(id = R.drawable.ic_bell), Color(0xFF10B981)),
-                                Triple("audio", tr(language, "Töne & Entspannung", "Audio & Soundscapes"), tr(language, "${importedAudios.size} Soundscapes & Fokus-Audio", "${importedAudios.size} soundscapes & focus audio")) to Pair(painterResource(id = R.drawable.ic_music), Color(0xFF00B4D8)),
-                                Triple("data", tr(language, "Daten, Sicherung & Archiv", "Data, Backup & Archive"), tr(language, "Sicherung, Wiederherstellung & Archivierte Gewohnheiten", "Backup, Restore & Archived habits")) to Pair(painterResource(id = R.drawable.ic_backup), ErrorRed)
-                            )
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = AppCard),
-                                shape = RoundedCornerShape(20.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
-                            ) {
-                                Column {
-                                    settingsCategories.forEachIndexed { index, (catInfo, iconPair) ->
-                                        val (key, title, subtitle) = catInfo
-                                        val (icon, tintColor) = iconPair
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { selectedSubpage = key }
-                                                .padding(horizontal = 16.dp, vertical = 11.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(44.dp)
-                                                        .background(tintColor.copy(alpha = 0.15f), CircleShape),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        painter = icon,
-                                                        contentDescription = title,
-                                                        tint = tintColor,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(14.dp))
-                                                Column {
-                                                    Text(
-                                                        text = title,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        color = TextPrimary,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    Text(
-                                                        text = subtitle,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = TextSecondary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.ic_chevron_right),
-                                                contentDescription = "Open",
-                                                tint = TextSecondary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                        if (index < settingsCategories.size - 1) {
-                                            HorizontalDivider(
-                                                color = AppBorder,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Card 6: Support & Feedback
-                        item {
-                            SupportFeedbackCard(
-                                language = language,
-                                context = context,
-                                uriHandler = uriHandler,
-                                accentColor = accentColor
-                            )
-                        }
+                        settingsMainMenu(
+                            language = language,
+                            userName = userName,
+                            dayStartHour = dayStartHour,
+                            importedAudiosCount = importedAudios.size,
+                            accentColor = accentColor,
+                            context = context,
+                            uriHandler = uriHandler,
+                            onSelectSubpage = { selectedSubpage = it }
+                        )
                     } else when (currentSubpage) {
                         "profile" -> {
                             profileSettingsSection(
@@ -404,13 +309,18 @@ fun SettingsScreen(
                                 language = language,
                                 themeMode = themeMode,
                                 isDark = isCurrentDark,
-                                isVibrationEnabled = vibrationEnabled,
-                                isInfoCardsEnabled = infoCardsEnabled,
                                 coloredFolderCardsEnabled = coloredFolderCardsEnabled,
                                 widgetOpacity = widgetOpacity,
                                 accentColorName = accentColorName,
-                                viewModel = viewModel,
-                                context = context
+                                viewModel = viewModel
+                            )
+                        }
+                        "behavior" -> {
+                            behaviorSettingsSection(
+                                language = language,
+                                isVibrationEnabled = vibrationEnabled,
+                                isInfoCardsEnabled = infoCardsEnabled,
+                                viewModel = viewModel
                             )
                         }
                         "audio" -> {
@@ -430,12 +340,6 @@ fun SettingsScreen(
                                 },
                                 onAudiosChanged = {
                                     refreshAudios()
-                                },
-                                selectedAudioFile = selectedAudioFile,
-                                onShowAudioDialog = { showAudioDialog = true },
-                                onSelectAudio = { file ->
-                                    selectedAudioFile = file
-                                    AudioSoundscapeManager.setLastSelectedAudio(context, file?.name ?: "")
                                 }
                             )
                         }
@@ -455,8 +359,40 @@ fun SettingsScreen(
                             dataBackupSettingsSection(
                                 language = language,
                                 autoBackupFolderUri = backupFolderUri,
-                                lastBackupTime = BackupManager.getLastBackupTime(context),
+                                isWebDavConfigured = isWebDavConfigured,
+                                syncStatus = syncStatus,
+                                onClearSyncStatus = { viewModel.clearSyncStatus() },
                                 onShowArchivedList = { showArchivedList = true },
+                                onPickCsvFile = {
+                                    try {
+                                        csvPickerLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                    }
+                                },
+                                onOpenWebDav = { selectedSubpage = "data_webdav" },
+                                onOpenObsidian = { selectedSubpage = "data_obsidian" },
+                                onOpenBackup = { selectedSubpage = "data_backup" },
+                                onShowWipeDialog = { showWipeConfirm = true }
+                            )
+                        }
+                        "data_webdav" -> {
+                            webDavSettingsSubpage(
+                                lang = language,
+                                onSaved = { viewModel.refreshWebDavConfigured() }
+                            )
+                        }
+                        "data_obsidian" -> {
+                            obsidianSettingsSubpage(
+                                viewModel = viewModel,
+                                language = language
+                            )
+                        }
+                        "data_backup" -> {
+                            localBackupSettingsSubpage(
+                                language = language,
+                                autoBackupFolderUri = backupFolderUri,
+                                lastBackupTime = BackupManager.getLastBackupTime(context),
                                 onPickFolder = {
                                     try {
                                         folderLauncher.launch(null)
@@ -490,14 +426,6 @@ fun SettingsScreen(
                                 onShareBackup = {
                                     viewModel.shareBackupFile(context)
                                 },
-                                onPickCsvFile = {
-                                    try {
-                                        csvPickerLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
-                                    } catch (e: Exception) {
-                                        e.printStackTrace()
-                                    }
-                                },
-                                onShowWipeDialog = { showWipeConfirm = true },
                                 viewModel = viewModel
                             )
                         }
@@ -532,42 +460,6 @@ fun SettingsScreen(
                         Text(tr(language, "Abbrechen", "Cancel"))
                     }
                 }
-            )
-        }
-
-        if (showAudioDialog) {
-            AudioSoundscapeDialog(
-                language = language,
-                importedAudios = importedAudios,
-                selectedAudioFile = selectedAudioFile,
-                onSelectAudio = { file ->
-                    selectedAudioFile = file
-                    AudioSoundscapeManager.setLastSelectedAudio(context, file?.name ?: "")
-                    showAudioDialog = false
-                },
-                onImportAudioClick = {
-                    try {
-                        audioPickerLauncherSettings.launch(AudioSoundscapeManager.AUDIO_MIME_TYPES)
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                },
-                onAudiosChanged = { refreshAudios() },
-                onDeleteAudioClick = { file ->
-                    try {
-                        if (file.exists()) {
-                            file.delete()
-                            refreshAudios()
-                            if (selectedAudioFile?.absolutePath == file.absolutePath) {
-                                selectedAudioFile = null
-                                AudioSoundscapeManager.setLastSelectedAudio(context, "")
-                            }
-                        }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                },
-                onDismiss = { showAudioDialog = false }
             )
         }
     }

@@ -69,7 +69,7 @@ fun ProfileDialogsOverlay(
             onDismissRequest = onDismissDeleteHabit,
             title = {
                 Text(
-                    text = tr(language, "Ziel löschen?", "მიზნის წაშლა?", "删除目标？", "Delete Goal?"),
+                    text = tr(language, "Ziel löschen?", "მიზნის წაშლა?", "删除目标？", "Delete Goal?", "Supprimer l'objectif ?"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -81,7 +81,8 @@ fun ProfileDialogsOverlay(
                         "Möchtest du „${habit.name}“ wirklich unwiderruflich aus deinen gemeisterten Zielen löschen?",
                         "ნამდვილად გსურთ წაშალოთ „${habit.name}“ მიღწეული მიზნებიდან?",
                         "确定要从已掌握的目标中永久删除“${habit.name}”吗？",
-                        "Do you really want to permanently delete \"${habit.name}\" from your mastered goals?"
+                        "Do you really want to permanently delete \"${habit.name}\" from your mastered goals?",
+                        "Voulez-vous vraiment supprimer définitivement « ${habit.name} » de vos objectifs maîtrisés ?"
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
@@ -92,7 +93,7 @@ fun ProfileDialogsOverlay(
                     onClick = { onConfirmDeleteHabit(habit) }
                 ) {
                     Text(
-                        text = tr(language, "Löschen", "წაშლა", "删除", "Delete"),
+                        text = tr(language, "Löschen", "წაშლა", "删除", "Delete", "Supprimer"),
                         color = FailedRed,
                         fontWeight = FontWeight.Bold
                     )
@@ -101,7 +102,7 @@ fun ProfileDialogsOverlay(
             dismissButton = {
                 TextButton(onClick = onDismissDeleteHabit) {
                     Text(
-                        text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel"),
+                        text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
                         color = TextSecondary
                     )
                 }

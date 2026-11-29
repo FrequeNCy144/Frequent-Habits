@@ -27,7 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,6 +55,7 @@ fun FolderGroupCard(
     containedHabits: List<HabitUiItem>,
     completedCount: Int,
     totalCount: Int,
+    optionalCount: Int = 0,
     progressPercent: Float,
     language: String,
     displayedHabits: List<HabitUiItem>,
@@ -79,6 +82,8 @@ fun FolderGroupCard(
     val themeColor = HabitIconMapping.getColor(folder.color)
     val isCollapsed = folder.isCollapsed
 
+    val hasAnyHabits = containedHabits.isNotEmpty()
+    val isOnlyOptional = totalCount == 0 && optionalCount > 0
     val isAllDone = completedCount == totalCount && totalCount > 0
     val isAllFailed = containedHabits.isNotEmpty() && containedHabits.all { it.isFailed }
     val isPartiallyDone = completedCount > 0 && !isAllDone
@@ -214,15 +219,40 @@ fun FolderGroupCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (totalCount == 0) {
+                        if (!hasAnyHabits) {
                             Text(
-                                text = tr(language, "Leer (Keine Gewohnheiten)", "ცარიელი (ჩვევების გარეშე)", "空（暂无习惯）", "Empty (No habits)"),
+                                text = tr(language, "Leer (Keine Gewohnheiten)", "ცარიელი (ჩვევების გარეშე)", "空（暂无习惯）", "Empty (No habits)", "Vide (Aucune habitude)"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary.copy(alpha = 0.7f)
                             )
+                        } else if (isOnlyOptional) {
+                            Canvas(modifier = Modifier.size(13.dp)) {
+                                drawArc(
+                                    color = TextSecondary.copy(alpha = 0.75f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(
+                                        width = 1.6.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5.dp.toPx(), 2.2.dp.toPx()), 0f)
+                                    )
+                                )
+                            }
+                            Text(
+                                text = "$optionalCount " + tr(language, "optional", "არასავალდებულო", "可选", "optional", "optionnel"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        } else if (totalCount == 0) {
+                            Text(
+                                text = tr(language, "Pausiert", "დაპაუზებულია", "已暂停", "Paused", "En pause"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HabitOrange
+                            )
                         } else {
                             Text(
-                                text = "$completedCount/$totalCount " + tr(language, "erledigt", "შესრულებული", "已完成", "done"),
+                                text = "$completedCount/$totalCount " + tr(language, "erledigt", "შესრულებული", "已完成", "done", "terminé"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = when {
@@ -308,7 +338,7 @@ fun FolderGroupCard(
                         }
 
                         // Checkbox matching habit row checkbox
-                        val isEmptyFolder = totalCount == 0
+                        val isEmptyFolder = !hasAnyHabits
                         val checkboxScale by animateFloatAsState(
                             targetValue = if (!isEmptyFolder && (isAllDone || isAllFailed)) 1.05f else 1.0f,
                             animationSpec = tween(100),
@@ -323,7 +353,7 @@ fun FolderGroupCard(
                                     scaleY = checkboxScale
                                 }
                                 .drawBehind {
-                                    if (!isEmptyFolder && !isAllDone && !isAllFailed && progressPercent > 0f) {
+                                    if (!isEmptyFolder && !isAllDone && !isAllFailed && totalCount > 0 && progressPercent > 0f) {
                                         val strokeWidthPx = 3.dp.toPx()
                                         val inset = strokeWidthPx / 2f
                                         val arcSize = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
@@ -352,6 +382,22 @@ fun FolderGroupCard(
                                                 cap = StrokeCap.Round
                                             )
                                         )
+                                    } else if (isOnlyOptional) {
+                                        val strokeWidthPx = 2.dp.toPx()
+                                        val inset = strokeWidthPx / 2f
+                                        drawArc(
+                                            color = TextSecondary.copy(alpha = 0.65f),
+                                            startAngle = 0f,
+                                            sweepAngle = 360f,
+                                            useCenter = false,
+                                            topLeft = Offset(inset, inset),
+                                            size = Size(size.width - strokeWidthPx, size.height - strokeWidthPx),
+                                            style = Stroke(
+                                                width = strokeWidthPx,
+                                                cap = StrokeCap.Round,
+                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()), 0f)
+                                            )
+                                        )
                                     }
                                 }
                                 .background(
@@ -370,6 +416,7 @@ fun FolderGroupCard(
                                         isEmptyFolder -> TextSecondary.copy(alpha = 0.22f)
                                         isAllDone -> SuccessGreen
                                         isAllFailed -> FailedRed
+                                        isOnlyOptional -> Color.Transparent
                                         else -> TextSecondary.copy(alpha = 0.45f)
                                     },
                                     shape = CircleShape

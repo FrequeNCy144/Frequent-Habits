@@ -51,6 +51,7 @@ fun OverallActivityHeatmapCard(
     onExplanationClick: (String, String) -> Unit
 ) {
     val isEInk = LocalEInkMode.current
+    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(20.dp),
@@ -75,27 +76,34 @@ fun OverallActivityHeatmapCard(
                                 Box(
                                     modifier = Modifier
                                         .size(28.dp)
-                                        .background(accentColor.copy(alpha = 0.18f), CircleShape),
+                                        .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DateRange,
                                         contentDescription = "Calendar",
-                                        tint = accentColor,
+                                        tint = effectiveAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = tr(language, "AKTIVITÄTS-HEATMAP", "აქტივობა სითბოს რუკა", "打卡热力图", "ACTIVITY HEATMAP"),
+                                    text = tr(language, "AKTIVITÄTS-HEATMAP", "აქტივობა სითბოს რუკა", "打卡热力图", "ACTIVITY HEATMAP", "CARTE D'ACTIVITÉ"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 InfoIconButton(
-                                    title = tr(language, "Aktivitäts-Heatmap", "აქტივობის სითბოს რუკა", "打卡热力图", "Activity Heatmap"),
-                                    explanation = if (language == "de") "Zeigt deinen täglichen Gewohnheitsfortschritt für den ausgewählten Zeitraum, ähnlich wie das GitHub-Beitragssystem. Dunklere grüne Felder stehen für eine höhere Anzahl an abgeschlossenen Gewohnheiten an dem Tag." else if (language == "ka") "აჩვენებს თქვენი ყოველდღიური ჩვევების დასრულების პროგრესს არჩეული დროის განმავლობაში, სტილიზებული GitHub-ის წვლილის დაფის მსგავსად. მუქი მწვანე კვადრატები წარმოადგენს იმ დღეს დასრულებული ჩვევების უფრო მაღალ თანაფარდობას." else "Shows your daily habit completion progress for the selected timeframe, styled like GitHub's contribution board. Darker green squares represent a higher ratio of completed habits on that day.",
+                                    title = tr(language, "Aktivitäts-Heatmap", "აქტივობის სითბოს რუკა", "打卡热力图", "Activity Heatmap", "Carte d'activité"),
+                                    explanation = tr(
+                                        language,
+                                        "Zeigt deinen täglichen Gewohnheitsfortschritt für den ausgewählten Zeitraum, ähnlich wie das GitHub-Beitragssystem. Dunklere grüne Felder stehen für eine höhere Anzahl an abgeschlossenen Gewohnheiten an dem Tag.",
+                                        "აჩვენებს თქვენი ყოველდღიური ჩვევების დასრულების პროგრესს არჩეული დროის განმავლობაში, სტილიზებული GitHub-ის წვლილის დაფის მსგავსად. მუქი მწვანე კვადრატები წარმოადგენს იმ დღეს დასრულებული ჩვევების უფრო მაღალ თანაფარდობას.",
+                                        "按所选时间段展示每日习惯完成进度（类似 GitHub 贡献图）。颜色越深的绿色方块代表当天完成习惯的比例越高。",
+                                        "Shows your daily habit completion progress for the selected timeframe, styled like GitHub's contribution board. Darker green squares represent a higher ratio of completed habits on that day.",
+                                        "Affiche votre progression quotidienne sur la période choisie. Les carrés vert foncé indiquent un taux plus élevé d'habitudes accomplies ce jour-là."
+                                    ),
                                     onClick = { t, e -> onExplanationClick(t, e) }
                                 )
                                 Spacer(modifier = Modifier.weight(1f))
@@ -134,10 +142,12 @@ fun OverallActivityHeatmapCard(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(top = 22.dp, end = 8.dp)
                             ) {
-                                val weekdays = if (language == "de") {
-                                    listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-                                } else {
-                                    listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+                                val weekdays = when (language) {
+                                    "de" -> listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+                                    "fr" -> listOf("Lu", "Ma", "Me", "Je", "Ve", "Sa", "Di")
+                                    "ka" -> listOf("ორ", "სა", "ოთ", "ხუ", "პა", "შა", "კვ")
+                                    "zh" -> listOf("一", "二", "三", "四", "五", "六", "日")
+                                    else -> listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
                                 }
                                 weekdays.forEach { dayLabel ->
                                     Box(
@@ -211,32 +221,48 @@ fun OverallActivityHeatmapCard(
                                                     allDailyNotes.any { it.date == cell.dateStr && it.content.isNotBlank() }
                                                 }
                                                 val ratio = if (cell.total > 0) cell.completed.toFloat() / cell.total.toFloat() else -1f
-                                                val bgColor = when {
-                                                    cell.isOutOfRange -> Color.Transparent
-                                                    isBeforeFirstHabit && !hasNote -> Color.Transparent
-                                                    isBeforeFirstHabit && hasNote -> ProgressTrack
-                                                    cell.isFuture -> AppCard
-                                                    ratio < 0f -> ProgressTrack
-                                                    ratio == 0f -> ProgressTrack
-                                                    ratio <= 0.25f -> accentColor.copy(alpha = 0.15f)
-                                                    ratio <= 0.5f -> accentColor.copy(alpha = 0.40f)
-                                                    ratio <= 0.75f -> accentColor.copy(alpha = 0.70f)
-                                                    else -> accentColor
+                                                val bgColor = if (isEInk) {
+                                                    when {
+                                                        cell.isOutOfRange -> Color.Transparent
+                                                        isBeforeFirstHabit && !hasNote -> Color.Transparent
+                                                        isBeforeFirstHabit && hasNote -> Color(0xFFE4E4E7)
+                                                        cell.isFuture -> AppCard
+                                                        ratio <= 0f -> Color(0xFFF4F4F5)
+                                                        ratio <= 0.25f -> Color(0xFFD4D4D8)
+                                                        ratio <= 0.5f -> Color(0xFFA1A1AA)
+                                                        ratio <= 0.75f -> Color(0xFF52525B)
+                                                        else -> Color(0xFF111115)
+                                                    }
+                                                } else {
+                                                    when {
+                                                        cell.isOutOfRange -> Color.Transparent
+                                                        isBeforeFirstHabit && !hasNote -> Color.Transparent
+                                                        isBeforeFirstHabit && hasNote -> ProgressTrack
+                                                        cell.isFuture -> AppCard
+                                                        ratio < 0f -> ProgressTrack
+                                                        ratio == 0f -> ProgressTrack
+                                                        ratio <= 0.25f -> accentColor.copy(alpha = 0.15f)
+                                                        ratio <= 0.5f -> accentColor.copy(alpha = 0.40f)
+                                                        ratio <= 0.75f -> accentColor.copy(alpha = 0.70f)
+                                                        else -> accentColor
+                                                    }
                                                 }
                                                 
                                                 val isSelectedSquare = activeCell?.dateStr == cell.dateStr && (!isBeforeFirstHabit || hasNote)
                                                 val isTodayBorder = cell.isToday && (!isBeforeFirstHabit || hasNote)
+                                                val hasEInkSquareBorder = isEInk && !cell.isOutOfRange && (!isBeforeFirstHabit || hasNote)
                                                 
                                                 Box(
                                                     modifier = Modifier
                                                         .size(18.dp)
                                                         .background(bgColor, RoundedCornerShape(4.dp))
                                                         .then(
-                                                            if (isSelectedSquare) {
-                                                                Modifier.border(2.dp, accentColor, RoundedCornerShape(4.dp))
-                                                            } else if (isTodayBorder) {
-                                                                Modifier.border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-                                                            } else Modifier
+                                                            when {
+                                                                isSelectedSquare -> Modifier.border(2.dp, effectiveAccent, RoundedCornerShape(4.dp))
+                                                                isTodayBorder -> Modifier.border(1.2.dp, effectiveAccent.copy(alpha = if (isEInk) 1f else 0.5f), RoundedCornerShape(4.dp))
+                                                                hasEInkSquareBorder -> Modifier.border(0.6.dp, Color(0xFF111115).copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                                                else -> Modifier
+                                                            }
                                                         )
                                                         .clickable(enabled = !cell.isOutOfRange && (!isBeforeFirstHabit || hasNote)) {
                                                             viewModel.selectHeatmapCell(cell)
@@ -249,7 +275,7 @@ fun OverallActivityHeatmapCard(
                                                                 .align(Alignment.TopEnd)
                                                                 .padding(top = 1.dp, end = 1.dp)
                                                                 .size(5.dp)
-                                                                .background(accentColor, CircleShape)
+                                                                .background(effectiveAccent, CircleShape)
                                                                 .border(0.75.dp, AppCard, CircleShape)
                                                         )
                                                     }
@@ -275,12 +301,12 @@ fun OverallActivityHeatmapCard(
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
-                                        .background(accentColor, CircleShape)
+                                        .background(effectiveAccent, CircleShape)
                                         .border(0.75.dp, AppCard, CircleShape)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = tr(language, "Notiz", "ჩანაწერი", "便签", "Note"),
+                                    text = tr(language, "Notiz", "ჩანაწერი", "便签", "Note", "Note"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     fontSize = 11.sp
@@ -291,29 +317,43 @@ fun OverallActivityHeatmapCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = tr(language, "Weniger ", "ნაკლები", "少 ", "Less "),
+                                    text = tr(language, "Weniger ", "ნაკლები", "少 ", "Less ", "Moins "),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     fontSize = 11.sp
                                 )
                                 
-                                listOf(
-                                    ProgressTrack,
-                                    accentColor.copy(alpha = 0.15f),
-                                    accentColor.copy(alpha = 0.40f),
-                                    accentColor.copy(alpha = 0.70f),
-                                    accentColor
-                                ).forEach { color ->
+                                val legendColors = if (isEInk) {
+                                    listOf(
+                                        Color(0xFFF4F4F5),
+                                        Color(0xFFD4D4D8),
+                                        Color(0xFFA1A1AA),
+                                        Color(0xFF52525B),
+                                        Color(0xFF111115)
+                                    )
+                                } else {
+                                    listOf(
+                                        ProgressTrack,
+                                        accentColor.copy(alpha = 0.15f),
+                                        accentColor.copy(alpha = 0.40f),
+                                        accentColor.copy(alpha = 0.70f),
+                                        accentColor
+                                    )
+                                }
+                                legendColors.forEach { color ->
                                     Box(
                                         modifier = Modifier
                                             .padding(horizontal = 2.dp)
                                             .size(12.dp)
                                             .background(color, RoundedCornerShape(3.dp))
+                                            .then(
+                                                if (isEInk) Modifier.border(0.6.dp, Color(0xFF111115).copy(alpha = 0.45f), RoundedCornerShape(3.dp)) else Modifier
+                                            )
                                     )
                                 }
                                 
                                 Text(
-                                    text = tr(language, " Mehr", "მეტი", " 更多", " More"),
+                                    text = tr(language, " Mehr", "მეტი", " 更多", " More", " Plus"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     fontSize = 11.sp
@@ -329,7 +369,7 @@ fun OverallActivityHeatmapCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(AppCard, RoundedCornerShape(12.dp))
-                                    .border(1.dp, AppBorder, RoundedCornerShape(12.dp))
+                                    .border(if (isEInk) 1.2.dp else 1.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(12.dp))
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -344,22 +384,27 @@ fun OverallActivityHeatmapCard(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     val statusText = when {
                                         cell.isFuture -> {
-                                            tr(language, "Zukünftiger Tag", "მომავლის დღე", "未来日期", "Future day")
+                                            tr(language, "Zukünftiger Tag", "მომავლის დღე", "未来日期", "Future day", "Jour futur")
                                         }
                                         cell.total == 0 -> {
-                                            tr(language, "Keine Gewohnheiten an diesem Tag", "არანაირი აქტიური ჩვევა ამ დღეს", "这一天没有活跃习惯", "No habits active on this day")
+                                            tr(language, "Keine Gewohnheiten an diesem Tag", "არანაირი აქტიური ჩვევა ამ დღეს", "这一天没有活跃习惯", "No habits active on this day", "Aucune habitude active ce jour-là")
                                         }
                                         else -> {
                                             val pct = (cell.completed.toFloat() / cell.total.toFloat() * 100).toInt()
-                                            if (language == "de") "${cell.completed} von ${cell.total} Gewohnheiten abgeschlossen ($pct%)" else {
-                                                if (language == "ka") "${cell.completed} / ${cell.total} ჩვევა შესრულებულია ($pct%)" else "${cell.completed} of ${cell.total} habits completed ($pct%)"
-                                            }
+                                            tr(
+                                                language,
+                                                "${cell.completed} von ${cell.total} Gewohnheiten abgeschlossen ($pct%)",
+                                                "${cell.completed} / ${cell.total} ჩვევა შესრულებულია ($pct%)",
+                                                "已完成 ${cell.completed} / ${cell.total} 个习惯 ($pct%)",
+                                                "${cell.completed} of ${cell.total} habits completed ($pct%)",
+                                                "${cell.completed} sur ${cell.total} habitudes accomplies ($pct%)"
+                                            )
                                         }
                                     }
                                     Text(
                                         text = statusText,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (cell.total > 0 && cell.completed == cell.total) SuccessGreen else TextPrimary,
+                                        color = if (cell.total > 0 && cell.completed == cell.total && !isEInk) SuccessGreen else TextPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
 
@@ -372,7 +417,7 @@ fun OverallActivityHeatmapCard(
                                             Icon(
                                                 imageVector = Icons.Default.EditNote,
                                                 contentDescription = null,
-                                                tint = HabitYellow,
+                                                tint = if (isEInk) Color(0xFF111115) else HabitYellow,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -402,10 +447,10 @@ fun OverallActivityHeatmapCard(
                                             onNavigateToToday()
                                         },
                                         interactionSource = cellInteractionSource,
-                                        colors = ButtonDefaults.textButtonColors(contentColor = accentColor)
+                                        colors = ButtonDefaults.textButtonColors(contentColor = effectiveAccent)
                                     ) {
                                         Text(
-                                            text = tr(language, "Anzeigen", "ხედი", "查看", "View"),
+                                            text = tr(language, "Anzeigen", "ხედი", "查看", "View", "Voir"),
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.bodyMedium
                                         )

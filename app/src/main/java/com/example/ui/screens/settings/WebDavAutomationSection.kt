@@ -32,6 +32,10 @@ fun WebDavAutomationSection(
     onSyncAudioFilesChange: (Boolean) -> Unit = {},
     intervalMinutes: Int,
     onIntervalMinutesChange: (Int) -> Unit,
+    scheduledSyncEnabled: Boolean = false,
+    onScheduledSyncEnabledChange: (Boolean) -> Unit = {},
+    scheduledSyncTimes: List<Pair<Int, Int>> = emptyList(),
+    onScheduledSyncTimesChange: (List<Pair<Int, Int>>) -> Unit = {},
     switchColors: SwitchColors
 ) {
     HorizontalDivider(color = AppBorder.copy(alpha = 0.5f), thickness = 1.dp)
@@ -227,4 +231,15 @@ fun WebDavAutomationSection(
             }
         }
     }
+
+    HorizontalDivider(color = AppBorder.copy(alpha = 0.5f), thickness = 1.dp)
+
+    WebDavScheduledTimesSection(
+        lang = lang,
+        enabled = scheduledSyncEnabled,
+        onEnabledChange = onScheduledSyncEnabledChange,
+        times = scheduledSyncTimes,
+        onTimesChange = onScheduledSyncTimesChange,
+        switchColors = switchColors
+    )
 }

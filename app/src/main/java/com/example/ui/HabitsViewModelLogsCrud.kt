@@ -11,20 +11,26 @@ fun HabitsViewModel.toggleBinaryHabit(habitId: Int, date: String, isCurrentlyCom
         val habit = allHabits.value.find { it.id == habitId } ?: return@launch
         val existingLogs = repository.getLogsForHabitOnDate(habitId, date)
         val log = existingLogs.firstOrNull()
+        val isPeriodicSatisfiedWithoutToday = PeriodicStreakCalculator.isPeriodicTargetSatisfiedWithoutDate(
+            habit = habit,
+            dateStr = date,
+            logs = allLogs.value
+        )
 
         val currentStatus = when {
-            log == null -> if (habit.isNegative) "SUCCESS" else "PENDING"
+            log == null -> "PENDING"
             log.isPaused -> "PAUSED"
+            log.value == -3f -> if (isPeriodicSatisfiedWithoutToday) "REST" else "PENDING"
             log.value == -1f -> "FAILED"
             log.value == -2f -> "SUCCESS"
-            log.value == 0f -> if (habit.isNegative) "SUCCESS" else "PENDING"
+            log.value == 0f -> "PENDING"
             else -> {
                 if (habit.type == "BINARY") {
                     if (habit.isNegative) "FAILED" else "SUCCESS"
                 } else {
                     val effectiveTarget = if (log.isMinimalViable && habit.minimalViableValue != null) habit.minimalViableValue else habit.targetValue
                     if (habit.isNegative) {
-                        if (log.value >= effectiveTarget) "FAILED" else "PENDING"
+                        if (log.value > effectiveTarget) "FAILED" else "SUCCESS"
                     } else {
                         if (log.value >= effectiveTarget) "SUCCESS" else "PENDING"
                     }
@@ -32,11 +38,15 @@ fun HabitsViewModel.toggleBinaryHabit(habitId: Int, date: String, isCurrentlyCom
             }
         }
 
-        val nextStatus = if (habit.isNegative) {
-            if (currentStatus == "SUCCESS") "FAILED" else "SUCCESS"
+        val nextStatus = if (isPeriodicSatisfiedWithoutToday) {
+            when (currentStatus) {
+                "PENDING", "PAUSED" -> "SUCCESS"
+                "SUCCESS" -> "REST"
+                else -> "PENDING"
+            }
         } else {
             when (currentStatus) {
-                "PENDING" -> "SUCCESS"
+                "PENDING", "PAUSED" -> "SUCCESS"
                 "SUCCESS" -> "FAILED"
                 else -> "PENDING"
             }
@@ -46,26 +56,17 @@ fun HabitsViewModel.toggleBinaryHabit(habitId: Int, date: String, isCurrentlyCom
             recordHabitCompleted(habitId)
         }
 
-        if (habit.isNegative) {
-            if (nextStatus == "SUCCESS") {
-                repository.unlogHabit(habitId, date)
-            } else {
-                repository.logHabit(habitId, date, -1f)
-            }
-        } else {
-            if (nextStatus == "PENDING") {
-                repository.unlogHabit(habitId, date)
-            } else {
+        when (nextStatus) {
+            "PENDING" -> repository.unlogHabit(habitId, date)
+            "REST" -> repository.logHabit(habitId, date, -3f)
+            "SUCCESS" -> {
                 val effectiveTarget = if (log?.isMinimalViable == true && habit.minimalViableValue != null) habit.minimalViableValue else habit.targetValue
-                val nextValue = if (nextStatus == "SUCCESS") {
-                    if (habit.type == "BINARY") -2f else effectiveTarget
-                } else {
-                    -1f
-                }
+                val nextValue = if (habit.type == "BINARY" || habit.isNegative) -2f else effectiveTarget
                 repository.logHabit(habitId, date, nextValue)
-                checkAutoFinishableGoal(habitId)
             }
+            else -> repository.logHabit(habitId, date, -1f)
         }
+        checkAutoFinishableGoal(habitId)
         HabitWidgetProvider.triggerUpdate(getApplication())
     }
 }
@@ -74,15 +75,15 @@ fun HabitsViewModel.logNumericalHabit(habitId: Int, date: String, value: Float) 
     viewModelScope.launch {
         val habit = allHabits.value.find { it.id == habitId }
         val target = habit?.targetValue ?: 1f
-        if (habit != null && !habit.isNegative && value >= target) {
+        if (habit != null && ((!habit.isNegative && value >= target) || (habit.isNegative && (value == -2f || (value > 0f && value <= target))))) {
             recordHabitCompleted(habitId)
         }
         if (value == 0f) {
             repository.unlogHabit(habitId, date)
         } else {
             repository.logHabit(habitId, date, value)
-            checkAutoFinishableGoal(habitId)
         }
+        checkAutoFinishableGoal(habitId)
         HabitWidgetProvider.triggerUpdate(getApplication())
     }
 }
@@ -187,7 +188,9 @@ fun HabitsViewModel.toggleFolderCompletion(folderId: Int) {
         val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isPaused }
         if (activeHabitsInFolder.isEmpty()) return@launch
 
-        val allCompleted = activeHabitsInFolder.all { it.isCompleted }
+        val allCompleted = activeHabitsInFolder.all {
+            it.isCompleted || it.isRest || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached
+        }
         val allFailed = activeHabitsInFolder.all { it.isFailed }
 
         if (allCompleted) {
@@ -204,15 +207,11 @@ fun HabitsViewModel.toggleFolderCompletion(folderId: Int) {
             // Stage 1: Mark all as completed
             activeHabitsInFolder.forEach { item ->
                 val habit = item.habit
-                if (habit.isNegative) {
-                    repository.unlogHabit(habit.id, date)
-                } else {
-                    val effectiveTarget = if (item.isMinimalViable && habit.minimalViableValue != null) habit.minimalViableValue else habit.targetValue
-                    val valueToLog = if (habit.type == "BINARY") -2f else effectiveTarget
-                    repository.logHabit(habit.id, date, valueToLog)
-                    recordHabitCompleted(habit.id)
-                    checkAutoFinishableGoal(habit.id)
-                }
+                val effectiveTarget = if (item.isMinimalViable && habit.minimalViableValue != null) habit.minimalViableValue else habit.targetValue
+                val valueToLog = if (habit.type == "BINARY" || habit.isNegative) -2f else effectiveTarget
+                repository.logHabit(habit.id, date, valueToLog)
+                recordHabitCompleted(habit.id)
+                checkAutoFinishableGoal(habit.id)
             }
         }
         HabitWidgetProvider.triggerUpdate(getApplication())
@@ -227,15 +226,11 @@ fun HabitsViewModel.markFolderAllCompleted(folderId: Int) {
 
         activeHabitsInFolder.forEach { item ->
             val habit = item.habit
-            if (habit.isNegative) {
-                repository.unlogHabit(habit.id, date)
-            } else {
-                val effectiveTarget = if (item.isMinimalViable && habit.minimalViableValue != null) habit.minimalViableValue else habit.targetValue
-                val valueToLog = if (habit.type == "BINARY") -2f else effectiveTarget
-                repository.logHabit(habit.id, date, valueToLog)
-                recordHabitCompleted(habit.id)
-                checkAutoFinishableGoal(habit.id)
-            }
+            val effectiveTarget = if (item.isMinimalViable && habit.minimalViableValue != null) habit.minimalViableValue else habit.targetValue
+            val valueToLog = if (habit.type == "BINARY" || habit.isNegative) -2f else effectiveTarget
+            repository.logHabit(habit.id, date, valueToLog)
+            recordHabitCompleted(habit.id)
+            checkAutoFinishableGoal(habit.id)
         }
         HabitWidgetProvider.triggerUpdate(getApplication())
     }

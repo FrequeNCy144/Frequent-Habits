@@ -1,11 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.UnlockedAchievementInfo
 import com.example.ui.*
 import com.example.ui.screens.profile.AchievementUnlockedOverlay
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.profile.FullScreensCelebrationConfetti
+import com.example.ui.screens.today.HabitSymbolLegendDialog
 
 @Composable
 fun MainRootOverlays(
@@ -16,6 +18,8 @@ fun MainRootOverlays(
     language: String,
     onSetShowCreateFirstHabitHint: (Boolean) -> Unit
 ) {
+    val showFirstHabitSymbolLegend by viewModel.showFirstHabitSymbolLegend.collectAsStateWithLifecycle()
+
     if (pendingWidgetHabitId != null) {
         WidgetAddValueDialog(
             habitId = pendingWidgetHabitId,
@@ -44,6 +48,14 @@ fun MainRootOverlays(
     if (showOnboardingCelebration) {
         FullScreensCelebrationConfetti(
             onFinished = { showOnboardingCelebration = false }
+        )
+    }
+
+    if (showFirstHabitSymbolLegend && hasOnboarded) {
+        HabitSymbolLegendDialog(
+            language = language,
+            isFirstHabitIntro = true,
+            onDismiss = { viewModel.dismissFirstHabitSymbolLegend() }
         )
     }
 

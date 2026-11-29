@@ -32,6 +32,12 @@ object ObsidianDailyNotesManager {
     private const val KEY_LAST_SYNC_DATE = "last_sync_date"
     private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
 
+    private const val KEY_DATE_LOCALE = "date_locale"
+    private const val KEY_SYNC_FRONTMATTER = "sync_frontmatter"
+    private const val KEY_SYNC_CHECKLIST = "sync_checklist"
+    private const val KEY_SYNC_INDIVIDUAL_HABITS = "sync_individual_habits"
+    private const val KEY_SYNCED_HABIT_IDS = "synced_habit_ids"
+
     const val DEFAULT_DATE_FORMAT = "yyyy-MM-dd"
     const val WORK_NAME = "ObsidianEveningSyncWork"
 
@@ -53,6 +59,13 @@ object ObsidianDailyNotesManager {
 
     fun setDateFormat(context: Context, format: String) {
         getPrefs(context).edit().putString(KEY_DATE_FORMAT, format).apply()
+    }
+
+    fun getDateLocale(context: Context): String =
+        getPrefs(context).getString(KEY_DATE_LOCALE, "app") ?: "app"
+
+    fun setDateLocale(context: Context, localeCode: String) {
+        getPrefs(context).edit().putString(KEY_DATE_LOCALE, localeCode).apply()
     }
 
     fun getFilePrefix(context: Context): String =
@@ -101,12 +114,76 @@ object ObsidianDailyNotesManager {
         )
     }
 
-    fun resolveTargetFileName(context: Context, date: LocalDate): String {
+    fun isSyncFrontmatterEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SYNC_FRONTMATTER, true)
+
+    fun setSyncFrontmatterEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SYNC_FRONTMATTER, enabled).apply()
+    }
+
+    fun isSyncChecklistEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SYNC_CHECKLIST, true)
+
+    fun setSyncChecklistEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SYNC_CHECKLIST, enabled).apply()
+    }
+
+    fun isSyncIndividualHabitsEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SYNC_INDIVIDUAL_HABITS, true)
+
+    fun setSyncIndividualHabitsEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SYNC_INDIVIDUAL_HABITS, enabled).apply()
+    }
+
+    fun getSyncedHabitIds(context: Context): Set<Int> {
+        val raw = getPrefs(context).getStringSet(KEY_SYNCED_HABIT_IDS, emptySet()) ?: emptySet()
+        return raw.mapNotNull { it.toIntOrNull() }.toSet()
+    }
+
+    fun setSyncedHabitIds(context: Context, ids: Set<Int>) {
+        getPrefs(context).edit()
+            .putStringSet(KEY_SYNCED_HABIT_IDS, ids.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    fun getSyncOptions(
+        context: Context,
+        totalStrengthScore: Int = 0,
+        perfectDaysStreak: Int = 0,
+        longestPerfectDaysStreak: Int = 0
+    ): ObsidianSyncOptions {
+        return ObsidianSyncOptions(
+            syncFrontmatter = isSyncFrontmatterEnabled(context),
+            syncChecklist = isSyncChecklistEnabled(context),
+            syncIndividualHabits = isSyncIndividualHabitsEnabled(context),
+            selectedHabitIds = getSyncedHabitIds(context),
+            totalStrengthScore = totalStrengthScore,
+            perfectDaysStreak = perfectDaysStreak,
+            longestPerfectDaysStreak = longestPerfectDaysStreak
+        )
+    }
+
+    fun getEffectiveLocale(context: Context, preferredLocale: java.util.Locale? = null): java.util.Locale {
+        if (preferredLocale != null) return preferredLocale
+        return when (getDateLocale(context).lowercase()) {
+            "en" -> java.util.Locale.ENGLISH
+            "de" -> java.util.Locale.GERMAN
+            "fr" -> java.util.Locale.FRENCH
+            "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
+            else -> java.util.Locale.getDefault()
+        }
+    }
+
+    fun resolveTargetFileName(
+        context: Context,
+        date: LocalDate,
+        customLocale: java.util.Locale? = null
+    ): String {
         val pattern = getDateFormat(context)
         val prefix = getFilePrefix(context)
+        val locale = getEffectiveLocale(context, customLocale)
         val formattedDate = try {
-            val formatter = DateTimeFormatter.ofPattern(pattern)
-            date.format(formatter)
+            ObsidianDateFormatter.format(pattern, date, locale)
         } catch (e: Exception) {
             date.format(DateTimeFormatter.ISO_LOCAL_DATE)
         }
@@ -140,21 +217,39 @@ object ObsidianDailyNotesManager {
         try {
             val db = AppDatabase.getDatabase(context)
             val allHabits = db.habitDao().getAllHabitsRaw()
+            val allLogs = db.habitDao().getAllLogsRaw()
             val dateStr = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
             val logs = db.habitDao().getLogsForDateRaw(dateStr)
 
-            val markdownSection = ObsidianMarkdownFormatter.formatDayMarkdown(
-                date = date,
-                habits = allHabits,
-                logs = logs,
-                lang = lang
+            val totalStrength = com.example.data.HabitCalculationEngine.calculateTotalStrength(allHabits, allLogs)
+            val perfectStats = com.example.data.StreakCalculator.calculate(allHabits, allLogs, targetDateStr = dateStr)
+            val options = getSyncOptions(
+                context,
+                totalStrengthScore = totalStrength,
+                perfectDaysStreak = perfectStats.currentStreak,
+                longestPerfectDaysStreak = perfectStats.perfectDaysStreak
             )
 
-            // Look for existing file
+            // Look for existing file - check primary filename first
             var file = pickedDir.findFile(targetFileName)
             if (file == null && targetFileName.endsWith(".md")) {
                 val withoutExt = targetFileName.removeSuffix(".md")
                 file = pickedDir.findFile(withoutExt)
+            }
+
+            // If not found, also check fallback locales (e.g. English vs German) if the pattern includes weekday/month
+            if (file == null) {
+                val candidateLocales = listOf(java.util.Locale.ENGLISH, java.util.Locale.GERMAN, java.util.Locale.getDefault())
+                for (candLocale in candidateLocales) {
+                    val altName = resolveTargetFileName(context, date, candLocale)
+                    if (altName != targetFileName) {
+                        val altFile = pickedDir.findFile(altName) ?: pickedDir.findFile(altName.removeSuffix(".md"))
+                        if (altFile != null && altFile.exists()) {
+                            file = altFile
+                            break
+                        }
+                    }
+                }
             }
 
             val existingContent = if (file != null && file.exists()) {
@@ -165,11 +260,30 @@ object ObsidianDailyNotesManager {
                 ""
             }
 
-            val mergedContent = ObsidianMarkdownFormatter.mergeIntoExistingContent(
+            val mergedContent = ObsidianMarkdownFormatter.mergeAllIntoExistingContent(
                 existingContent = existingContent,
-                newSection = markdownSection,
-                date = date
+                date = date,
+                habits = allHabits,
+                logs = logs,
+                options = options,
+                lang = lang
             )
+
+            // Diff-Check: Do not overwrite storage if content is identical (prevents Syncthing conflicts)
+            val normalizedExisting = existingContent.replace("\r\n", "\n").trim()
+            val normalizedMerged = mergedContent.replace("\r\n", "\n").trim()
+            if (file != null && file.exists() && normalizedExisting == normalizedMerged) {
+                getPrefs(context).edit()
+                    .putLong(KEY_LAST_SYNC_TIME, System.currentTimeMillis())
+                    .putString(KEY_LAST_SYNC_DATE, dateStr)
+                    .putString(KEY_LAST_SYNC_STATUS, "SUCCESS")
+                    .apply()
+
+                return@withContext ObsidianSyncResult.Success(
+                    fileName = targetFileName,
+                    message = "Notiz '$targetFileName' ist bereits auf dem neuesten Stand. (Syncthing-Schutz)"
+                )
+            }
 
             if (file == null) {
                 file = pickedDir.createFile("text/markdown", targetFileName)
@@ -205,11 +319,11 @@ object ObsidianDailyNotesManager {
     }
 
     suspend fun syncYesterday(context: Context, lang: String = "de"): ObsidianSyncResult {
-        return syncDate(context, LocalDate.now().minusDays(1), lang)
+        return syncDate(context, com.example.data.EffectiveDateHelper.today(context).minusDays(1), lang)
     }
 
     suspend fun syncToday(context: Context, lang: String = "de"): ObsidianSyncResult {
-        return syncDate(context, LocalDate.now(), lang)
+        return syncDate(context, com.example.data.EffectiveDateHelper.today(context), lang)
     }
 
     fun scheduleEveningSync(context: Context) {
@@ -248,7 +362,7 @@ object ObsidianDailyNotesManager {
         val folderUri = getFolderUri(context)
         if (folderUri.isNullOrBlank() || !isEveningSyncEnabled(context)) return@withContext
 
-        val yesterdayStr = LocalDate.now().minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val yesterdayStr = com.example.data.EffectiveDateHelper.today(context).minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
         val (_, lastSyncDate, lastStatus) = getLastSyncInfo(context)
 
         // If yesterday was never synced or failed, run catchup

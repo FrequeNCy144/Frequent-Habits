@@ -39,7 +39,13 @@ object SmartInsightEngine {
     const val REQUIRED_LOGGED_DAYS = 7
 
     fun getUniqueLoggedDaysCount(allLogs: List<HabitLog>): Int {
-        return allLogs.filter { it.value > 0f && !it.isPaused }.map { it.date }.distinct().size
+        return allLogs.filter { !it.isPaused && (it.value > 0f || it.value == -2f || it.value == -1f) }.map { it.date }.distinct().size
+    }
+
+    private fun isCompletedInsightLog(log: HabitLog, habitsById: Map<Int, Habit>): Boolean {
+        if (log.isPaused) return false
+        val habit = habitsById[log.habitId] ?: return log.value > 0f
+        return com.example.data.isLogCompleted(habit, log)
     }
 
     fun hasUnlockedSmartInsights(allLogs: List<HabitLog>): Boolean {
@@ -85,16 +91,17 @@ object SmartInsightEngine {
         }
 
         val list = mutableListOf<SmartInsight>()
+        val habitsById = allHabits.associateBy { it.id }
         val greeting = if (userName.isNotBlank()) "Hey $userName, " else ""
 
         // Calculate habit strengths
         val habitsWithStrength = allHabits.map { habit ->
-            val strength = com.example.data.calculateHabitStrength(habit, allLogs)
+            val strength = com.example.data.calculateHabitStrength(habit, allLogs, todayStr = todayDateString)
             Pair(habit, strength)
         }
 
         // 1. Action-Based Review Insight
-        val cal = Calendar.getInstance()
+        val cal = com.example.data.EffectiveDateHelper.todayCalendar(context)
         val curYear = cal.get(Calendar.YEAR)
         val curMonth = cal.get(Calendar.MONTH) + 1
         val curDay = cal.get(Calendar.DAY_OF_MONTH)
@@ -130,7 +137,7 @@ object SmartInsightEngine {
 
         // 2. Total completions
         if (!checkCooldowns || !isInsightTypeInCooldown(context, "TOTAL_COMPLETIONS", todayDateString)) {
-            val totalCompletions = allLogs.count { it.value > 0f && !it.isPaused }
+            val totalCompletions = allLogs.count { isCompletedInsightLog(it, habitsById) }
             if (totalCompletions >= 10) {
                 val text = when (language) {
                     "de" -> "${greeting}du hast insgesamt bereits **$totalCompletions** Gewohnheiten erfolgreich absolviert! 🚀"
@@ -145,14 +152,13 @@ object SmartInsightEngine {
 
         // 3. Weekly volume
         if (!checkCooldowns || !isInsightTypeInCooldown(context, "WEEKLY_VOLUME", todayDateString)) {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val todayDate = try { sdf.parse(todayDateString) } catch (e: Exception) { null }
-            val weeklyCompletions = if (todayDate != null) {
+            val todayLocal = try { java.time.LocalDate.parse(todayDateString) } catch (_: Exception) { null }
+            val weeklyCompletions = if (todayLocal != null) {
                 allLogs.count { log ->
-                    if (log.value > 0f && !log.isPaused) {
-                        val d = try { sdf.parse(log.date) } catch (e: Exception) { null }
+                    if (isCompletedInsightLog(log, habitsById)) {
+                        val d = try { java.time.LocalDate.parse(log.date) } catch (_: Exception) { null }
                         if (d != null) {
-                            val diffDays = ((todayDate.time - d.time) / (1000L * 60 * 60 * 24)).toInt()
+                            val diffDays = java.time.temporal.ChronoUnit.DAYS.between(d, todayLocal).toInt()
                             diffDays in 0..6
                         } else false
                     } else false
@@ -176,7 +182,7 @@ object SmartInsightEngine {
             val weekdayCompletionsMap = IntArray(8)
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             allLogs.forEach { log ->
-                if (log.value > 0f && !log.isPaused) {
+                if (isCompletedInsightLog(log, habitsById)) {
                     try {
                         val dateVal = sdf.parse(log.date)
                         if (dateVal != null) {
@@ -254,7 +260,7 @@ object SmartInsightEngine {
         if (!checkCooldowns || !isInsightTypeInCooldown(context, "TOP_PERFORMER", todayDateString)) {
             val habitCompletionsMap = mutableMapOf<Int, Int>()
             allLogs.forEach { log ->
-                if (log.value > 0f && !log.isPaused) {
+                if (isCompletedInsightLog(log, habitsById)) {
                     habitCompletionsMap[log.habitId] = (habitCompletionsMap[log.habitId] ?: 0) + 1
                 }
             }
@@ -294,7 +300,7 @@ object SmartInsightEngine {
             val weekdayCompletionsMap = IntArray(8)
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             allLogs.forEach { log ->
-                if (log.value > 0f && !log.isPaused) {
+                if (isCompletedInsightLog(log, habitsById)) {
                     try {
                         val dateVal = sdf.parse(log.date)
                         if (dateVal != null) {
@@ -362,11 +368,11 @@ object SmartInsightEngine {
 
         // 11. Month-over-Month comparison
         if (!checkCooldowns || !isInsightTypeInCooldown(context, "MONTH_OVER_MONTH", todayDateString)) {
-            val now = Calendar.getInstance()
+            val now = com.example.data.EffectiveDateHelper.todayCalendar(context)
             val currentMonth = now.get(Calendar.MONTH)
             val currentYear = now.get(Calendar.YEAR)
-            
-            val prevCal = Calendar.getInstance().apply {
+
+            val prevCal = (now.clone() as Calendar).apply {
                 add(Calendar.MONTH, -1)
             }
             val prevMonthNum = prevCal.get(Calendar.MONTH)
@@ -377,7 +383,7 @@ object SmartInsightEngine {
             var prevMonthCount = 0
             
             allLogs.forEach { log ->
-                if (log.value > 0f && !log.isPaused) {
+                if (isCompletedInsightLog(log, habitsById)) {
                     try {
                         val dateVal = sdf.parse(log.date)
                         if (dateVal != null) {
@@ -407,17 +413,16 @@ object SmartInsightEngine {
 
         // 12. Week-over-Week comparison
         if (!checkCooldowns || !isInsightTypeInCooldown(context, "WEEK_OVER_WEEK", todayDateString)) {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val todayDate = try { sdf.parse(todayDateString) } catch (e: Exception) { null }
-            
-            val (thisWeekCount, prevWeekCount) = if (todayDate != null) {
+            val todayLocal = try { java.time.LocalDate.parse(todayDateString) } catch (_: Exception) { null }
+
+            val (thisWeekCount, prevWeekCount) = if (todayLocal != null) {
                 var tw = 0
                 var pw = 0
                 allLogs.forEach { log ->
-                    if (log.value > 0f && !log.isPaused) {
-                        val d = try { sdf.parse(log.date) } catch (e: Exception) { null }
+                    if (isCompletedInsightLog(log, habitsById)) {
+                        val d = try { java.time.LocalDate.parse(log.date) } catch (_: Exception) { null }
                         if (d != null) {
-                            val diffDays = ((todayDate.time - d.time) / (1000L * 60 * 60 * 24)).toInt()
+                            val diffDays = java.time.temporal.ChronoUnit.DAYS.between(d, todayLocal).toInt()
                             if (diffDays in 0..6) tw++
                             else if (diffDays in 7..13) pw++
                         }
@@ -425,7 +430,7 @@ object SmartInsightEngine {
                 }
                 Pair(tw, pw)
             } else Pair(0, 0)
-            
+
             if (thisWeekCount > 0 || prevWeekCount > 0) {
                 val text = when (language) {
                     "de" -> "${greeting}in den letzten 7 Tagen hast du **$thisWeekCount** Abschlüsse verzeichnet, verglichen mit **$prevWeekCount** in der Vorwoche. ${if (thisWeekCount >= prevWeekCount) "Klasse Steigerung! 🚀" else "Bleib weiter am Ball! ⚡"}"
@@ -440,23 +445,22 @@ object SmartInsightEngine {
 
         // 13. Habit-specific improvement
         if (!checkCooldowns || !isInsightTypeInCooldown(context, "HABIT_IMPROVEMENT", todayDateString)) {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val todayDate = try { sdf.parse(todayDateString) } catch (e: Exception) { null }
-            
+            val todayLocal = try { java.time.LocalDate.parse(todayDateString) } catch (_: Exception) { null }
+
             var bestHabit: Habit? = null
             var maxDiff = 0
             var bestThisWeek = 0
             var bestLastWeek = 0
-            
-            if (todayDate != null) {
+
+            if (todayLocal != null) {
                 allHabits.filter { !it.isArchived }.forEach { habit ->
                     var thisWeek = 0
                     var lastWeek = 0
                     allLogs.forEach { log ->
-                        if (log.habitId == habit.id && log.value > 0f && !log.isPaused) {
-                            val d = try { sdf.parse(log.date) } catch (e: Exception) { null }
+                        if (log.habitId == habit.id && isCompletedInsightLog(log, habitsById)) {
+                            val d = try { java.time.LocalDate.parse(log.date) } catch (_: Exception) { null }
                             if (d != null) {
-                                val diffDays = ((todayDate.time - d.time) / (1000L * 60 * 60 * 24)).toInt()
+                                val diffDays = java.time.temporal.ChronoUnit.DAYS.between(d, todayLocal).toInt()
                                 if (diffDays in 0..6) thisWeek++
                                 else if (diffDays in 7..13) lastWeek++
                             }

@@ -9,8 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,13 +20,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ChallengeCalculationEngine
 import com.example.data.Habit
-import com.example.data.HabitCalculationEngine
 import com.example.data.HabitLog
 import com.example.tr
 import com.example.ui.components.InfoIconButton
 import com.example.ui.theme.*
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -39,7 +35,6 @@ import kotlin.math.ceil
 fun FinishableHabitProgressCard(
     habit: Habit,
     totalCount: Int,
-    currentStreak: Int,
     logs: List<HabitLog>,
     language: String,
     onInfoClick: (String, String) -> Unit = { _, _ -> }
@@ -67,7 +62,7 @@ fun FinishableHabitProgressCard(
     val remaining = (totalTarget - currentProgress).coerceAtLeast(0f)
 
     // Forecast and pace
-    val now = LocalDate.now()
+    val now = com.example.data.EffectiveDateHelper.today()
     val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
     val startDate = Instant.ofEpochMilli(validStartMillis).atZone(ZoneId.systemDefault()).toLocalDate()
     val totalDaysActive = (ChronoUnit.DAYS.between(startDate, now) + 1).coerceAtLeast(1)
@@ -312,7 +307,7 @@ fun FinishableHabitProgressCard(
                                 color = TextPrimary
                             )
                         }
-                        Divider(
+                        HorizontalDivider(
                             modifier = Modifier
                                 .height(24.dp)
                                 .width(1.dp),
@@ -331,7 +326,7 @@ fun FinishableHabitProgressCard(
                                 color = if (challengeStats.currentRatePercent >= habit.challengeSuccessRate) SuccessGreen else HabitRed
                             )
                         }
-                        Divider(
+                        HorizontalDivider(
                             modifier = Modifier
                                 .height(24.dp)
                                 .width(1.dp),

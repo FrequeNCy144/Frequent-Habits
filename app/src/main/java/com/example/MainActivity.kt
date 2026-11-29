@@ -9,130 +9,39 @@ import com.example.ui.dialogs.*
 import com.example.ui.screens.*
 import com.example.tr
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import coil.compose.AsyncImage
-import coil.compose.rememberAsyncImagePainter
-import com.frequent.habits.R
 import com.example.data.*
 import com.example.ui.*
 import com.example.ui.HabitIconMapping
 import com.example.ui.HabitsViewModel
 import com.example.ui.components.EmergencyRepairScreen
-import com.example.ui.components.AppSegmentedButton
-import com.example.ui.components.AppSegmentedButtonWithIcons
-import com.example.ui.components.AppTextField
 import com.example.ui.theme.*
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.*
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 val LocalInfoCardsEnabled = androidx.compose.runtime.compositionLocalOf { true }
@@ -158,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
         try { com.example.ui.HabitIconMapping.initSystemAccentColor(this) } catch (_: Throwable) {}
         com.example.data.EInkPreferences.init(applicationContext)
+        com.example.data.EffectiveDateHelper.init(applicationContext)
         val initialEInk = com.example.data.EInkPreferences.isEInkModeEnabled(applicationContext)
         val initialDark = if (initialEInk) false else {
             val p = getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
@@ -270,7 +180,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        try { androidx.lifecycle.ViewModelProvider(this)[HabitsViewModel::class.java].onAppResumed() } catch (_: Throwable) {}
         HabitWidgetProvider.triggerUpdate(applicationContext)
+        try { com.example.data.sync.WebDavAutoSyncObserver.onAppForegrounded(applicationContext) } catch (_: Throwable) {}
+    }
+
+    override fun onPause() {
+        try { androidx.lifecycle.ViewModelProvider(this)[HabitsViewModel::class.java].onAppPaused() } catch (_: Throwable) {}
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -344,8 +261,8 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
 
     val nyPrefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
     val isNYPopupWindow = remember { isNewYearPopupPeriod() }
-    val currentYearVal = remember { java.time.LocalDate.now().year }
-    val reviewYearVal = remember { if (java.time.LocalDate.now().monthValue == 1) currentYearVal - 1 else currentYearVal }
+    val currentYearVal = remember { com.example.data.EffectiveDateHelper.today(context).year }
+    val reviewYearVal = remember { if (com.example.data.EffectiveDateHelper.today(context).monthValue == 1) currentYearVal - 1 else currentYearVal }
     val nyPopupKey = "has_seen_ny_popup_$reviewYearVal"
 
     var showNewYearPopup by remember {
@@ -355,6 +272,19 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
 
     val deepLinkReviewMonth by viewModel.deepLinkReviewMonth.collectAsStateWithLifecycle()
     val deepLinkReviewYear by viewModel.deepLinkReviewYear.collectAsStateWithLifecycle()
+    val resumeToTodayEvent by viewModel.resumeToTodayEvent.collectAsStateWithLifecycle()
+    LaunchedEffect(resumeToTodayEvent) {
+        if (resumeToTodayEvent > 0L && pendingWidgetHabitId == null && deepLinkReviewMonth == null && deepLinkReviewYear == null) {
+            selectedTab = "TODAY"
+            if (currentRoute != "TODAY") {
+                navController.navigate("TODAY") {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+                    launchSingleTop = true
+                }
+            }
+            todayListState.scrollToItem(0, 0)
+        }
+    }
 
     var activeMonthlyReviewState by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -443,9 +373,6 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
             viewModel.setEditingHabit(null)
         }
     }
-
-
-
     val gameMode by viewModel.gameMode.collectAsStateWithLifecycle()
     val unlockedStorySlots by viewModel.unlockedStorySlots.collectAsStateWithLifecycle()
     var showStorySlotLockedDialog by remember { mutableStateOf(false) }

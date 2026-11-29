@@ -19,6 +19,10 @@ object WebDavSyncPreferences {
     private const val KEY_LAST_SYNC_ERROR_LOG = "last_sync_error_log"
     private const val KEY_PENDING_SYNC = "pending_sync"
     private const val KEY_SYNC_AUDIO_FILES = "sync_audio_files"
+    private const val KEY_SCHEDULED_SYNC_ENABLED = "scheduled_sync_enabled"
+    private const val KEY_SCHEDULED_SYNC_TIMES = "scheduled_sync_times"
+    private const val KEY_LOCAL_CHANGE_REVISION = "local_change_revision"
+    private const val KEY_LAST_SCHEDULED_CATCHUP = "last_scheduled_catchup_ms"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -86,6 +90,56 @@ object WebDavSyncPreferences {
 
     fun setSyncAudioFiles(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_SYNC_AUDIO_FILES, enabled).apply()
+    }
+
+    fun isScheduledSyncEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SCHEDULED_SYNC_ENABLED, false)
+
+    fun setScheduledSyncEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SCHEDULED_SYNC_ENABLED, enabled).apply()
+    }
+
+    fun getScheduledSyncTimes(context: Context): List<Pair<Int, Int>> {
+        val raw = getPrefs(context).getString(KEY_SCHEDULED_SYNC_TIMES, "08:00,20:00") ?: "08:00,20:00"
+        if (raw.isBlank()) return emptyList()
+        return raw.split(",")
+            .mapNotNull { token ->
+                val parts = token.trim().split(":")
+                if (parts.size == 2) {
+                    val h = parts[0].toIntOrNull()
+                    val m = parts[1].toIntOrNull()
+                    if (h != null && m != null && h in 0..23 && m in 0..59) h to m else null
+                } else null
+            }
+            .distinct()
+            .sortedWith(compareBy({ it.first }, { it.second }))
+    }
+
+    fun setScheduledSyncTimes(context: Context, times: List<Pair<Int, Int>>) {
+        val serialized = times
+            .filter { it.first in 0..23 && it.second in 0..59 }
+            .distinct()
+            .sortedWith(compareBy({ it.first }, { it.second }))
+            .joinToString(",") { String.format(java.util.Locale.US, "%02d:%02d", it.first, it.second) }
+        getPrefs(context).edit().putString(KEY_SCHEDULED_SYNC_TIMES, serialized).apply()
+    }
+
+    @Synchronized
+    fun incrementLocalChangeRevision(context: Context): Long {
+        val prefs = getPrefs(context)
+        val next = prefs.getLong(KEY_LOCAL_CHANGE_REVISION, 0L) + 1L
+        prefs.edit().putLong(KEY_LOCAL_CHANGE_REVISION, next).apply()
+        return next
+    }
+
+    fun getLocalChangeRevision(context: Context): Long =
+        getPrefs(context).getLong(KEY_LOCAL_CHANGE_REVISION, 0L)
+
+    fun getLastScheduledCatchUpMs(context: Context): Long =
+        getPrefs(context).getLong(KEY_LAST_SCHEDULED_CATCHUP, 0L)
+
+    fun setLastScheduledCatchUpMs(context: Context, ts: Long) {
+        getPrefs(context).edit().putLong(KEY_LAST_SCHEDULED_CATCHUP, ts).apply()
     }
 
     fun getLastSyncTimestamp(context: Context): Long =

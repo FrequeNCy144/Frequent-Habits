@@ -21,10 +21,6 @@ fun CreateHabitDialogsOverlay(
     startDateMillis: Long,
     onStartDateSelected: (Long) -> Unit,
     onDismissStartDatePicker: () -> Unit,
-    showEndDatePicker: Boolean,
-    endDateMillis: Long?,
-    onEndDateSelected: (Long) -> Unit,
-    onDismissEndDatePicker: () -> Unit,
     showAddRewardDialog: Boolean,
     onAddReward: (MilestoneReward) -> Unit,
     onDismissRewardDialog: () -> Unit,
@@ -37,8 +33,70 @@ fun CreateHabitDialogsOverlay(
     showStartDateWarningDialog: Boolean = false,
     onConfirmStartDateWarning: () -> Unit = {},
     onDismissStartDateWarning: () -> Unit = {},
+    showTypeChangeWarningDialog: Boolean = false,
+    onConfirmTypeChangeWarning: () -> Unit = {},
+    onDismissTypeChangeWarning: () -> Unit = {},
     language: String
 ) {
+    if (showTypeChangeWarningDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissTypeChangeWarning,
+            containerColor = AppCard,
+            title = {
+                Text(
+                    text = tr(
+                        language,
+                        "Grundtyp oder Messart ändern?",
+                        "ტიპის ან მიმართულების შეცვლა?",
+                        "更改基础类型或计量方式？",
+                        "Change Type or Direction?",
+                        "Modifier le type ou la direction ?"
+                    ),
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = tr(
+                        language,
+                        "Das nachträgliche Ändern von Richtung (Aufbauen ↔ Abgewöhnen) oder Messart (Ja/Nein ↔ Zahlenbasiert) berechnet alle Statistiken neu und wandelt bestehende Einträge um.\n\nBeim Wechsel von Zahlenbasiert auf Ja/Nein gehen erfasste Einzelwerte verloren (nur Erfüllung bleibt erhalten). Möchtest du fortfahren?",
+                        "მიმართულების ან გაზომვის ტიპის შეცვლა გადაითვლის ყველა სტატისტიკას და გარდაქმნის არსებულ ჩანაწერებს. რიცხვითიდან დიახ/არაზე გადასვლისას კონკრეტული რიცხვები წაიშლება. გსურთ გაგრძელება?",
+                        "更改目标方向（养成 ↔ 戒除）或计量方式（是/否 ↔ 数值）会重新计算所有统计数据并转换历史记录。\n\n从“数值”切换为“是/否”时，原有的具体数值将被精简为达成状态。确定继续吗？",
+                        "Changing the direction (Build ↔ Quit) or measurement type (Yes/No ↔ Numeric) will recalculate all statistics and convert existing log entries.\n\nSwitching from Numeric to Yes/No drops detailed numeric values (keeping pass/fail status). Do you want to proceed?",
+                        "Modifier la direction ou le type de mesure recalcule toutes les statistiques et convertit les entrées existantes (le passage de Numérique à Oui/Non supprime les valeurs détaillées). Continuer ?"
+                    ),
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = onConfirmTypeChangeWarning,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF9800))
+                ) {
+                    Text(
+                        text = tr(
+                            language,
+                            "Trotzdem speichern",
+                            "მაინც შენახვა",
+                            "仍然保存",
+                            "Save Anyway",
+                            "Enregistrer quand même"
+                        ),
+                        color = Color.White
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissTypeChangeWarning) {
+                    Text(
+                        text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
+                        color = TextSecondary
+                    )
+                }
+            }
+        )
+    }
+
     if (showStartDateWarningDialog) {
         AlertDialog(
             onDismissRequest = onDismissStartDateWarning,
@@ -90,30 +148,12 @@ fun CreateHabitDialogsOverlay(
             initialMonth = cal.get(Calendar.MONTH),
             initialDay = cal.get(Calendar.DAY_OF_MONTH),
             onDateSelected = { year, month, day ->
-                val selected = Calendar.getInstance().apply {
-                    set(year, month, day, 0, 0, 0)
-                }
-                onStartDateSelected(selected.timeInMillis)
+                val noonMillis = com.example.data.EffectiveDateHelper.dateToEpochMillisNoon(
+                    java.time.LocalDate.of(year, month + 1, day)
+                )
+                onStartDateSelected(noonMillis)
             },
             onDismiss = onDismissStartDatePicker
-        )
-    }
-
-    if (showEndDatePicker) {
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = endDateMillis ?: (startDateMillis + 30L * 86400000L)
-        }
-        SimpleDatePickerDialog(
-            initialYear = cal.get(Calendar.YEAR),
-            initialMonth = cal.get(Calendar.MONTH),
-            initialDay = cal.get(Calendar.DAY_OF_MONTH),
-            onDateSelected = { year, month, day ->
-                val selected = Calendar.getInstance().apply {
-                    set(year, month, day, 23, 59, 59)
-                }
-                onEndDateSelected(selected.timeInMillis)
-            },
-            onDismiss = onDismissEndDatePicker
         )
     }
 

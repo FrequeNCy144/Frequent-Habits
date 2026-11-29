@@ -2,7 +2,6 @@ package com.example.ui.screens.settings
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,16 +14,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Habit
+import com.example.getLocalizedUnit
 import com.example.tr
 import com.example.ui.HabitIconMapping
 import com.example.ui.*
@@ -67,7 +65,14 @@ fun ArchivedHabitsSubpage(
                 // Description
                 item {
                     Text(
-                        text = if (language == "de") "Archivierte Gewohnheiten sind pausiert und werden nicht im Dashboard oder in Statistiken angezeigt. Du kannst sie jederzeit wieder aktivieren." else "Archived habits are paused and do not appear in the dashboard or statistics. You can reactivate them at any time.",
+                        text = tr(
+                            language,
+                            "Archivierte Gewohnheiten sind pausiert und werden nicht im Dashboard oder in Statistiken angezeigt. Du kannst sie jederzeit wieder aktivieren.",
+                            "დაარქივებული ჩვევები დაპაუზებულია და არ ჩანს მთავარ ეკრანზე ან სტატისტიკაში. შეგიძლიათ ნებისმიერ დროს გაააქტიუროთ.",
+                            "已归档的习惯处于暂停状态，不会显示在主页或统计中。您可以随时重新激活。",
+                            "Archived habits are paused and do not appear in the dashboard or statistics. You can reactivate them at any time.",
+                            "Les habitudes archivées sont en pause et n'apparaissent plus dans le tableau de bord ni les statistiques. Vous pouvez les réactiver à tout moment."
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         modifier = Modifier.padding(bottom = 16.dp, start = 8.dp, end = 8.dp)
@@ -133,7 +138,7 @@ fun ArchivedHabitsSubpage(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = habit.category,
+                                            text = formatHabitMetaSubtitle(habit, language),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
                                         )
@@ -231,7 +236,19 @@ fun ArchivedHabitsSubpage(
                 onDismissRequest = { showDeleteConfirmInArchive = null },
                 containerColor = AppCard,
                 title = { Text(text = tr(language, "Gewohnheit endgültig löschen?", "სამუდამოდ წაშალოთ ჩვევა?", "永久删除习惯？", "Delete Habit Permanently?")) },
-                text = { Text(text = if (language == "de") "Möchtest du '${showDeleteConfirmInArchive?.name}' wirklich unwiderruflich löschen? Alle Verlaufsdaten gehen verloren." else if (language == "ka") "დარწმუნებული ხართ, რომ გსურთ სამუდამოდ წაშალოთ \"${showDeleteConfirmInArchive?.name}\"? ყველა თვალთვალის ისტორია დაიკარგება." else if (language == "zh") "确定要永久删除“${showDeleteConfirmInArchive?.name}”吗？所有历史数据都将丢失。" else "Are you sure you want to delete '${showDeleteConfirmInArchive?.name}' permanently? All tracking history will be lost.") },
+                text = {
+                    val hName = showDeleteConfirmInArchive?.name ?: ""
+                    Text(
+                        text = tr(
+                            language,
+                            "Möchtest du '$hName' wirklich unwiderruflich löschen? Alle Verlaufsdaten gehen verloren.",
+                            "დარწმუნებული ხართ, რომ გსურთ სამუდამოდ წაშალოთ \"$hName\"? ყველა თვალთვალის ისტორია დაიკარგება.",
+                            "确定要永久删除“$hName”吗？所有历史数据都将丢失。",
+                            "Are you sure you want to delete '$hName' permanently? All tracking history will be lost.",
+                            "Voulez-vous vraiment supprimer définitivement « $hName » ? Tout l'historique sera perdu."
+                        )
+                    )
+                },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -255,5 +272,31 @@ fun ArchivedHabitsSubpage(
                 }
             )
         }
+}
+
+internal fun formatHabitMetaSubtitle(habit: Habit, language: String): String {
+    val isNumerical = habit.type == "NUMBER" || habit.type == "NUMERICAL" || (habit.targetValue > 1f && habit.type != "BINARY")
+    val directionLabel = if (habit.isNegative) {
+        tr(language, "Abgewöhnen", "მავნე ჩვევა", "戒除", "Quit", "Arrêter")
+    } else {
+        tr(language, "Aufbauen", "ჩვევის ჩამოყალიბება", "养成", "Build", "Construire")
+    }
+    val trackingLabel = if (isNumerical) {
+        val targetStr = if (habit.targetValue % 1f == 0f) habit.targetValue.toInt().toString() else habit.targetValue.toString()
+        val unitStr = getLocalizedUnit(habit.unit, language)
+        val targetWithUnit = if (unitStr.isNotEmpty()) "$targetStr $unitStr" else targetStr
+        if (habit.isNegative) {
+            tr(language, "max. $targetWithUnit", "მაქს. $targetWithUnit", "最多 $targetWithUnit", "max. $targetWithUnit", "max. $targetWithUnit")
+        } else {
+            targetWithUnit
+        }
+    } else {
+        if (habit.isNegative) {
+            tr(language, "Vermeiden", "თავის არიდება", "避免", "Avoid", "Éviter")
+        } else {
+            tr(language, "Abhaken", "მონიშვნა", "打卡", "Check-off", "À cocher")
+        }
+    }
+    return "$directionLabel · $trackingLabel"
 }
 

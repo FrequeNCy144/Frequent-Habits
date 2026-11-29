@@ -82,7 +82,7 @@ fun ProfileScreen(
     val totalPossibleCount = profileStats.totalPossibleCount
 
     val habitStreaksList = remember(profileStats.habitStreaks) {
-        profileStats.habitStreaks.filter { !it.habit.isFinishable }.map { streakInfo ->
+        profileStats.habitStreaks.map { streakInfo ->
             val habit = streakInfo.habit
             val longestStreak = streakInfo.longestStreak
             val hColor = HabitIconMapping.getColor(habit.color)
@@ -134,6 +134,7 @@ fun ProfileScreen(
                         "de" -> listOf("Erfolge", if (masteredGoals.isNotEmpty()) "Gemeisterte Ziele (${masteredGoals.size})" else "Gemeisterte Ziele")
                         "ka" -> listOf("მიღწევები", if (masteredGoals.isNotEmpty()) "მიღწეული მიზნები (${masteredGoals.size})" else "მიღწეული მიზნები")
                         "zh" -> listOf("成就殿堂", if (masteredGoals.isNotEmpty()) "达成目标 (${masteredGoals.size})" else "达成目标")
+                        "fr" -> listOf("Succès", if (masteredGoals.isNotEmpty()) "Objectifs maîtrisés (${masteredGoals.size})" else "Objectifs maîtrisés")
                         else -> listOf("Achievements", if (masteredGoals.isNotEmpty()) "Mastered Goals (${masteredGoals.size})" else "Mastered Goals")
                     }
                     AppSegmentedButton(
@@ -148,12 +149,17 @@ fun ProfileScreen(
                 if (selectedTab == 1) {
                     if (masteredGoals.isEmpty()) {
                         item {
+                            val isEInk = LocalEInkMode.current
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = AppCard),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, AppBorder, RoundedCornerShape(16.dp))
+                                    .border(
+                                        width = if (isEInk) 1.5.dp else 1.dp,
+                                        color = if (isEInk) androidx.compose.ui.graphics.Color(0xFF111115) else AppBorder,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -164,12 +170,19 @@ fun ProfileScreen(
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_trophy),
                                         contentDescription = null,
-                                        tint = HabitYellow.copy(alpha = 0.35f),
+                                        tint = if (isEInk) TextPrimary else HabitYellow.copy(alpha = 0.35f),
                                         modifier = Modifier.size(64.dp)
                                     )
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = tr(language, "Noch keine Ziele gemeistert", "მიღწეული მიზნები ჯერ არ არის", "尚未达成目标", "No Mastered Goals Yet"),
+                                        text = tr(
+                                            language,
+                                            "Noch keine Ziele gemeistert",
+                                            "მიღწეული მიზნები ჯერ არ არის",
+                                            "尚未达成目标",
+                                            "No Mastered Goals Yet",
+                                            "Aucun objectif maîtrisé"
+                                        ),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextPrimary,
                                         fontWeight = FontWeight.Bold
@@ -181,7 +194,8 @@ fun ProfileScreen(
                                             "Setze dir beim Erstellen einer Gewohnheit ein Gesamtziel (z.B. ein Buch mit 300 Seiten oder 30 Tage Meditation). Sobald du das Ziel erreichst, wird es hier feierlich verewigt!",
                                             "დაისახეთ საბოლოო მიზანი ჩვევის შექმნისას. მიღწევის შემდეგ, ის აქ დარჩება!",
                                             "创建习惯时设定一个总目标（如阅读 300 页或冥想 30 天）。达成目标后，将在此作为已掌握的技能永久珍藏！",
-                                            "Set an overall target when creating a habit (e.g., read a 300-page book or meditate for 30 days). Once achieved, it will be honored here forever!"
+                                            "Set an overall target when creating a habit (e.g., read a 300-page book or meditate for 30 days). Once achieved, it will be honored here forever!",
+                                            "Définissez un objectif global lors de la création d'une habitude (par ex. lire un livre de 300 pages ou méditer 30 jours). Une fois atteint, il sera célébré ici !"
                                         ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextSecondary,

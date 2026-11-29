@@ -33,33 +33,23 @@ class HabitReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val db = AppDatabase.getDatabase(context)
-                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val todayStr = com.example.data.EffectiveDateHelper.todayString(context)
 
                 if (habitId != -1) {
                     // Individual Reminder Flow
                     val habit = db.habitDao().getHabitByIdSuspend(habitId)
                     if (habit != null && !habit.isArchived) {
-                        if (isHabitActiveOnDate(habit, todayStr)) {
-                            val logs = db.habitDao().getLogsForHabitOnDate(habitId, todayStr)
-                            val log = logs.firstOrNull()
-                            val isCompleted = if (log != null) {
-                                when (log.value) {
-                                    -1f -> false // Explicitly failed
-                                    -2f -> true  // Explicitly succeeded
-                                    else -> {
-                                        if (habit.type == "BINARY") {
-                                            if (habit.isNegative) false else true
-                                        } else {
-                                            if (habit.isNegative) log.value < habit.targetValue else log.value >= habit.targetValue
-                                        }
-                                    }
-                                }
-                            } else {
-                                habit.isNegative // negative default is completed (success)
-                            }
+                        val allLogs = db.habitDao().getLogsForHabitRaw(habitId)
+                        val isDueToday = isHabitActiveOnDate(habit, todayStr, allLogs) ||
+                            com.example.data.HabitScheduleExceptionHelper.isBonusOnDate(habit, todayStr)
+                        if (isDueToday) {
+                            val log = allLogs.firstOrNull { it.date == todayStr }
+                            val isPausedToday = log?.isPaused == true
+                            val isCompletedToday = isLogCompleted(habit, log)
+                            val isPeriodicMet = (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") &&
+                                com.example.data.PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, todayStr, allLogs)
 
-                            if (!isCompleted) {
-                                val allLogs = db.habitDao().getLogsForHabitRaw(habitId)
+                            if (!isPausedToday && !isCompletedToday && !isPeriodicMet) {
                                 val missedDays = if (habit.frequency == "TIMES_WEEKLY") {
                                     hasMissedRollingWeekly(habit, allLogs)
                                 } else {
@@ -74,27 +64,23 @@ class HabitReminderReceiver : BroadcastReceiver() {
                 } else {
                     // Fallback to General Reminder Flow
                     val allHabits = db.habitDao().getAllHabitsRaw()
-                    val todayLogs = db.habitDao().getLogsForDateRaw(todayStr)
-                    val logsMap = todayLogs.associateBy { it.habitId }
+                    val allLogs = db.habitDao().getAllLogsRaw()
+                    val logsByHabit = allLogs.groupBy { it.habitId }
+                    val todayLogsMap = allLogs.filter { it.date == todayStr }.associateBy { it.habitId }
 
                     val pendingHabits = allHabits.filter { habit ->
-                        val log = logsMap[habit.id]
-                        val isCompleted = if (log != null) {
-                            when (log.value) {
-                                -1f -> false
-                                -2f -> true
-                                else -> {
-                                    if (habit.type == "BINARY") {
-                                        if (habit.isNegative) false else true
-                                    } else {
-                                        if (habit.isNegative) log.value < habit.targetValue else log.value >= habit.targetValue
-                                    }
-                                }
-                            }
-                        } else {
-                            habit.isNegative
-                        }
-                        !isCompleted && !habit.isArchived && isHabitActiveOnDate(habit, todayStr)
+                        if (habit.isArchived) return@filter false
+                        val habitLogs = logsByHabit[habit.id].orEmpty()
+                        val isDueToday = isHabitActiveOnDate(habit, todayStr, habitLogs) ||
+                            com.example.data.HabitScheduleExceptionHelper.isBonusOnDate(habit, todayStr)
+                        if (!isDueToday) return@filter false
+                        val log = todayLogsMap[habit.id]
+                        if (log?.isPaused == true) return@filter false
+                        if (isLogCompleted(habit, log)) return@filter false
+                        val isPeriodicMet = com.example.data.PeriodicStreakCalculator.isPeriodicHabit(habit) &&
+                            com.example.data.PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, todayStr, habitLogs)
+                        val isBufferOptional = com.example.data.PeriodicStreakCalculator.isPeriodicBufferDay(habit, todayStr, habitLogs)
+                        !isPeriodicMet && !isBufferOptional
                     }
 
                     if (pendingHabits.isNotEmpty()) {
@@ -127,10 +113,10 @@ class HabitReminderReceiver : BroadcastReceiver() {
         var activeDaysFound = 0
         
         while (activeDaysFound < 3 && dayOffset < 365) {
-            val date = java.time.LocalDate.now().minusDays(dayOffset.toLong())
+            val date = com.example.data.EffectiveDateHelper.today().minusDays(dayOffset.toLong())
             val dateStr = date.toString()
             
-            if (isHabitActiveOnDate(habit, dateStr) && !pausedDates.contains(dateStr)) {
+            if (isHabitActiveOnDate(habit, dateStr, logs) && !pausedDates.contains(dateStr)) {
                 activeDaysFound++
                 if (!completedDates.contains(dateStr)) {
                     missedCount++
@@ -146,14 +132,14 @@ class HabitReminderReceiver : BroadcastReceiver() {
         val completedDates = logs.filter { isLogCompleted(habit, it) }.map { it.date }.toSet()
         
         val missedLast3Days = (0..2).all { offset ->
-            val dateStr = java.time.LocalDate.now().minusDays(offset.toLong()).toString()
+            val dateStr = com.example.data.EffectiveDateHelper.today().minusDays(offset.toLong()).toString()
             !completedDates.contains(dateStr)
         }
         
         if (!missedLast3Days) return false
         
         val completedIn7Days = (0..6).count { offset ->
-            val dateStr = java.time.LocalDate.now().minusDays(offset.toLong()).toString()
+            val dateStr = com.example.data.EffectiveDateHelper.today().minusDays(offset.toLong()).toString()
             completedDates.contains(dateStr)
         }
         val targetTimes = habit.getPeriodicTargetCount(3)

@@ -1,130 +1,35 @@
 package com.example
 
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
-import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import coil.compose.AsyncImage
-import coil.compose.rememberAsyncImagePainter
-import com.frequent.habits.R
 import com.example.data.*
 import com.example.ui.*
-import com.example.ui.HabitIconMapping
-import com.example.ui.HabitsViewModel
-import com.example.ui.components.*
 import com.example.ui.dialogs.*
 import com.example.ui.screens.stats.*
-import com.example.ui.screens.today.HabitActionBottomSheet
-import com.example.ui.screens.today.TodayArchiveConfirmDialog
-import com.example.ui.screens.today.TodayDeleteConfirmDialog
 import com.example.ui.theme.*
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.*
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.frequent.habits.R
 
 // STATS SCREEN
 @Composable
@@ -139,56 +44,26 @@ fun StatsScreen(
     listState: LazyListState = rememberLazyListState()
 ) {
     val strength by viewModel.totalStrength.collectAsStateWithLifecycle()
-    val longestStreak by viewModel.longestStreakOfAll.collectAsStateWithLifecycle()
     val habitsWithStats by viewModel.statsScreenData.collectAsStateWithLifecycle()
     val allFolders by viewModel.allFolders.collectAsStateWithLifecycle()
-    val todayProgressTuple by viewModel.todayProgress.collectAsStateWithLifecycle()
-    val perfectDaysStats by viewModel.perfectDaysStats.collectAsStateWithLifecycle()
-
-    val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-    val weekStartCalendar by viewModel.currentWeekStart.collectAsStateWithLifecycle()
-    val minWeekStartMillis by viewModel.minWeekStartMillis.collectAsStateWithLifecycle()
-    val minDateStr by viewModel.minDateStr.collectAsStateWithLifecycle()
-    val currentWeekDaysData by viewModel.currentWeekDaysData.collectAsStateWithLifecycle()
-    val formattedDisplayDate by viewModel.formattedDisplayDate.collectAsStateWithLifecycle()
-
-    val todayDateString by viewModel.todayDateString.collectAsStateWithLifecycle()
-    val canPrevWeek by viewModel.canPrevWeek.collectAsStateWithLifecycle()
-    val canNextWeek by viewModel.canNextWeek.collectAsStateWithLifecycle()
     val statsDayNamesAndNumbers by viewModel.statsDayNamesAndNumbers.collectAsStateWithLifecycle()
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
+    val isEInk = LocalEInkMode.current
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
-
-    val allDailyNotes by viewModel.allDailyNotes.collectAsStateWithLifecycle()
-    val currentNote = remember(allDailyNotes, selectedDate) {
-        allDailyNotes.find { it.date == selectedDate }?.content ?: ""
-    }
+    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
+    val effectivePrimary = if (isEInk) Color(0xFF111115) else PrimaryViolet
+    val effectiveFlame = if (isEInk) Color(0xFF111115) else HabitStreakFlame
 
     val allMilestoneRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle(initialValue = emptyList())
     val redeemableRewardsCount = remember(allMilestoneRewards) {
         allMilestoneRewards.count { it.unlockedAt > 0L && !it.isRedeemed }
     }
 
-    var showDailyNoteDialog by remember { mutableStateOf(false) }
     var longPressedHabit by remember { mutableStateOf<Habit?>(null) }
     var showDeleteConfirmHabit by remember { mutableStateOf<Habit?>(null) }
     var showArchiveConfirmHabit by remember { mutableStateOf<Habit?>(null) }
 
-    val onSelectDayRemembered = remember(viewModel) {
-        { dateStr: String ->
-            viewModel.selectDate(dateStr)
-        }
-    }
-
     var activeExplanation by remember { mutableStateOf<Pair<String, String>?>(null) }
-
-    val isPastDay = remember(selectedDate, todayDateString) {
-        selectedDate < todayDateString
-    }
-
-    val encouragementText = remember(todayProgressTuple, language) {
-        getEncouragementText(todayProgressTuple.first, todayProgressTuple.second, language)
-    }
 
     val onStatItemClick = remember(onHabitClick) {
         { habitId: Int ->
@@ -221,7 +96,7 @@ fun StatsScreen(
             viewModel.setDeepLinkReviewYear(null)
         }
     }
-    val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
+    val currentYear = remember { EffectiveDateHelper.today().year }
     val availableYears = remember(allLogs, currentYear) {
         val logYears = allLogs.mapNotNull {
             if (it.date.length >= 4) it.date.substring(0, 4).toIntOrNull() else null
@@ -232,10 +107,8 @@ fun StatsScreen(
     }
 
     val currentYearMonth = remember {
-        val cal = Calendar.getInstance()
-        val y = cal.get(Calendar.YEAR)
-        val m = cal.get(Calendar.MONTH) + 1 // 1-indexed
-        y to m
+        val t = EffectiveDateHelper.today()
+        t.year to t.monthValue
     }
     val availableMonths = remember(allLogs, currentYearMonth) {
         val logMonths = allLogs.mapNotNull { log ->
@@ -250,9 +123,7 @@ fun StatsScreen(
                 } else null
             } else null
         }
-        val cal = Calendar.getInstance()
-        val cY = cal.get(Calendar.YEAR)
-        val cM = cal.get(Calendar.MONTH) + 1 // 1-indexed
+        val (cY, cM) = currentYearMonth
         
         // A month is only available if it's strictly in the past (before current year/month)
         logMonths.filter { (y, m) -> 
@@ -285,8 +156,8 @@ fun StatsScreen(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .border(1.dp, PrimaryViolet.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .background(PrimaryViolet.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                            .border(1.dp, if (isEInk) AppBorder else effectivePrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .background(if (isEInk) AppCard else effectivePrimary.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                             .clickable { showRewardsOverview = true }
                             .align(Alignment.CenterStart)
                             .testTag("btn_milestones_overview"),
@@ -294,8 +165,8 @@ fun StatsScreen(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_trophy),
-                            contentDescription = "Meilensteine",
-                            tint = PrimaryViolet,
+                            contentDescription = tr(language, "Meilensteine", "ეტაპები", "里程碑", "Milestones", "Jalons"),
+                            tint = effectivePrimary,
                             modifier = Modifier.size(20.dp)
                         )
 
@@ -305,7 +176,7 @@ fun StatsScreen(
                                     .align(Alignment.TopEnd)
                                     .offset(x = 4.dp, y = (-4).dp)
                                     .size(18.dp)
-                                    .background(HabitStreakFlame, CircleShape)
+                                    .background(effectiveFlame, CircleShape)
                                     .border(1.5.dp, AppBg, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -320,7 +191,7 @@ fun StatsScreen(
                     }
 
                     Text(
-                        text = tr(language, "Statistiken", "სტატისტიკა", "统计", "Statistics"),
+                        text = tr(language, "Statistiken", "სტატისტიკა", "统计", "Statistics", "Statistiques"),
                         style = MaterialTheme.typography.displayLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
@@ -331,8 +202,8 @@ fun StatsScreen(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .background(accentColor.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                            .border(1.dp, if (isEInk) AppBorder else effectiveAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .background(if (isEInk) AppCard else effectiveAccent.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                             .clickable { showReviewArchive = true }
                             .align(Alignment.CenterEnd)
                             .testTag("btn_review_archive"),
@@ -340,8 +211,8 @@ fun StatsScreen(
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_sparkle),
-                            contentDescription = "Rückblicke",
-                            tint = accentColor,
+                            contentDescription = tr(language, "Rückblicke", "მიმოხილვები", "回顾", "Reviews", "Bilans"),
+                            tint = effectiveAccent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -360,11 +231,11 @@ fun StatsScreen(
                         modifier = Modifier
                             .width(4.dp)
                             .height(16.dp)
-                            .background(accentColor, RoundedCornerShape(2.dp))
+                            .background(effectiveAccent, RoundedCornerShape(2.dp))
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = tr(language, "Overall Statistiken", "საერთო სტატისტიკა", "综合统计", "Overall Statistics"),
+                        text = tr(language, "Overall Statistiken", "საერთო სტატისტიკა", "综合统计", "Overall Statistics", "Statistiques globales"),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -394,11 +265,11 @@ fun StatsScreen(
                         modifier = Modifier
                             .width(4.dp)
                             .height(16.dp)
-                            .background(accentColor, RoundedCornerShape(2.dp))
+                            .background(effectiveAccent, RoundedCornerShape(2.dp))
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = tr(language, "Habits im Detail", "ჩვევები დეტალურად", "习惯明细", "Habits in Detail"),
+                        text = tr(language, "Habits im Detail", "ჩვევები დეტალურად", "习惯明细", "Habits in Detail", "Habitudes en détail"),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -415,7 +286,7 @@ fun StatsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = tr(language, "Keine Gewohnheiten verfügbar", "არ არის ხელმისაწვდომი ჩვევები", "暂无可用习惯", "No habits available"),
+                            text = tr(language, "Keine Gewohnheiten verfügbar", "არ არის ხელმისაწვდომი ჩვევები", "暂无可用习惯", "No habits available", "Aucune habitude disponible"),
                             style = MaterialTheme.typography.bodyLarge,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
@@ -423,7 +294,7 @@ fun StatsScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(
                             onClick = onAddClick,
-                            colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                            colors = ButtonDefaults.buttonColors(containerColor = effectiveAccent),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                         ) {
@@ -435,7 +306,7 @@ fun StatsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = tr(language, "Gewohnheit erstellen", "შექმენი ჩვევა", "创建习惯", "Create Habit"),
+                                text = tr(language, "Gewohnheit erstellen", "შექმენი ჩვევა", "创建习惯", "Create Habit", "Créer une habitude"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -473,18 +344,6 @@ fun StatsScreen(
             )
         }
 
-        if (showDailyNoteDialog) {
-            DailyNoteDialog(
-                currentNote = currentNote,
-                language = language,
-                onDismiss = { showDailyNoteDialog = false },
-                onSave = { noteText ->
-                    viewModel.saveDailyNote(selectedDate, noteText)
-                    showDailyNoteDialog = false
-                }
-            )
-        }
-
         if (selectedReviewYear != null) {
             val year = selectedReviewYear!!
             YearlyReviewDialog(
@@ -518,7 +377,7 @@ fun StatsScreen(
 
         if (showReviewExplanation) {
             ExplanationDialog(
-                title = tr(language, "Rückblicke & Berichte", "მიმოხილვები და ანგარიშები", "回顾与报告", "Reviews & Reports"),
+                title = tr(language, "Rückblicke & Berichte", "მიმოხილვები და ანგარიშები", "回顾与报告", "Reviews & Reports", "Bilans et rapports"),
                 explanation = tr(
                     language,
                     """Rückblicke sind Zusammenfassungen deiner Gewohnheiten.
@@ -540,7 +399,12 @@ fun StatsScreen(
 
 • They are unlocked on the 1st day of the following month or year.
 • The score is the average of all habit strengths at that time.
-• You can toggle Monthly and Yearly reviews independently in settings."""
+• You can toggle Monthly and Yearly reviews independently in settings.""",
+                    """Les bilans sont des résumés de la progression de vos habitudes.
+
+• Ils sont débloqués le 1er jour du mois ou de l'année suivante.
+• Le score correspond à la moyenne de la force de toutes les habitudes à ce moment-là.
+• Vous pouvez activer indépendamment les bilans mensuels et annuels dans les paramètres."""
                 ),
                 onDismiss = { showReviewExplanation = false }
             )

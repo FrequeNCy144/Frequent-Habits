@@ -170,48 +170,60 @@ interface HabitDao {
     }
 
     @Transaction
-    suspend fun toggleHabitTransaction(habitId: Int, selectedDate: String, isNegative: Boolean, type: String, targetValue: Float) {
+    suspend fun toggleHabitTransaction(
+        habitId: Int,
+        selectedDate: String,
+        isNegative: Boolean,
+        type: String,
+        targetValue: Float,
+        isPeriodicTargetSatisfiedWithoutToday: Boolean = false,
+        minimalViableValue: Float? = null
+    ) {
         val logs = getLogsForHabitOnDate(habitId, selectedDate)
         val currentLog = logs.firstOrNull()
         val isMinViable = currentLog?.isMinimalViable == true
-        val isPaused = currentLog?.isPaused == true
+        val effectiveTarget = if (isMinViable && minimalViableValue != null) minimalViableValue else targetValue
 
         val currentStatus = when {
-            currentLog == null -> if (isNegative) "SUCCESS" else "PENDING"
+            currentLog == null -> "PENDING"
             currentLog.isPaused -> "PAUSED"
+            currentLog.value == -3f -> if (isPeriodicTargetSatisfiedWithoutToday) "REST" else "PENDING"
             currentLog.value == -1f -> "FAILED"
             currentLog.value == -2f -> "SUCCESS"
-            currentLog.value == 0f -> if (isNegative) "SUCCESS" else "PENDING"
+            currentLog.value == 0f -> "PENDING"
             else -> {
                 if (type == "BINARY") {
                     if (isNegative) "FAILED" else "SUCCESS"
                 } else {
                     if (isNegative) {
-                        if (currentLog.value >= targetValue) "FAILED" else "PENDING"
+                        if (currentLog.value > effectiveTarget) "FAILED" else "SUCCESS"
                     } else {
-                        if (currentLog.value >= targetValue) "SUCCESS" else "PENDING"
+                        if (currentLog.value >= effectiveTarget) "SUCCESS" else "PENDING"
                     }
                 }
             }
         }
 
-        val nextStatus = if (isNegative) {
-            if (currentStatus == "SUCCESS") "FAILED" else "SUCCESS"
+        val nextStatus = if (isPeriodicTargetSatisfiedWithoutToday) {
+            when (currentStatus) {
+                "PENDING", "PAUSED" -> "SUCCESS"
+                "SUCCESS" -> "REST"
+                else -> "PENDING"
+            }
         } else {
             when (currentStatus) {
-                "PENDING" -> "SUCCESS"
+                "PENDING", "PAUSED" -> "SUCCESS"
                 "SUCCESS" -> "FAILED"
-                "PAUSED" -> "SUCCESS"
                 else -> "PENDING"
             }
         }
 
         deleteLogsForHabitOnDate(habitId, selectedDate)
         if (nextStatus != "PENDING") {
-            val nextValue = if (nextStatus == "SUCCESS") {
-                if (type == "BINARY") -2f else targetValue
-            } else {
-                -1f
+            val nextValue = when (nextStatus) {
+                "SUCCESS" -> if (type == "BINARY" || isNegative) -2f else effectiveTarget
+                "REST" -> -3f
+                else -> -1f
             }
             val newLog = HabitLog(
                 id = 0,
@@ -238,15 +250,14 @@ interface HabitDao {
     }
 
     @Transaction
-    suspend fun deltaHabitTransaction(habitId: Int, selectedDate: String, delta: Float, targetValue: Float) {
+    suspend fun deltaHabitTransaction(habitId: Int, selectedDate: String, delta: Float, targetValue: Float, isNegative: Boolean = false) {
         val logs = getLogsForHabitOnDate(habitId, selectedDate)
         val currentLog = logs.firstOrNull()
         val isMinViable = currentLog?.isMinimalViable == true
         val isPaused = currentLog?.isPaused == true
         val currentValue = when (currentLog?.value) {
-            null -> 0f
-            -1f -> 0f
-            -2f -> targetValue
+            null, -1f, -3f -> 0f
+            -2f -> if (isNegative) 0f else targetValue
             else -> currentLog.value
         }
         val newValue = (currentValue + delta).coerceAtLeast(0f)
@@ -355,6 +366,52 @@ interface HabitDao {
         } else if (shouldMinimalViable) {
             val log = HabitLog(habitId = habitId, date = date, value = 0f, isMinimalViable = true)
             insertLog(log)
+        }
+    }
+
+    @Transaction
+    suspend fun replaceAllBackupDataTransaction(
+        habits: List<Habit>,
+        logs: List<HabitLog>,
+        dailyNotes: List<DailyNote>,
+        timeCapsuleNotes: List<TimeCapsuleNote>,
+        milestoneRewards: List<MilestoneReward>
+    ) {
+        clearAllLogs()
+        clearAllHabits()
+        clearAllDailyNotes()
+        clearAllTimeCapsuleNotes()
+        clearAllMilestoneRewards()
+        habits.forEach { insertHabit(it) }
+        logs.forEach { insertLog(it) }
+        dailyNotes.forEach { insertDailyNote(it) }
+        timeCapsuleNotes.forEach { insertTimeCapsuleNote(it) }
+        milestoneRewards.forEach { insertMilestoneReward(it) }
+    }
+
+    @Transaction
+    suspend fun importHabitsAndLogsTransaction(
+        habitsToImport: List<Pair<Habit, List<HabitLog>>>,
+        replaceExisting: Boolean
+    ) {
+        if (replaceExisting) {
+            clearAllLogs()
+            clearAllHabits()
+        }
+        val existingHabits = getAllHabitsRaw()
+        val existingNamesMap = existingHabits.associateBy { it.name.trim().lowercase(java.util.Locale.ROOT) }
+
+        for ((habit, logs) in habitsToImport) {
+            val normalizedName = habit.name.trim().lowercase(java.util.Locale.ROOT)
+            val existing = existingNamesMap[normalizedName]
+            val habitId = if (existing != null && !replaceExisting) {
+                existing.id
+            } else {
+                insertHabit(habit).toInt()
+            }
+            for (log in logs) {
+                insertLog(log.copy(habitId = habitId))
+            }
         }
     }
 }

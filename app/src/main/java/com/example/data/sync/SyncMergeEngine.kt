@@ -377,13 +377,18 @@ object SyncMergeEngine {
             // 8. Merge Settings (LWW via settings_updated_at; preserves display-specific modes)
             if (remoteSettingsJson != null) {
                 val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+                val appPrefs = context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
                 val localSettingsUpdatedAt = prefs.getLong("settings_updated_at", 0L)
                 val remoteSettingsUpdatedAt = remoteSettingsJson.optLong("settings_updated_at", 0L)
 
                 if (remoteSettingsUpdatedAt > localSettingsUpdatedAt) {
                     val editor = prefs.edit()
-                    if (remoteSettingsJson.has("user_name")) editor.putString("user_name", remoteSettingsJson.optString("user_name", ""))
-                    if (remoteSettingsJson.has("profile_image_uri")) editor.putString("profile_image_uri", remoteSettingsJson.optString("profile_image_uri", ""))
+                    val appEditor = appPrefs.edit()
+                    fun putStrBoth(k: String, v: String) { editor.putString(k, v); appEditor.putString(k, v) }
+                    fun putBoolBoth(k: String, v: Boolean) { editor.putBoolean(k, v); appEditor.putBoolean(k, v) }
+                    fun putIntBoth(k: String, v: Int) { editor.putInt(k, v); appEditor.putInt(k, v) }
+                    if (remoteSettingsJson.has("user_name")) putStrBoth("user_name", remoteSettingsJson.optString("user_name", ""))
+                    if (remoteSettingsJson.has("profile_image_uri")) putStrBoth("profile_image_uri", remoteSettingsJson.optString("profile_image_uri", ""))
                     if (remoteSettingsJson.has("profile_image_base64")) {
                         val base64Str = remoteSettingsJson.optString("profile_image_base64", "")
                         if (base64Str.isNotEmpty()) {
@@ -391,17 +396,25 @@ object SyncMergeEngine {
                                 val bytes = android.util.Base64.decode(base64Str, android.util.Base64.DEFAULT)
                                 val avatarFile = java.io.File(context.filesDir, "profile_avatar.jpg")
                                 avatarFile.writeBytes(bytes)
-                                editor.putString("profile_image_uri", android.net.Uri.fromFile(avatarFile).toString())
+                                putStrBoth("profile_image_uri", android.net.Uri.fromFile(avatarFile).toString())
                             } catch (_: Exception) {}
                         }
                     }
-                    if (remoteSettingsJson.has("language")) editor.putString("language", remoteSettingsJson.optString("language", "en"))
-                    if (remoteSettingsJson.has("vibration_enabled")) editor.putBoolean("vibration_enabled", remoteSettingsJson.optBoolean("vibration_enabled", true))
-                    if (remoteSettingsJson.has("info_cards_enabled")) editor.putBoolean("info_cards_enabled", remoteSettingsJson.optBoolean("info_cards_enabled", true))
-                    if (remoteSettingsJson.has("colored_folder_cards_enabled")) editor.putBoolean("colored_folder_cards_enabled", remoteSettingsJson.optBoolean("colored_folder_cards_enabled", true))
-                    if (remoteSettingsJson.has("notifications_enabled")) editor.putBoolean("notifications_enabled", remoteSettingsJson.optBoolean("notifications_enabled", true))
+                    if (remoteSettingsJson.has("language")) putStrBoth("language", remoteSettingsJson.optString("language", "en"))
+                    if (remoteSettingsJson.has("vibration_enabled")) putBoolBoth("vibration_enabled", remoteSettingsJson.optBoolean("vibration_enabled", true))
+                    if (remoteSettingsJson.has("info_cards_enabled")) putBoolBoth("info_cards_enabled", remoteSettingsJson.optBoolean("info_cards_enabled", true))
+                    if (remoteSettingsJson.has("colored_folder_cards_enabled")) putBoolBoth("colored_folder_cards_enabled", remoteSettingsJson.optBoolean("colored_folder_cards_enabled", true))
+                    if (remoteSettingsJson.has("notifications_enabled")) putBoolBoth("notifications_enabled", remoteSettingsJson.optBoolean("notifications_enabled", true))
+                    if (remoteSettingsJson.has("smart_insights_in_app_enabled")) putBoolBoth("smart_insights_in_app_enabled", remoteSettingsJson.optBoolean("smart_insights_in_app_enabled", true))
+                    if (remoteSettingsJson.has("insight_notifications_enabled")) putBoolBoth("insight_notifications_enabled", remoteSettingsJson.optBoolean("insight_notifications_enabled", true))
+                    if (remoteSettingsJson.has("monthly_review_enabled")) putBoolBoth("monthly_review_enabled", remoteSettingsJson.optBoolean("monthly_review_enabled", true))
+                    if (remoteSettingsJson.has("yearly_review_enabled")) putBoolBoth("yearly_review_enabled", remoteSettingsJson.optBoolean("yearly_review_enabled", true))
+                    if (remoteSettingsJson.has("day_start_hour")) putIntBoth("day_start_hour", remoteSettingsJson.optInt("day_start_hour", 0).coerceIn(0, 16))
                     editor.putLong("settings_updated_at", remoteSettingsUpdatedAt)
+                    appEditor.putLong("settings_updated_at", remoteSettingsUpdatedAt)
                     editor.apply()
+                    appEditor.apply()
+                    EffectiveDateHelper.reload(context)
                 }
             }
 
@@ -454,6 +467,7 @@ object SyncMergeEngine {
             isArchived = hJson.optBoolean("isArchived", false),
             description = hJson.optString("description", ""),
             clickIncrement = hJson.optDouble("clickIncrement", 1.0).toFloat(),
+            longPressIncrement = if (hJson.has("longPressIncrement") && !hJson.isNull("longPressIncrement")) hJson.getDouble("longPressIncrement").toFloat() else null,
             minimalViableValue = if (hJson.has("minimalViableValue") && !hJson.isNull("minimalViableValue")) hJson.getDouble("minimalViableValue").toFloat() else null,
             minimalViableText = hJson.optString("minimalViableText", ""),
             why = hJson.optString("why", ""),
@@ -469,6 +483,7 @@ object SyncMergeEngine {
             completionNote = hJson.optString("completionNote", ""),
             syncUuid = if (rawUuid.isNotBlank()) rawUuid else UUID.randomUUID().toString(),
             isAggregateSum = hJson.optBoolean("isAggregateSum", false),
+            scheduleExceptions = hJson.optString("scheduleExceptions", ""),
             updatedAt = hJson.optLong("updatedAt", createdAt)
         )
     }

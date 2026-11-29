@@ -60,8 +60,7 @@ class SmartInsightNotificationReceiver : BroadcastReceiver() {
         val userName = prefs.getString("user_name", "") ?: ""
         val dismissedReviews = prefs.getStringSet("dismissed_reviews", emptySet()) ?: emptySet()
         
-        val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val todayDateString = sdfDate.format(java.util.Date())
+        val todayDateString = com.example.data.EffectiveDateHelper.todayString(context)
 
         val insights = SmartInsightEngine.generateInsights(
             context = context,

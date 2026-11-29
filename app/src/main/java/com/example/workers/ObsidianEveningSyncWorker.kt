@@ -19,7 +19,10 @@ class ObsidianEveningSyncWorker(
         }
 
         // Write the daily review for today
-        val result = ObsidianDailyNotesManager.syncDate(applicationContext, LocalDate.now())
+        val result = ObsidianDailyNotesManager.syncDate(
+            applicationContext,
+            com.example.data.EffectiveDateHelper.today(applicationContext)
+        )
         return when (result) {
             is ObsidianSyncResult.Success -> Result.success()
             is ObsidianSyncResult.Error -> Result.retry()

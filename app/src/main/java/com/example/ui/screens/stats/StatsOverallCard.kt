@@ -90,6 +90,8 @@ fun StatsOverallCard(
         label = "overall_arrow_scale"
     )
 
+    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
+    val effectiveRingColor = if (isEInk) Color(0xFF111115) else ringColor
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(22.dp),
@@ -97,10 +99,10 @@ fun StatsOverallCard(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .animatedGlowingBorder(
-                glowColor = accentColor,
+                glowColor = effectiveAccent,
                 cornerRadius = 22.dp,
                 borderWidth = 2.dp,
-                baseColor = accentColor
+                baseColor = effectiveAccent
             )
             .clickable(
                 interactionSource = overallInteractionSource,
@@ -122,19 +124,19 @@ fun StatsOverallCard(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .background(accentColor.copy(alpha = 0.18f), CircleShape),
+                            .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.TrendingUp,
                             contentDescription = "Strength",
-                            tint = accentColor,
+                            tint = effectiveAccent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = tr(language, "GESAMT-STÄRKE", "საერთო სიძლიერე", "综合稳固度", "OVERALL STRENGTH"),
+                        text = tr(language, "GESAMT-STÄRKE", "საერთო სიძლიერე", "综合稳固度", "OVERALL STRENGTH", "FORCE GLOBALE"),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         fontWeight = FontWeight.Bold,
@@ -145,7 +147,7 @@ fun StatsOverallCard(
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowRight,
                     contentDescription = "Details",
-                    tint = if (overallIsPressed) accentColor else TextSecondary,
+                    tint = if (overallIsPressed) effectiveAccent else TextSecondary,
                     modifier = Modifier
                         .offset(x = overallArrowOffsetX)
                         .scale(overallArrowScale)
@@ -183,7 +185,7 @@ fun StatsOverallCard(
 
                     if (sweepHalfVal > 0f) {
                         drawArc(
-                            color = ringColor,
+                            color = effectiveRingColor,
                             startAngle = 180f,
                             sweepAngle = sweepHalfVal,
                             useCenter = false,
@@ -210,7 +212,7 @@ fun StatsOverallCard(
                             text = strengthLabel,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = ringColor
+                            color = effectiveRingColor
                         )
                     }
                 }

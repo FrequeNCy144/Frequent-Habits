@@ -45,7 +45,11 @@ object WidgetBitmapUtils {
 
         // 2. Progress Fill
         if (progressPercent > 0) {
-            val fillColor = if (isCompleted) Color.parseColor("#10B981") else accentColorInt
+            val fillColor = when {
+                isEInk -> Color.parseColor("#111115")
+                isCompleted -> Color.parseColor("#10B981")
+                else -> accentColorInt
+            }
             val fillPaint = Paint().apply {
                 isAntiAlias = true
                 style = Paint.Style.FILL
@@ -160,6 +164,46 @@ object WidgetBitmapUtils {
                 canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
             }
         }
+
+        return bitmap
+    }
+
+    fun drawFolderCardBgBitmap(
+        folderColorInt: Int,
+        isDark: Boolean,
+        isEInk: Boolean = false,
+        targetWidthPx: Int = 600,
+        targetHeightPx: Int = 96,
+        density: Float = 2f
+    ): Bitmap {
+        val width = targetWidthPx.coerceIn(160, 1200)
+        val height = targetHeightPx.coerceIn(48, 400)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val strokeWidth = (if (isEInk) 2.0f else 1.5f) * density
+        val halfStroke = strokeWidth / 2f
+        val cornerRadius = (12f * density).coerceAtMost(height / 2f)
+        val rect = RectF(halfStroke, halfStroke, width.toFloat() - halfStroke, height.toFloat() - halfStroke)
+
+        val fillPaint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.FILL
+            color = when {
+                isEInk -> Color.WHITE
+                isDark -> Color.parseColor("#1D1D26")
+                else -> Color.parseColor("#F9F9FB")
+            }
+        }
+        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
+
+        val borderPaint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            color = folderColorInt
+        }
+        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
 
         return bitmap
     }

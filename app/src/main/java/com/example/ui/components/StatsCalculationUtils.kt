@@ -32,7 +32,7 @@ fun calculateHabitAverageScoreInRange(
     endDate: java.time.LocalDate
 ): Float {
     if (startDate.isAfter(endDate)) return 0f
-    val today = java.time.LocalDate.now()
+    val today = EffectiveDateHelper.today()
     val actualEnd = if (endDate.isAfter(today)) today else endDate
     
     val habitStartDate = getHabitStartLocalDate(habit)
@@ -62,7 +62,7 @@ fun calculateOverallAverageScoreInRange(
     endDate: java.time.LocalDate
 ): Float {
     if (activeHabits.isEmpty() || startDate.isAfter(endDate)) return 0f
-    val today = java.time.LocalDate.now()
+    val today = EffectiveDateHelper.today()
     val actualEnd = if (endDate.isAfter(today)) today else endDate
     if (startDate.isAfter(actualEnd)) return 0f
 
@@ -101,7 +101,7 @@ fun calculateHabitTrendPoints(
     logs: List<HabitLog>,
     timeframeIndex: Int
 ): List<TrendPoint> {
-    val today = java.time.LocalDate.now()
+    val today = EffectiveDateHelper.today()
     val points = mutableListOf<TrendPoint>()
 
     when (timeframeIndex) {
@@ -144,7 +144,7 @@ fun calculateOverallTrendPoints(
     allLogs: List<HabitLog>,
     timeframeIndex: Int
 ): List<TrendPoint> {
-    val today = java.time.LocalDate.now()
+    val today = EffectiveDateHelper.today()
     val points = mutableListOf<TrendPoint>()
     val activeHabits = allHabits.filter { !it.isArchived }
 
@@ -204,98 +204,66 @@ fun calculateOverallVolumePoints(
     allLogs: List<HabitLog>,
     timeframeIndex: Int
 ): List<TrendPoint> {
-    val today = java.time.LocalDate.now()
-    val points = mutableListOf<TrendPoint>()
+    val today = EffectiveDateHelper.today()
     val activeHabits = allHabits.filter { !it.isArchived }
 
-    if (activeHabits.isEmpty()) {
-        val labels = when (timeframeIndex) {
-            0 -> (5 downTo 0).map { i ->
-                val weekStart = today.minusWeeks(i.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                "KW${getWeekOfYear(weekStart)}"
-            }
-            1 -> (5 downTo 0).map { i ->
-                today.minusMonths(i.toLong()).month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
-            }
-            else -> (3 downTo 0).map { i ->
-                today.minusYears(i.toLong()).year.toString()
-            }
+    val buckets: List<Triple<String, LocalDate, LocalDate>> = when (timeframeIndex) {
+        0 -> (5 downTo 0).map { i ->
+            val weekStart = today.minusWeeks(i.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            val weekEnd = weekStart.plusDays(6)
+            Triple("KW${getWeekOfYear(weekStart)}", weekStart, weekEnd)
         }
-        return labels.map { TrendPoint(it, 0f, 0) }
+        1 -> (5 downTo 0).map { i ->
+            val monthDate = today.minusMonths(i.toLong())
+            val startOfMonth = monthDate.withDayOfMonth(1)
+            val endOfMonth = monthDate.withDayOfMonth(monthDate.lengthOfMonth())
+            val monthName = monthDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
+            Triple(monthName, startOfMonth, endOfMonth)
+        }
+        else -> (3 downTo 0).map { i ->
+            val yearDate = today.minusYears(i.toLong())
+            val startOfYear = yearDate.withDayOfYear(1)
+            val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
+            Triple(yearDate.year.toString(), startOfYear, endOfYear)
+        }
     }
 
-    when (timeframeIndex) {
-        0 -> { // Weekly (Last 6 weeks)
-            for (i in 5 downTo 0) {
-                val weekStart = today.minusWeeks(i.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                val weekEnd = weekStart.plusDays(6)
-                
-                var totalCompletions = 0
-                activeHabits.forEach { habit ->
-                    val habitLogs = allLogs.filter { it.habitId == habit.id }
-                    habitLogs.forEach { log ->
-                        val logDate = try { java.time.LocalDate.parse(log.date) } catch (e: Exception) { null }
-                        if (logDate != null && !logDate.isBefore(weekStart) && !logDate.isAfter(weekEnd)) {
-                            if (isLogCompleted(habit, log)) {
-                                totalCompletions++
-                            }
-                        }
-                    }
-                }
-                
-                val weekNum = getWeekOfYear(weekStart)
-                val label = "KW$weekNum"
-                points.add(TrendPoint(label, 0f, totalCompletions))
-            }
-        }
-        1 -> { // Monthly (Last 6 months)
-            for (i in 5 downTo 0) {
-                val monthDate = today.minusMonths(i.toLong())
-                val startOfMonth = monthDate.withDayOfMonth(1)
-                val endOfMonth = monthDate.withDayOfMonth(monthDate.lengthOfMonth())
-                
-                var totalCompletions = 0
-                activeHabits.forEach { habit ->
-                    val habitLogs = allLogs.filter { it.habitId == habit.id }
-                    habitLogs.forEach { log ->
-                        val logDate = try { java.time.LocalDate.parse(log.date) } catch (e: Exception) { null }
-                        if (logDate != null && !logDate.isBefore(startOfMonth) && !logDate.isAfter(endOfMonth)) {
-                            if (isLogCompleted(habit, log)) {
-                                totalCompletions++
-                            }
-                        }
-                    }
-                }
-                
-                val monthName = monthDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
-                points.add(TrendPoint(monthName, 0f, totalCompletions))
-            }
-        }
-        2 -> { // Yearly (Last 4 years)
-            for (i in 3 downTo 0) {
-                val yearDate = today.minusYears(i.toLong())
-                val startOfYear = yearDate.withDayOfYear(1)
-                val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
-                
-                var totalCompletions = 0
-                activeHabits.forEach { habit ->
-                    val habitLogs = allLogs.filter { it.habitId == habit.id }
-                    habitLogs.forEach { log ->
-                        val logDate = try { java.time.LocalDate.parse(log.date) } catch (e: Exception) { null }
-                        if (logDate != null && !logDate.isBefore(startOfYear) && !logDate.isAfter(endOfYear)) {
-                            if (isLogCompleted(habit, log)) {
-                                totalCompletions++
-                            }
-                        }
-                    }
-                }
-                
-                val yearLabel = yearDate.year.toString()
-                points.add(TrendPoint(yearLabel, 0f, totalCompletions))
-            }
-        }
+    if (activeHabits.isEmpty()) {
+        return buckets.map { TrendPoint(it.first, 0f, 0) }
     }
-    return points
+
+    val logsByHabitId = allLogs.groupBy { it.habitId }
+    val startDatesByHabitId = activeHabits.associate { it.id to getHabitStartLocalDate(it) }
+
+    return buckets.map { (label, bucketStart, bucketEnd) ->
+        val cappedEnd = if (bucketEnd.isAfter(today)) today else bucketEnd
+        var totalCompletions = 0
+        if (!bucketStart.isAfter(cappedEnd)) {
+            activeHabits.forEach { habit ->
+                val habitLogs = logsByHabitId[habit.id].orEmpty()
+                if (habit.type == "NUMBER" && habit.isAggregateSum && PeriodicStreakCalculator.isPeriodicHabit(habit)) {
+                    totalCompletions += HabitCompletionCalculators.countCompletedAggregatePeriodsInRange(
+                        habit = habit,
+                        habitLogs = habitLogs,
+                        rangeStart = bucketStart,
+                        rangeEnd = cappedEnd,
+                        maxCutoffDate = today
+                    )
+                } else {
+                    val habitStart = startDatesByHabitId[habit.id] ?: bucketStart
+                    val effectiveStart = if (bucketStart.isBefore(habitStart)) habitStart else bucketStart
+                    if (!effectiveStart.isAfter(cappedEnd)) {
+                        val effStartStr = effectiveStart.toString()
+                        val effEndStr = cappedEnd.toString()
+                        totalCompletions += habitLogs.count { log ->
+                            !log.isPaused && log.date in effStartStr..effEndStr && isLogCompleted(habit, log)
+                        }
+                    }
+                }
+            }
+        }
+        TrendPoint(label, 0f, totalCompletions)
+    }
 }
 
 fun calculateHabitVolumePoints(
@@ -303,74 +271,229 @@ fun calculateHabitVolumePoints(
     logs: List<HabitLog>,
     timeframeIndex: Int
 ): List<TrendPoint> {
-    val today = java.time.LocalDate.now()
-    val points = mutableListOf<TrendPoint>()
-    val habitLogs = if (logs.isNotEmpty() && logs.first().habitId == habit.id && logs.last().habitId == habit.id) logs else logs.filter { it.habitId == habit.id }
+    return calculateHabitVolumeStats(habit, logs, timeframeIndex).bars.map {
+        TrendPoint(it.label, it.value, it.value.toInt())
+    }
+}
 
-    when (timeframeIndex) {
-        0 -> { // Weekly
-            for (i in 5 downTo 0) {
-                val weekStart = today.minusWeeks(i.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                val weekEnd = weekStart.plusDays(6)
-                val startStr = weekStart.toString()
-                val endStr = weekEnd.toString()
+data class HabitVolumeBarPoint(
+    val label: String,
+    val value: Float,
+    val targetValue: Float?,
+    val isActivePeriod: Boolean,
+    val isCurrentPeriod: Boolean,
+    val possibleDays: Int,
+    val hasExplicitCheckIn: Boolean = false,
+    val hasExplicitFail: Boolean = false
+)
 
-                var totalCompletions = 0
-                habitLogs.forEach { log ->
-                    if (log.date >= startStr && log.date <= endStr) {
-                        if (isLogCompleted(habit, log)) {
-                            totalCompletions++
-                        }
-                    }
-                }
+data class HabitVolumeStats(
+    val bars: List<HabitVolumeBarPoint>,
+    val averagePerPeriod: Float,
+    val referenceTarget: Float?,
+    val periodDenominator: Int?,
+    val hitTargetPeriods: Int,
+    val totalActivePeriods: Int,
+    val isAggregateSum: Boolean,
+    val unitLabel: String
+)
 
-                val weekNum = getWeekOfYear(weekStart)
-                val label = "KW$weekNum"
-                points.add(TrendPoint(label, 0f, totalCompletions))
-            }
+fun calculateHabitVolumeStats(
+    habit: Habit,
+    logs: List<HabitLog>,
+    timeframeIndex: Int
+): HabitVolumeStats {
+    val today = EffectiveDateHelper.today()
+    val habitStartDate = getHabitStartLocalDate(habit)
+    val habitLogs = logs.filter { it.habitId == habit.id }
+    val logsByDate = habitLogs.associateBy { it.date }
+    val isAggregate = habit.type == "NUMBER" && habit.isAggregateSum
+
+    val periodRanges: List<Triple<String, LocalDate, LocalDate>> = when (timeframeIndex) {
+        0 -> (5 downTo 0).map { i ->
+            val weekStart = today.minusWeeks(i.toLong()).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            val weekEnd = weekStart.plusDays(6)
+            Triple("KW${getWeekOfYear(weekStart)}", weekStart, weekEnd)
         }
-        1 -> { // Monthly
-            for (i in 5 downTo 0) {
-                val monthDate = today.minusMonths(i.toLong())
-                val startOfMonth = monthDate.withDayOfMonth(1)
-                val endOfMonth = monthDate.withDayOfMonth(monthDate.lengthOfMonth())
-                val startStr = startOfMonth.toString()
-                val endStr = endOfMonth.toString()
-
-                var totalCompletions = 0
-                habitLogs.forEach { log ->
-                    if (log.date >= startStr && log.date <= endStr) {
-                        if (isLogCompleted(habit, log)) {
-                            totalCompletions++
-                        }
-                    }
-                }
-
-                val monthName = monthDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
-                points.add(TrendPoint(monthName, 0f, totalCompletions))
-            }
+        1 -> (5 downTo 0).map { i ->
+            val monthDate = today.minusMonths(i.toLong())
+            val startOfMonth = monthDate.withDayOfMonth(1)
+            val endOfMonth = monthDate.withDayOfMonth(monthDate.lengthOfMonth())
+            val monthName = monthDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
+            Triple(monthName, startOfMonth, endOfMonth)
         }
-        2 -> { // Yearly
-            for (i in 3 downTo 0) {
-                val yearDate = today.minusYears(i.toLong())
-                val startOfYear = yearDate.withDayOfYear(1)
-                val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
-                val startStr = startOfYear.toString()
-                val endStr = endOfYear.toString()
-
-                var totalCompletions = 0
-                habitLogs.forEach { log ->
-                    if (log.date >= startStr && log.date <= endStr) {
-                        if (isLogCompleted(habit, log)) {
-                            totalCompletions++
-                        }
-                    }
-                }
-
-                val yearLabel = yearDate.year.toString()
-                points.add(TrendPoint(yearLabel, 0f, totalCompletions))
-            }
+        else -> (3 downTo 0).map { i ->
+            val yearDate = today.minusYears(i.toLong())
+            val startOfYear = yearDate.withDayOfYear(1)
+            val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
+            Triple(yearDate.year.toString(), startOfYear, endOfYear)
         }
     }
-    return points
+
+    fun targetForRange(start: LocalDate, end: LocalDate, applyStartClip: Boolean): Float? {
+        if (isAggregate) {
+            val baseTarget = habit.targetValue
+            return when (habit.frequency) {
+                "TIMES_WEEKLY" -> when (timeframeIndex) {
+                    0 -> baseTarget
+                    1 -> baseTarget * (ChronoUnit.DAYS.between(start, end) + 1) / 7f
+                    else -> baseTarget * 52f
+                }
+                "TIMES_MONTHLY" -> when (timeframeIndex) {
+                    0 -> baseTarget * 7f / 30f
+                    1 -> baseTarget
+                    else -> baseTarget * 12f
+                }
+                "TIMES_YEARLY" -> when (timeframeIndex) {
+                    0 -> baseTarget / 52f
+                    1 -> baseTarget / 12f
+                    else -> baseTarget
+                }
+                else -> null
+            }
+        }
+        val activeStart = if (applyStartClip && start.isBefore(habitStartDate)) habitStartDate else start
+        val daysInRange = (ChronoUnit.DAYS.between(activeStart, end) + 1).toInt().coerceAtLeast(0)
+        return when (habit.frequency) {
+            "TIMES_WEEKLY" -> {
+                val t = habit.getPeriodicTargetCount(3).toFloat()
+                when (timeframeIndex) {
+                    0 -> t
+                    1 -> t * ((ChronoUnit.DAYS.between(start, end) + 1) / 7f)
+                    else -> t * 52f
+                }
+            }
+            "TIMES_MONTHLY" -> {
+                val t = habit.getPeriodicTargetCount(15).toFloat()
+                when (timeframeIndex) {
+                    0 -> t * (7f / 30f)
+                    1 -> t
+                    else -> t * 12f
+                }
+            }
+            "TIMES_YEARLY" -> {
+                val t = habit.getPeriodicTargetCount(50).toFloat()
+                when (timeframeIndex) {
+                    0 -> t / 52f
+                    1 -> t / 12f
+                    else -> t
+                }
+            }
+            "DAILY" -> if (daysInRange > 0) daysInRange.toFloat() else null
+            "SPECIFIC", "INTERVAL" -> {
+                if (habit.frequency == "INTERVAL" && !habit.specificDays.contains(":alternate")) {
+                    null
+                } else {
+                    var scheduled = 0
+                    var d = activeStart
+                    while (!d.isAfter(end)) {
+                        if (isHabitActiveOnDate(habit, d.toString(), habitLogs)) {
+                            scheduled++
+                        }
+                        d = d.plusDays(1)
+                    }
+                    if (scheduled > 0) scheduled.toFloat() else null
+                }
+            }
+            else -> null
+        }
+    }
+
+    val bars = periodRanges.map { (label, start, end) ->
+        val isActivePeriod = !end.isBefore(habitStartDate) && !start.isAfter(today)
+        val isCurrentPeriod = !today.isBefore(start) && !today.isAfter(end)
+        val evalStart = if (start.isBefore(habitStartDate)) habitStartDate else start
+        val evalEnd = if (end.isAfter(today)) today else end
+
+        var valSum = 0f
+        var pausedDays = 0
+        var hasExplicitCheckIn = false
+        var hasExplicitFail = false
+        if (isActivePeriod && !evalStart.isAfter(evalEnd)) {
+            var d = evalStart
+            while (!d.isAfter(evalEnd)) {
+                val dateStr = d.toString()
+                val log = logsByDate[dateStr]
+                if (log?.isPaused == true) {
+                    pausedDays++
+                } else if (isAggregate) {
+                    if (log != null) {
+                        if (log.value > 0f || log.value == -2f) {
+                            hasExplicitCheckIn = true
+                        }
+                        if (log.value == -1f) {
+                            hasExplicitFail = true
+                        }
+                        if (log.value > 0f) {
+                            valSum += log.value
+                        }
+                    }
+                } else {
+                    if (log != null && !log.isPaused && (log.value != 0f && log.value != -3f)) {
+                        hasExplicitCheckIn = true
+                    }
+                    if (log?.value == -1f) {
+                        hasExplicitFail = true
+                    }
+                    if (isLogCompleted(habit, log)) {
+                        valSum += 1f
+                    }
+                }
+                d = d.plusDays(1)
+            }
+        }
+
+        val rawTarget = targetForRange(start, end, applyStartClip = true)
+        val adjustedTarget = if (rawTarget != null && !isAggregate && (habit.frequency == "DAILY" || habit.frequency == "SPECIFIC" || PeriodicStreakCalculator.isPeriodicHabit(habit) || (habit.frequency == "INTERVAL" && habit.specificDays.contains(":alternate")))) {
+            (rawTarget - pausedDays).coerceAtLeast(1f)
+        } else rawTarget
+
+        val possibleDays = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+        HabitVolumeBarPoint(
+            label = label,
+            value = valSum,
+            targetValue = adjustedTarget,
+            isActivePeriod = isActivePeriod,
+            isCurrentPeriod = isCurrentPeriod,
+            possibleDays = possibleDays,
+            hasExplicitCheckIn = hasExplicitCheckIn,
+            hasExplicitFail = hasExplicitFail
+        )
+    }
+
+    val activeBars = bars.filter { it.isActivePeriod }
+    val avgSample = if (activeBars.size > 1 && activeBars.last().isCurrentPeriod && !activeBars.last().hasExplicitCheckIn) {
+        activeBars.dropLast(1)
+    } else {
+        activeBars
+    }
+    val average = if (avgSample.isNotEmpty()) {
+        avgSample.map { it.value }.average().toFloat()
+    } else 0f
+
+    val refTarget = periodRanges.lastOrNull()?.let { targetForRange(it.second, it.third, applyStartClip = false) }
+    val denom = if (isAggregate) null else when (timeframeIndex) {
+        0 -> 7
+        1 -> 30
+        else -> 365
+    }
+    val hitPeriods = activeBars.count { bar ->
+        val t = bar.targetValue ?: return@count false
+        if (habit.isNegative && isAggregate) {
+            bar.hasExplicitCheckIn && !bar.hasExplicitFail && bar.value <= t
+        } else {
+            bar.value >= t
+        }
+    }
+
+    return HabitVolumeStats(
+        bars = bars,
+        averagePerPeriod = average,
+        referenceTarget = refTarget,
+        periodDenominator = denom,
+        hitTargetPeriods = hitPeriods,
+        totalActivePeriods = activeBars.size,
+        isAggregateSum = isAggregate,
+        unitLabel = habit.unit
+    )
 }

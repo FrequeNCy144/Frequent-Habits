@@ -57,8 +57,15 @@ fun HabitRowContent(
     yearlyLoggedCount: Int = 0,
     yearlyTargetCount: Int = 0,
     isYearlyNumeric: Boolean = false,
-    yearlySum: Float = 0f
+    yearlySum: Float = 0f,
+    isSwappedDay: Boolean = false,
+    swapReplacedDate: String? = null,
+    isBonusDay: Boolean = false,
+    isRest: Boolean = false
 ) {
+    val isEInk = LocalEInkMode.current
+    val effectiveHabitColor = if (isEInk) Color(0xFF111115) else habitColor
+    val effectiveAccent = if (isEInk) Color(0xFF111115) else PrimaryViolet
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -67,23 +74,23 @@ fun HabitRowContent(
             modifier = Modifier
                 .size(48.dp)
                 .graphicsLayer {
-                    val popEnergy = if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) {
+                    val popEnergy = if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) {
                         0.12f * kotlin.math.sin(stackTargetEffectProgress * Math.PI.toFloat())
                     } else 0f
                     scaleX = checkboxScale * (1f + popEnergy)
                     scaleY = checkboxScale * (1f + popEnergy)
                 }
                 .background(
-                    if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) {
-                        PrimaryViolet.copy(alpha = 0.22f * stackTargetEffectProgress + 0.15f * (1f - stackTargetEffectProgress))
+                    if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) {
+                        effectiveAccent.copy(alpha = if (isEInk) 0.12f else (0.22f * stackTargetEffectProgress + 0.15f * (1f - stackTargetEffectProgress)))
                     } else {
-                        habitColor.copy(alpha = 0.15f)
+                        effectiveHabitColor.copy(alpha = if (isEInk) 0.08f else 0.15f)
                     },
                     CircleShape
                 )
                 .border(
-                    if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) 1.5.dp else 1.dp,
-                    if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) PrimaryViolet else habitColor.copy(alpha = 0.5f),
+                    if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) 1.5.dp else if (isEInk) 1.2.dp else 1.dp,
+                    if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) effectiveAccent else effectiveHabitColor.copy(alpha = if (isEInk) 1f else 0.5f),
                     CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -91,7 +98,7 @@ fun HabitRowContent(
             Icon(
                 imageVector = HabitIconMapping.getIcon(habit.icon),
                 contentDescription = habit.name,
-                tint = if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) PrimaryViolet else habitColor,
+                tint = if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) effectiveAccent else effectiveHabitColor,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -99,29 +106,46 @@ fun HabitRowContent(
         Spacer(modifier = Modifier.width(16.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = habit.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = habit.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isSwappedDay || isBonusDay) {
+                    com.example.ui.components.HabitScheduleExceptionBadge(
+                        isBonusDay = isBonusDay,
+                        isSwappedDay = isSwappedDay,
+                        language = language
+                    )
+                }
+            }
 
 
             val subtitleText = if (isPaused) {
-                tr(language, "Skipped", "გამოტოვებული", "已跳过", "Skipped")
+                tr(language, "Skipped", "გამოტოვებული", "已跳过", "Skipped", "Ignoré")
             } else if (habit.frequency == "TIMES_WEEKLY") {
                 if (isWeeklyNumeric) {
                     val formattedSum = if (weeklySum % 1f == 0f) weeklySum.toInt().toString() else weeklySum.toString()
                     val targetVal = habit.targetValue
                     val formattedTarget = if (targetVal % 1f == 0f) targetVal.toInt().toString() else targetVal.toString()
                     val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else ""
-                    val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ") else ""
+                    val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ", "max ") else ""
                     "$formattedSum / $limitPrefix$formattedTarget$unitStr"
                 } else {
-                    val todayDone = if (currentValue > 0f) " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today") + ")" else ""
-                    "$weeklyLoggedCount/$weeklyTargetCount$todayDone"
+                    val statusHint = when {
+                        isRest -> " (" + tr(language, "Ruhetag", "დასვენების დღე", "休息日", "Rest day", "Jour de repos") + ")"
+                        isCompleted -> " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today", "Fait aujourd'hui") + ")"
+                        else -> ""
+                    }
+                    "$weeklyLoggedCount/$weeklyTargetCount$statusHint"
                 }
             } else if (habit.frequency == "TIMES_MONTHLY") {
                 if (isMonthlyNumeric) {
@@ -129,11 +153,15 @@ fun HabitRowContent(
                     val targetVal = habit.targetValue
                     val formattedTarget = if (targetVal % 1f == 0f) targetVal.toInt().toString() else targetVal.toString()
                     val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else ""
-                    val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ") else ""
+                    val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ", "max ") else ""
                     "$formattedSum / $limitPrefix$formattedTarget$unitStr"
                 } else {
-                    val todayDone = if (currentValue > 0f) " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today") + ")" else ""
-                    "$monthlyLoggedCount/$monthlyTargetCount$todayDone"
+                    val statusHint = when {
+                        isRest -> " (" + tr(language, "Ruhetag", "დასვენების დღე", "休息日", "Rest day", "Jour de repos") + ")"
+                        isCompleted -> " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today", "Fait aujourd'hui") + ")"
+                        else -> ""
+                    }
+                    "$monthlyLoggedCount/$monthlyTargetCount$statusHint"
                 }
             } else if (habit.frequency == "TIMES_YEARLY") {
                 if (isYearlyNumeric) {
@@ -141,30 +169,38 @@ fun HabitRowContent(
                     val targetVal = habit.targetValue
                     val formattedTarget = if (targetVal % 1f == 0f) targetVal.toInt().toString() else targetVal.toString()
                     val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else ""
-                    val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ") else ""
+                    val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ", "max ") else ""
                     "$formattedSum / $limitPrefix$formattedTarget$unitStr"
                 } else {
-                    val todayDone = if (currentValue > 0f) " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today") + ")" else ""
-                    "$yearlyLoggedCount/$yearlyTargetCount$todayDone"
+                    val statusHint = when {
+                        isRest -> " (" + tr(language, "Ruhetag", "დასვენების დღე", "休息日", "Rest day", "Jour de repos") + ")"
+                        isCompleted -> " (" + tr(language, "Heute erledigt", "დღეს შესრულდა", "今日已完成", "Done today", "Fait aujourd'hui") + ")"
+                        else -> ""
+                    }
+                    "$yearlyLoggedCount/$yearlyTargetCount$statusHint"
                 }
 
             } else if (isNumerical) {
-                val displayValue = if (isFailed && !habit.isNegative) 0f else currentValue
+                val displayValue = when {
+                    currentValue == -1f || currentValue == -2f || currentValue == -3f -> 0f
+                    isFailed && !habit.isNegative -> 0f
+                    else -> currentValue.coerceAtLeast(0f)
+                }
                 val formattedVal = if (displayValue % 1f == 0f) displayValue.toInt().toString() else displayValue.toString()
                 val targetVal = if (isMinimalViable && habit.minimalViableValue != null) habit.minimalViableValue else habit.targetValue
                 val formattedTarget = if (targetVal % 1f == 0f) targetVal.toInt().toString() else targetVal.toString()
                 val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else ""
                 val suffix = if (isMinimalViable) " (Min)" else ""
-                val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ") else ""
+                val limitPrefix = if (habit.isNegative) tr(language, "max. ", "მაქს. ", "最多 ", "max ", "max ") else ""
                 "$formattedVal / $limitPrefix$formattedTarget$unitStr$suffix"
             } else {
                 if (isCompleted) {
                     val suffix = if (isMinimalViable) " (Min)" else ""
-                    tr(language, "Erledigt", "დასრულებული", "已完成", "Completed") + suffix
+                    tr(language, "Erledigt", "დასრულებული", "已完成", "Completed", "Terminé") + suffix
                 } else if (isFailed) {
-                    tr(language, "Fehlgeschlagen", "ვერ მოხერხდა", "未达成", "Failed")
+                    tr(language, "Fehlgeschlagen", "ვერ მოხერხდა", "未达成", "Failed", "Échoué")
                 } else if (anchorCompleted && isStackAuraActive) {
-                    tr(language, "Perfektes Momentum!", "Perfect Momentum!")
+                    tr(language, "Perfektes Momentum!", "შესანიშნავი იმპულსი!", "完美势头！", "Perfect Momentum!", "Élan parfait !")
                 } else {
                     if (isMinimalViable) {
                         if (habit.minimalViableText.isNotBlank()) {
@@ -188,7 +224,7 @@ fun HabitRowContent(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_fire),
                         contentDescription = "Habit Streak",
-                        tint = HabitStreakFlame,
+                        tint = if (isEInk) Color(0xFF111115) else HabitStreakFlame,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
@@ -213,9 +249,11 @@ fun HabitRowContent(
                         style = if (isNumerical && !isPaused) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
                         fontWeight = if ((isNumerical || isMinimalViable) && !isPaused) FontWeight.Bold else FontWeight.Medium,
                         color = when {
+                            isEInk -> TextPrimary
                             isPaused -> HabitOrange
                             isCompleted -> SuccessGreen
                             isFailed -> FailedRed
+                            isRest -> SuccessGreen
                             (habit.frequency == "TIMES_WEEKLY" && isWeeklyTargetReached) || (habit.frequency == "TIMES_MONTHLY" && isMonthlyTargetReached) || (habit.frequency == "TIMES_YEARLY" && isYearlyTargetReached) -> SuccessGreen
                             anchorCompleted && isStackAuraActive -> HabitOrange
                             isMinimalViable -> PrimaryViolet
@@ -238,7 +276,7 @@ fun HabitRowContent(
                     val pct = (fraction * 100).toInt()
                     val formattedCurrent = if (totalAchievedValue % 1f == 0f) totalAchievedValue.toInt().toString() else totalAchievedValue.toString()
                     val formattedTarget = if (totalTarget % 1f == 0f) totalTarget.toInt().toString() else totalTarget.toString()
-                    val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else if (!isNumerical) " " + tr(language, "Tage", "დღე", "天", "days") else ""
+                    val unitStr = if (habit.unit.isNotBlank()) " ${getLocalizedUnit(habit.unit, language)}" else if (!isNumerical) " " + tr(language, "Tage", "დღე", "天", "days", "jours") else ""
 
                     LinearProgressIndicator(
                         progress = { fraction },
@@ -246,7 +284,7 @@ fun HabitRowContent(
                             .width(52.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp)),
-                        color = HabitYellow,
+                        color = if (isEInk) Color(0xFF111115) else HabitYellow,
                         trackColor = ProgressTrack
                     )
                     val labelText = if (habit.challengeMode == "STREAK") {
@@ -259,7 +297,7 @@ fun HabitRowContent(
                     Text(
                         text = labelText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = HabitYellow.copy(alpha = 0.9f),
+                        color = if (isEInk) TextPrimary else HabitYellow.copy(alpha = 0.9f),
                         fontWeight = FontWeight.Medium
                     )
                 }

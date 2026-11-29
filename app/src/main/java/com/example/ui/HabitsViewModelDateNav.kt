@@ -7,11 +7,25 @@ import java.util.Date
 import java.util.Locale
 
 fun HabitsViewModel.navigateCalendarMonth(offsetDelta: Int) {
-    _calendarMonthOffset.update { (it + offsetDelta).coerceAtMost(0) }
+    val habitId = _selectedHabitIdForDetail.value
+    val habit = allHabits.value.find { it.id == habitId }
+    val (minOffset, maxOffset) = if (habit != null) {
+        val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
+        val startDate = java.time.Instant.ofEpochMilli(validStartMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val today = com.example.data.EffectiveDateHelper.today()
+        val diffMonths = java.time.temporal.ChronoUnit.MONTHS.between(
+            startDate.withDayOfMonth(1),
+            today.withDayOfMonth(1)
+        ).toInt()
+        (-diffMonths).coerceAtMost(0) to (-diffMonths).coerceAtLeast(0)
+    } else {
+        Int.MIN_VALUE to 0
+    }
+    _calendarMonthOffset.update { (it + offsetDelta).coerceIn(minOffset, maxOffset) }
 }
 
 fun HabitsViewModel.selectDate(date: String) {
-    val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val todayStr = com.example.data.EffectiveDateHelper.todayString(getApplication())
     if (date > todayStr) return
     val minDate = getMinDateStr()
     if (date < minDate) return
@@ -19,7 +33,7 @@ fun HabitsViewModel.selectDate(date: String) {
 }
 
 fun HabitsViewModel.selectDateAndSyncWeek(dateStr: String) {
-    val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val todayStr = com.example.data.EffectiveDateHelper.todayString(getApplication())
     if (dateStr > todayStr) return
     val minDate = getMinDateStr()
     if (dateStr < minDate) return
@@ -67,6 +81,7 @@ fun HabitsViewModel.getMinWeekStartMillis(): Long {
             earliestMs = minOf(earliestMs, earliestLogMs)
         }
     }
+    earliestMs = minOf(earliestMs, com.example.data.EffectiveDateHelper.todayEpochMillisNoon(getApplication()))
     val cal = Calendar.getInstance().apply {
         firstDayOfWeek = Calendar.MONDAY
         timeInMillis = earliestMs
@@ -102,34 +117,22 @@ fun HabitsViewModel.getMinDateStr(): String {
             earliestMs = minOf(earliestMs, earliestLogMs)
         }
     }
+    earliestMs = minOf(earliestMs, com.example.data.EffectiveDateHelper.todayEpochMillisNoon(getApplication()))
     return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(earliestMs))
 }
 
 fun HabitsViewModel.adjustDateAndWeekIfOutOfRange() {
-    val minDate = getMinDateStr()
+    val todayStr = com.example.data.EffectiveDateHelper.todayString(getApplication())
+    val minDate = minOf(getMinDateStr(), todayStr)
     val currentSelected = _selectedDate.value
-    if (currentSelected.compareTo(minDate) < 0) {
-        _selectedDate.value = minDate
-        val sdfDb = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        try {
-            val parsed = sdfDb.parse(minDate)
-            if (parsed != null) {
-                val cal = Calendar.getInstance().apply {
-                    firstDayOfWeek = Calendar.MONDAY
-                    time = parsed
-                    val dayOfWeek = get(Calendar.DAY_OF_WEEK)
-                    val daysToSubtract = (dayOfWeek - Calendar.MONDAY + 7) % 7
-                    add(Calendar.DAY_OF_YEAR, -daysToSubtract)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                _currentWeekStart.value = cal
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+    val clamped = when {
+        currentSelected < minDate -> minDate
+        currentSelected > todayStr -> todayStr
+        else -> null
+    }
+    if (clamped != null) {
+        _selectedDate.value = clamped
+        syncWeekStartToDateStr(clamped)
     }
 }
 
@@ -175,15 +178,11 @@ fun HabitsViewModel.updateWeekAndSelectedDate(weeksDelta: Int) {
         set(Calendar.MILLISECOND, 0)
     }
 
-    val maxWeekStart = Calendar.getInstance().apply {
+    val maxWeekStart = com.example.data.EffectiveDateHelper.todayCalendar(getApplication()).apply {
         firstDayOfWeek = Calendar.MONDAY
         val dayOfWeek = get(Calendar.DAY_OF_WEEK)
         val daysToSubtract = (dayOfWeek - Calendar.MONDAY + 7) % 7
         add(Calendar.DAY_OF_YEAR, -daysToSubtract)
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
     }
     val minWeekStart = Calendar.getInstance().apply {
         firstDayOfWeek = Calendar.MONDAY
@@ -193,8 +192,7 @@ fun HabitsViewModel.updateWeekAndSelectedDate(weeksDelta: Int) {
         return
     }
 
-    val todayCal = Calendar.getInstance()
-    val todayStr = sdfDb.format(todayCal.time)
+    val todayStr = com.example.data.EffectiveDateHelper.todayString(getApplication())
     val weekStartTest = mondayCal.clone() as Calendar
     var todayInWeek: String? = null
     for (i in 0 until 7) {

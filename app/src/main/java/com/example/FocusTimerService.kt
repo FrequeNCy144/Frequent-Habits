@@ -293,7 +293,7 @@ class FocusTimerService : Service() {
         val initialSecs = FocusTimerManager.initialSeconds.value
         val minutesToLog = Math.round(initialSecs / 60f).coerceAtLeast(1)
         val selectedDate = FocusTimerManager.selectedDate.value.ifEmpty {
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            com.example.data.EffectiveDateHelper.todayString(applicationContext)
         }
         val currentVal = FocusTimerManager.currentLoggedValue.value
 
@@ -302,13 +302,8 @@ class FocusTimerService : Service() {
                 if (habitId > 0) {
                     val db = AppDatabase.getDatabase(applicationContext)
                     val newTotal = currentVal + minutesToLog
-                    db.habitDao().insertLog(
-                        HabitLog(
-                            habitId = habitId.toInt(),
-                            date = selectedDate,
-                            value = newTotal
-                        )
-                    )
+                    db.habitDao().logHabitTransaction(habitId.toInt(), selectedDate, newTotal)
+                    HabitWidgetProvider.triggerUpdate(applicationContext)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -332,7 +327,7 @@ class FocusTimerService : Service() {
             val elapsedSecs = FocusTimerManager.initialSeconds.value - FocusTimerManager.secondsRemaining.value
             val minutesToLog = Math.round(elapsedSecs / 60f).coerceAtLeast(1)
             val selectedDate = FocusTimerManager.selectedDate.value.ifEmpty {
-                SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                com.example.data.EffectiveDateHelper.todayString(applicationContext)
             }
             val currentVal = FocusTimerManager.currentLoggedValue.value
 
@@ -341,13 +336,8 @@ class FocusTimerService : Service() {
                     if (habitId > 0 && elapsedSecs >= 30) {
                         val db = AppDatabase.getDatabase(applicationContext)
                         val newTotal = currentVal + minutesToLog
-                        db.habitDao().insertLog(
-                            HabitLog(
-                                habitId = habitId.toInt(),
-                                date = selectedDate,
-                                value = newTotal
-                            )
-                        )
+                        db.habitDao().logHabitTransaction(habitId.toInt(), selectedDate, newTotal)
+                        HabitWidgetProvider.triggerUpdate(applicationContext)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()

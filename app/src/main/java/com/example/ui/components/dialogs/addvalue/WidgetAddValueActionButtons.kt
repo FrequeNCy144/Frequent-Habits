@@ -21,6 +21,8 @@ import com.example.data.Habit
 import com.example.tr
 import com.example.ui.*
 import com.example.ui.logNumericalHabit
+import com.example.ui.theme.AppCard
+import com.example.ui.theme.LocalEInkMode
 import com.example.ui.theme.PrimaryViolet
 import com.example.ui.theme.ProgressTrack
 
@@ -37,6 +39,11 @@ fun WidgetAddValueActionButtons(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isEInk = LocalEInkMode.current
+    val resetColor = if (isEInk) Color(0xFF111115) else Color(0xFFFFA726)
+    val failedColor = if (isEInk) Color(0xFF3F3F46) else Color(0xFFEF5350)
+    val saveContainer = if (isEInk) Color(0xFF111115) else PrimaryViolet
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -60,13 +67,13 @@ fun WidgetAddValueActionButtons(
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = ProgressTrack
+                    containerColor = if (isEInk) AppCard else ProgressTrack
                 ),
-                border = BorderStroke(1.dp, Color(0xFFFFA726).copy(alpha = 0.5f))
+                border = BorderStroke(1.dp, if (isEInk) Color(0xFF111115) else resetColor.copy(alpha = 0.5f))
             ) {
                 Text(
-                    text = tr(language, "Reset", "გადატვირთვა", "重置", "Reset"),
-                    color = Color(0xFFFFA726),
+                    text = tr(language, "Reset", "გადატვირთვა", "重置", "Reset", "Réinitialiser"),
+                    color = resetColor,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
@@ -86,13 +93,13 @@ fun WidgetAddValueActionButtons(
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = ProgressTrack
+                    containerColor = if (isEInk) AppCard else ProgressTrack
                 ),
-                border = BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f))
+                border = BorderStroke(1.dp, if (isEInk) Color(0xFF3F3F46) else failedColor.copy(alpha = 0.7f))
             ) {
                 Text(
-                    text = tr(language, "Failed", "ჩაიშალა", "失败", "Failed"),
-                    color = Color(0xFFEF5350),
+                    text = tr(language, "Failed", "ჩაიშალა", "失败", "Failed", "Échoué"),
+                    color = failedColor,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
@@ -107,7 +114,8 @@ fun WidgetAddValueActionButtons(
                     FocusTimerManager.stopTimer(context, logProgress = false)
                 }
                 if (fValue <= 0f) {
-                    viewModel.logNumericalHabit(habit.id, selectedDate, 0f)
+                    val valToSave = if (habit.isNegative) -2f else 0f
+                    viewModel.logNumericalHabit(habit.id, selectedDate, valToSave)
                 } else {
                     viewModel.logNumericalHabit(habit.id, selectedDate, fValue)
                 }
@@ -118,10 +126,10 @@ fun WidgetAddValueActionButtons(
                 .height(52.dp)
                 .testTag("widget_save_button"),
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet)
+            colors = ButtonDefaults.buttonColors(containerColor = saveContainer)
         ) {
             Text(
-                text = tr(language, "Save", "შენახვა", "保存", "Save"),
+                text = tr(language, "Save", "შენახვა", "保存", "Save", "Enregistrer"),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp

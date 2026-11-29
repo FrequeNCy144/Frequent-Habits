@@ -6,8 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -16,8 +14,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -27,15 +23,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.LocalDarkMode
-import com.example.LocalHapticsEnabled
 import com.frequent.habits.R
 import com.example.tr
 import com.example.ui.HabitIconMapping
 import com.example.ui.*
 import com.example.ui.LanguageDropdown
-import com.example.ui.components.AppSegmentedButtonWithIcons
-import com.example.ui.components.AppTextField
 import com.example.ui.components.ColorPaletteSelector
 import com.example.ui.theme.*
 
@@ -92,7 +84,6 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-    val darkModeEnabled by viewModel.darkModeEnabled.collectAsStateWithLifecycle()
     val backupFolderUri by viewModel.backupFolderUri.collectAsStateWithLifecycle()
     val isBackupConfigured = !backupFolderUri.isNullOrEmpty()
     val context = LocalContext.current

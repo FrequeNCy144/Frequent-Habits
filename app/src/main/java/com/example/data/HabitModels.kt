@@ -36,6 +36,7 @@ data class Habit(
     val isArchived: Boolean = false,
     val description: String = "",
     val clickIncrement: Float = 1.0f,
+    val longPressIncrement: Float? = null,
     val minimalViableValue: Float? = null,
     val minimalViableText: String = "",
     val why: String = "",
@@ -55,6 +56,8 @@ data class Habit(
     val syncUuid: String = "",
     @ColumnInfo(defaultValue = "0")
     val isAggregateSum: Boolean = false,
+    @ColumnInfo(defaultValue = "''")
+    val scheduleExceptions: String = "",
     @ColumnInfo(defaultValue = "0")
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -210,8 +213,8 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = n
     if (habit.isArchived) return false
     if (habit.isCompletedGoal) {
         val compDateStr = habit.completedAt?.let {
-            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it))
-        } ?: java.time.LocalDate.now().toString()
+            EffectiveDateHelper.epochMillisToEffectiveDateString(it)
+        } ?: EffectiveDateHelper.todayString()
         if (dateStr > compDateStr) return false
     }
     val date = try {
@@ -219,13 +222,39 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = n
     } catch (e: Exception) {
         return false
     }
-    
+
     val validStart = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
     val startLocalDate = java.time.Instant.ofEpochMilli(validStart).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-    
+
     if (startLocalDate.isAfter(date)) {
         return false
     }
+
+    if (habit.scheduleExceptions.isNotBlank()) {
+        if (HabitScheduleExceptionHelper.isSwappedOutOnDate(habit, dateStr)) return false
+        if (HabitScheduleExceptionHelper.isSwappedInOnDate(habit, dateStr)) return true
+    }
+
+    return isHabitActiveOnBaseSchedule(habit, dateStr, logs, date, startLocalDate)
+}
+
+fun isHabitActiveOnBaseSchedule(
+    habit: Habit,
+    dateStr: String,
+    logs: List<HabitLog>? = null,
+    parsedDate: java.time.LocalDate? = null,
+    parsedStartLocalDate: java.time.LocalDate? = null
+): Boolean {
+    val date = parsedDate ?: try {
+        java.time.LocalDate.parse(dateStr)
+    } catch (_: Exception) {
+        return false
+    }
+    val startLocalDate = parsedStartLocalDate ?: run {
+        val validStart = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
+        java.time.Instant.ofEpochMilli(validStart).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    }
+    if (startLocalDate.isAfter(date)) return false
 
     return when (habit.frequency) {
         "DAILY", "TIMES_WEEKLY", "TIMES_MONTHLY", "TIMES_YEARLY" -> true
@@ -242,12 +271,17 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = n
             } else {
                 // Flexibel: Fällig nach N Tagen seit letztem Abschluss, bleibt danach täglich aktiv bis erledigt
                 if (logs != null) {
-                    val completedDatesBefore = logs
-                        .filter { it.habitId == habit.id && it.date < dateStr && isLogCompleted(habit, it) }
-                        .mapNotNull {
-                            try { java.time.LocalDate.parse(it.date) } catch (_: Exception) { null }
+                    var maxCompletedStr: String? = null
+                    for (l in logs) {
+                        if (l.habitId == habit.id && l.date < dateStr && isLogCompleted(habit, l)) {
+                            if (maxCompletedStr == null || l.date > maxCompletedStr) {
+                                maxCompletedStr = l.date
+                            }
                         }
-                    val lastCompleted = completedDatesBefore.maxOrNull()
+                    }
+                    val lastCompleted = maxCompletedStr?.let {
+                        try { java.time.LocalDate.parse(it) } catch (_: Exception) { null }
+                    }
                     val anchorDate = if (lastCompleted != null && lastCompleted.isAfter(startLocalDate)) {
                         lastCompleted
                     } else {
@@ -255,10 +289,8 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = n
                     }
                     val daysSinceAnchor = java.time.temporal.ChronoUnit.DAYS.between(anchorDate, date)
                     if (lastCompleted == null) {
-                        // Noch nie abgeschlossen -> Fällig ab Startdatum
                         daysSinceAnchor >= 0
                     } else {
-                        // Nach letztem Abschluss: Erst nach N Tagen fällig, dann jeden Tag bis erledigt
                         daysSinceAnchor >= n
                     }
                 } else {
@@ -314,7 +346,7 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = n
 
 fun isLogCompleted(habit: Habit, log: HabitLog?): Boolean {
     if (log == null) {
-        return habit.isNegative
+        return false
     }
     if (log.isPaused) {
         return false
@@ -325,11 +357,13 @@ fun isLogCompleted(habit: Habit, log: HabitLog?): Boolean {
         habit.targetValue
     }
     return when (log.value) {
+        -3f -> false
         -2f -> true
         -1f -> false
+        0f -> false
         else -> {
             if (habit.type == "BINARY") {
-                if (log.value > 0f) !habit.isNegative else habit.isNegative
+                if (log.value > 0f) !habit.isNegative else false
             } else {
                 if (habit.isNegative) {
                     log.value <= targetVal
@@ -351,8 +385,22 @@ fun Habit.isCalendarPeriodicMode(): Boolean {
     return this.specificDays.contains(":calendar")
 }
 
-fun getLogStatus(habit: Habit, log: HabitLog?, dateStr: String, startSdfStr: String, todayStr: String, isWeeklyTargetReached: Boolean = false): String {
-    if (dateStr < startSdfStr || dateStr > todayStr || !isHabitActiveOnDate(habit, dateStr)) {
+fun getLogStatus(
+    habit: Habit,
+    log: HabitLog?,
+    dateStr: String,
+    startSdfStr: String,
+    todayStr: String,
+    isWeeklyTargetReached: Boolean = false,
+    logs: List<HabitLog>? = null
+): String {
+    val startOk = dateStr >= startSdfStr && dateStr <= todayStr
+    val isActive = if (startOk) isHabitActiveOnDate(habit, dateStr, logs) else false
+    val isBonus = if (startOk && !isActive && !habit.isArchived) {
+        HabitScheduleExceptionHelper.isBonusOnDate(habit, dateStr)
+    } else false
+
+    if (!isActive && !isBonus) {
         return "INACTIVE"
     }
     if (log != null && log.isPaused) {
@@ -361,21 +409,60 @@ fun getLogStatus(habit: Habit, log: HabitLog?, dateStr: String, startSdfStr: Str
     if (log != null && log.value == -1f) {
         return "FAILED"
     }
-    if (log != null && isLogCompleted(habit, log)) {
-        return "SUCCESS"
+    if (isBonus) {
+        if (log != null && isLogCompleted(habit, log)) {
+            return "SUCCESS"
+        }
+        return if (dateStr == todayStr) "PENDING" else "INACTIVE"
     }
     if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
-        return if (isWeeklyTargetReached) "SUCCESS" else {
-            if (habit.isNegative) "SUCCESS" else if (dateStr == todayStr) "PENDING" else "INACTIVE"
+        val targetVal = if (log != null && log.isMinimalViable && habit.type == "NUMBER" && habit.minimalViableValue != null) {
+            habit.minimalViableValue
+        } else {
+            habit.targetValue
         }
+        if (habit.isNegative && habit.type == "NUMBER" && habit.isAggregateSum) {
+            if (log != null && (log.value == -2f || log.value > 0f)) {
+                return if (log.value > targetVal || !isWeeklyTargetReached) "FAILED" else "SUCCESS"
+            }
+            if (log != null && log.value != -3f && log.value != 0f) {
+                return "FAILED"
+            }
+            if (dateStr == todayStr) {
+                return if (isWeeklyTargetReached && log?.value == -3f) "REST" else "PENDING"
+            }
+            return if (isWeeklyTargetReached) "REST" else "INACTIVE"
+        }
+        if (!habit.isNegative && habit.type == "NUMBER" && habit.isAggregateSum) {
+            return PeriodicStreakCalculator.evaluatePositiveAggregatePeriodStatus(
+                habit = habit,
+                log = log,
+                dateStr = dateStr,
+                todayStr = todayStr,
+                logs = logs
+            )
+        }
+        if (log != null && isLogCompleted(habit, log)) {
+            return "SUCCESS"
+        }
+        if (log != null && log.value != -3f && log.value != 0f) {
+            if (dateStr == todayStr && !habit.isNegative && habit.type == "NUMBER" && log.value > 0f && log.value < targetVal) {
+                return "PENDING"
+            }
+            return "FAILED"
+        }
+        if (dateStr == todayStr) {
+            return if (isWeeklyTargetReached && log?.value == -3f) "REST" else "PENDING"
+        }
+        return if (isWeeklyTargetReached) "REST" else "INACTIVE"
     }
     if (isLogCompleted(habit, log)) {
         return "SUCCESS"
     }
-    if (habit.isNegative) {
-        return "FAILED"
+    if (dateStr == todayStr && (log == null || log.value == 0f || log.value == -3f || (!habit.isNegative && habit.type == "NUMBER" && log.value >= 0f && log.value < habit.targetValue))) {
+        return "PENDING"
     }
-    return if (dateStr == todayStr) "PENDING" else "FAILED"
+    return "FAILED"
 }
 
 @Immutable
@@ -443,7 +530,12 @@ data class HabitUiItem(
     val yearlyLoggedCount: Int = 0,
     val yearlyTargetCount: Int = 0,
     val isYearlyNumeric: Boolean = false,
-    val yearlySum: Float = 0f
+    val yearlySum: Float = 0f,
+    val isPeriodicBufferOptional: Boolean = false,
+    val isSwappedDay: Boolean = false,
+    val swapReplacedDate: String? = null,
+    val isBonusDay: Boolean = false,
+    val isRest: Boolean = false
 )
 
 @Immutable
@@ -471,11 +563,3 @@ data class HabitFolder(
 )
 
 typealias HabitWithStats = HabitStatModel
-
-
-
-
-
-
-
-

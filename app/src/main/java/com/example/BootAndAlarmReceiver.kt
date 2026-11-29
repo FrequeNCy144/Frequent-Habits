@@ -17,6 +17,10 @@ class BootAndAlarmReceiver : BroadcastReceiver() {
             "com.htc.intent.action.QUICKBOOT_POWERON",
             "android.intent.action.LOCKED_BOOT_COMPLETED" -> {
                 NotificationHelper.rescheduleAllAlarms(context)
+                com.example.widget.WidgetAlarmHelper.scheduleNextMidnightAlarm(context)
+                com.example.data.sync.WebDavScheduledSyncScheduler.scheduleAll(context)
+                com.example.data.sync.WebDavScheduledSyncScheduler.catchUpIfMissedToday(context)
+                HabitWidgetProvider.triggerUpdate(context, fullUpdate = true)
             }
         }
     }

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -70,15 +71,23 @@ fun HabitItemRow(
     yearlyLoggedCount: Int = 0,
     yearlyTargetCount: Int = 0,
     isYearlyNumeric: Boolean = false,
-    yearlySum: Float = 0f
+    yearlySum: Float = 0f,
+    isPeriodicOptional: Boolean = false,
+    isSwappedDay: Boolean = false,
+    swapReplacedDate: String? = null,
+    isBonusDay: Boolean = false,
+    isRest: Boolean = false
 ) {
     val context = LocalContext.current
+    val isEInk = LocalEInkMode.current
     val habitColor = HabitIconMapping.getColor(habit.color)
 
     val animatedBgColor by animateColorAsState(
         targetValue = when {
+            isEInk -> AppCard
             isPaused -> PausedBg
             isCompleted -> SuccessBg
+            isRest -> lerp(AppCard, SuccessBg, 0.35f)
             isFailed -> FailedBg
             else -> AppCard
         },
@@ -87,8 +96,10 @@ fun HabitItemRow(
     )
     val animatedBorderColor by animateColorAsState(
         targetValue = when {
+            isEInk -> Color(0xFF111115)
             isPaused -> HabitOrange
             isCompleted -> SuccessGreen
+            isRest -> SuccessGreen
             isFailed -> FailedRed
             else -> AppBorder
         },
@@ -97,17 +108,23 @@ fun HabitItemRow(
     )
 
     val checkboxScale by animateFloatAsState(
-        targetValue = if (isPaused || isCompleted || isFailed) 1.05f else 1.0f,
+        targetValue = if (isPaused || isCompleted || isFailed || isRest) 1.05f else 1.0f,
         animationSpec = tween(100),
         label = "checkboxScale"
     )
 
     val isNumerical = habit.type == "NUMBER" || habit.type == "NUMERICAL" || (habit.targetValue > 1f && habit.type != "BINARY")
     val targetVal = if (habit.targetValue > 0f) habit.targetValue else 1f
+    val safeCurrentValue = when (currentValue) {
+        -1f, -3f -> 0f
+        -2f -> if (habit.isNegative) 0f else targetVal
+        else -> currentValue.coerceAtLeast(0f)
+    }
     val progressRatio = when {
         isWeeklyNumeric -> (weeklySum / targetVal).coerceIn(0f, 1f)
         isMonthlyNumeric -> (monthlySum / targetVal).coerceIn(0f, 1f)
-        isNumerical -> (currentValue / targetVal).coerceIn(0f, 1f)
+        isYearlyNumeric -> (yearlySum / targetVal).coerceIn(0f, 1f)
+        isNumerical -> (safeCurrentValue / targetVal).coerceIn(0f, 1f)
         isCompleted -> 1f
         else -> 0f
     }
@@ -145,10 +162,22 @@ fun HabitItemRow(
 
     val handleUserAddQuantity = {
         val step = if (habit.clickIncrement > 0f) habit.clickIncrement else 1f
-        if (currentValue < targetVal && currentValue + step >= targetVal) {
+        if (safeCurrentValue < targetVal && safeCurrentValue + step >= targetVal) {
             triggerUserFeedback()
         }
-        onAddQuantity(habit.id, currentValue, step)
+        onAddQuantity(habit.id, safeCurrentValue, step)
+    }
+
+    val handleUserLongPressQuantity = {
+        val longStep = habit.longPressIncrement
+        if (longStep != null && longStep > 0f) {
+            if (safeCurrentValue < targetVal && safeCurrentValue + longStep >= targetVal) {
+                triggerUserFeedback()
+            }
+            onAddQuantity(habit.id, safeCurrentValue, longStep)
+        } else {
+            onToggle(habit.id, hasLog)
+        }
     }
 
     val popProgress = completionAnim.value
@@ -163,7 +192,6 @@ fun HabitItemRow(
         (1f - popProgress) * -25f
     } else 0f
 
-    val isEInk = LocalEInkMode.current
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val pulseAlpha by if (isEInk) {
         remember { mutableStateOf(0.4f) }
@@ -242,7 +270,9 @@ fun HabitItemRow(
                 popProgress = popProgress,
                 isPaused = isPaused,
                 isCompleted = isCompleted,
-                isFailed = isFailed
+                isFailed = isFailed,
+                isRest = isRest,
+                isEInk = isEInk
             )
             .let { m ->
                 if (isReorderMode) {
@@ -294,7 +324,11 @@ fun HabitItemRow(
                 yearlyLoggedCount = yearlyLoggedCount,
                 yearlyTargetCount = yearlyTargetCount,
                 isYearlyNumeric = isYearlyNumeric,
-                yearlySum = yearlySum
+                yearlySum = yearlySum,
+                isSwappedDay = isSwappedDay,
+                swapReplacedDate = swapReplacedDate,
+                isBonusDay = isBonusDay,
+                isRest = isRest
             )
 
             Row(
@@ -334,6 +368,10 @@ fun HabitItemRow(
                         popRotation = popRotation,
                         popProgress = popProgress,
                         animatedProgressRatio = animatedProgressRatio,
+                        isPeriodicOptional = isPeriodicOptional,
+                        isRest = isRest,
+                        vibrationEnabled = vibrationEnabled,
+                        onLongClick = if (isNumerical) { { handleUserLongPressQuantity() } } else null,
                         onClick = {
                             if (isNumerical) {
                                 handleUserAddQuantity()

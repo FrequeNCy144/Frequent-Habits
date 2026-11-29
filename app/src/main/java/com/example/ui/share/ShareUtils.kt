@@ -16,13 +16,13 @@ import java.io.FileOutputStream
 import java.time.LocalDate
 
 fun isNewYearReviewPeriod(): Boolean {
-    val today = LocalDate.now()
+    val today = com.example.data.EffectiveDateHelper.today()
     val month = today.monthValue
     return month == 1
 }
 
 fun isNewYearPopupPeriod(): Boolean {
-    val today = LocalDate.now()
+    val today = com.example.data.EffectiveDateHelper.today()
     val month = today.monthValue
     val day = today.dayOfMonth
     // Popup appears a few days before New Year until Jan 5: Dec 27 to Jan 5

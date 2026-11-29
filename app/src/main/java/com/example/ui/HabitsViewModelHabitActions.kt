@@ -109,13 +109,17 @@ fun HabitsViewModel.initAchievementObserver() {
                                 "BRONZE" -> streak >= 14
                                 "SILVER" -> streak >= 30
                                 "GOLD" -> streak >= 100
+                                "DIAMOND" -> streak >= 365
                                 "COMP_10" -> stats.totalGlobalCompletions >= 10
                                 "COMP_50" -> stats.totalGlobalCompletions >= 50
                                 "COMP_200" -> stats.totalGlobalCompletions >= 200
                                 "COMP_500" -> stats.totalGlobalCompletions >= 500
+                                "COMP_1000" -> stats.totalGlobalCompletions >= 1000
                                 "PERF_7" -> stats.perfectDaysStreak >= 7
                                 "PERF_30" -> stats.perfectDaysStreak >= 30
                                 "PERF_100" -> stats.perfectDaysStreak >= 100
+                                "PERF_365" -> stats.perfectDaysStreak >= 365
+                                "PERF_1000" -> stats.perfectDaysStreak >= 1000
                                 else -> false
                             }
                         }

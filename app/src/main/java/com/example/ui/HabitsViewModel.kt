@@ -18,27 +18,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-fun SharedPreferences.safeGetString(key: String, def: String): String =
-    try { getString(key, def) ?: def } catch (_: Throwable) { def }
-
-fun SharedPreferences.safeGetInt(key: String, def: Int): Int =
-    try { getInt(key, def) } catch (_: Throwable) {
-        try { getString(key, null)?.toIntOrNull() ?: def } catch (_: Throwable) { def }
-    }
-
-fun SharedPreferences.safeGetBoolean(key: String, def: Boolean): Boolean =
-    try { getBoolean(key, def) } catch (_: Throwable) {
-        try { getString(key, null)?.toBooleanStrictOrNull() ?: def } catch (_: Throwable) { def }
-    }
-
-fun SharedPreferences.safeGetFloat(key: String, def: Float): Float =
-    try { getFloat(key, def) } catch (_: Throwable) {
-        try { getString(key, null)?.toFloatOrNull() ?: def } catch (_: Throwable) { def }
-    }
-
-fun SharedPreferences.safeGetStringSet(key: String, def: Set<String>): Set<String> =
-    try { getStringSet(key, def) ?: def } catch (_: Throwable) { def }
-
 open class HabitsViewModel(application: Application) : AndroidViewModel(application) {
 
     internal val sharedPrefs: SharedPreferences =
@@ -183,6 +162,9 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
     internal val _hasOnboarded = MutableStateFlow(sharedPrefs.safeGetBoolean("has_onboarded", false))
     val hasOnboarded: StateFlow<Boolean> = _hasOnboarded.asStateFlow()
 
+    internal val _showFirstHabitSymbolLegend = MutableStateFlow(false)
+    val showFirstHabitSymbolLegend: StateFlow<Boolean> = _showFirstHabitSymbolLegend.asStateFlow()
+
     internal val _backupFolderUri = MutableStateFlow(sharedPrefs.safeGetString("backup_folder_uri", ""))
     val backupFolderUri: StateFlow<String> = _backupFolderUri.asStateFlow()
 
@@ -227,25 +209,32 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
     internal val _calendarMonthOffset = MutableStateFlow(0)
     val calendarMonthOffset: StateFlow<Int> = _calendarMonthOffset.asStateFlow()
 
+    val dayStartHour: StateFlow<Int> = com.example.data.EffectiveDateHelper.dayStartHourState
+    internal var dayRolloverJob: kotlinx.coroutines.Job? = null
+    internal val _todayDateString = MutableStateFlow(
+        com.example.data.EffectiveDateHelper.todayString(application)
+    )
+    val todayDateString: StateFlow<String> = _todayDateString.asStateFlow()
+    internal var lastForegroundEffectiveToday: String = _todayDateString.value
+    internal var isAppInForeground: Boolean = true
+    internal val _resumeToTodayEvent = MutableStateFlow(0L)
+    val resumeToTodayEvent: StateFlow<Long> = _resumeToTodayEvent.asStateFlow()
+
     // Selected date & week navigation
-    internal val _currentWeekStart = MutableStateFlow(Calendar.getInstance().apply {
-        firstDayOfWeek = Calendar.MONDAY
-        val dayOfWeek = get(Calendar.DAY_OF_WEEK)
-        val daysToSubtract = (dayOfWeek - Calendar.MONDAY + 7) % 7
-        add(Calendar.DAY_OF_YEAR, -daysToSubtract)
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    })
+    internal val _currentWeekStart = MutableStateFlow(
+        com.example.data.EffectiveDateHelper.todayCalendar(application).apply {
+            firstDayOfWeek = Calendar.MONDAY
+            val dayOfWeek = get(Calendar.DAY_OF_WEEK)
+            val daysToSubtract = (dayOfWeek - Calendar.MONDAY + 7) % 7
+            add(Calendar.DAY_OF_YEAR, -daysToSubtract)
+        }
+    )
     val currentWeekStart: StateFlow<Calendar> = _currentWeekStart.asStateFlow()
 
-    internal val _selectedDate = MutableStateFlow(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+    internal val _selectedDate = MutableStateFlow(
+        com.example.data.EffectiveDateHelper.todayString(application)
+    )
     val selectedDate: StateFlow<String> = _selectedDate.asStateFlow()
-
-    // Analytics state
-    internal val _analyticsFilter = MutableStateFlow("WEEK")
-    val analyticsFilter: StateFlow<String> = _analyticsFilter.asStateFlow()
-
-    internal val _analyticsVerlaufOffset = MutableStateFlow(0)
-    val analyticsVerlaufOffset: StateFlow<Int> = _analyticsVerlaufOffset.asStateFlow()
 
     // Heatmap state
     internal val _heatmapMonthOffset = MutableStateFlow(0)
@@ -278,24 +267,24 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
     val allLogs: StateFlow<List<HabitLog>> = repository.allLogs
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val minWeekStartMillis: StateFlow<Long> = combine(allHabits, archivedHabits, allLogs) { habits, arch, logs ->
+    val minWeekStartMillis: StateFlow<Long> = combine(allHabits, archivedHabits, allLogs, todayDateString) { habits, arch, logs, _ ->
         HabitUiEngine.calculateMinWeekStartMillis(habits, arch, logs)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), System.currentTimeMillis())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EffectiveDateHelper.todayEpochMillisNoon(application))
 
-    val minDateStrFlow: StateFlow<String> = combine(allHabits, archivedHabits, allLogs) { habits, arch, logs ->
+    val minDateStrFlow: StateFlow<String> = combine(allHabits, archivedHabits, allLogs, todayDateString) { habits, arch, logs, _ ->
         HabitUiEngine.calculateMinDateStr(habits, arch, logs)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "1970-01-01")
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EffectiveDateHelper.todayString(application))
 
     val minDateStr: StateFlow<String> = minDateStrFlow
 
     val canPrevWeek: StateFlow<Boolean> = combine(currentWeekStart, minWeekStartMillis) { cur, min -> cur.timeInMillis > min }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val canNextWeek: StateFlow<Boolean> = currentWeekStart.map { cur ->
-        val maxCal = Calendar.getInstance().apply {
+    val canNextWeek: StateFlow<Boolean> = combine(currentWeekStart, todayDateString) { cur, _ ->
+        val maxCal = com.example.data.EffectiveDateHelper.todayCalendar(getApplication()).apply {
             firstDayOfWeek = Calendar.MONDAY
             val d = (get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
-            add(Calendar.DAY_OF_YEAR, -d); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, -d)
         }
         cur.timeInMillis < maxCal.timeInMillis
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -304,24 +293,24 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         HabitUiEngine.calculateCurrentWeekDays(s, l)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val formattedDisplayDate: StateFlow<String> = combine(selectedDate, language) { d, l ->
+    val formattedDisplayDate: StateFlow<String> = combine(selectedDate, language, todayDateString) { d, l, _ ->
         HabitUiEngine.formatDisplayDate(d, l)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
-    val todayDateString: StateFlow<String> = MutableStateFlow(
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    ).asStateFlow()
-
-    val todayProgress: StateFlow<Pair<Int, Int>> = combine(allHabits, allLogs, selectedDate) { habits, logs, date ->
+    val todayProgress: StateFlow<Pair<Int, Int>> = combine(allHabits, allLogs, selectedDate, todayDateString) { habits, logs, date, _ ->
         HabitUiEngine.calculateTodayProgress(habits, logs, date)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0 to 0)
 
-    val activeHabitsForSelectedDate: StateFlow<List<Habit>> = combine(allHabits, allLogs, selectedDate) { habits, logs, date ->
+    val activeHabitsForSelectedDate: StateFlow<List<Habit>> = combine(allHabits, allLogs, selectedDate, todayDateString) { habits, logs, date, _ ->
         val loggedIds = logs.filter { it.date == date }.map { it.habitId }.toSet()
-        habits.filter { isHabitActiveOnDate(it, date, logs) || loggedIds.contains(it.id) }
+        habits.filter {
+            isHabitActiveOnDate(it, date, logs) ||
+                HabitScheduleExceptionHelper.isBonusOnDate(it, date) ||
+                loggedIds.contains(it.id)
+        }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val activeHabitUiItemsForSelectedDate: StateFlow<List<HabitUiItem>> = combine(allHabits, allLogs, selectedDate) { habits, logs, date ->
+    val activeHabitUiItemsForSelectedDate: StateFlow<List<HabitUiItem>> = combine(allHabits, allLogs, selectedDate, todayDateString) { habits, logs, date, _ ->
         HabitUiEngine.calculateActiveHabitUiItems(habits, logs, date)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -333,16 +322,16 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         logs.filter { it.date == date }.associateBy { it.habitId }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    val totalStrength: StateFlow<Int> = combine(allHabits, allLogs) { h, l ->
+    val totalStrength: StateFlow<Int> = combine(allHabits, allLogs, todayDateString) { h, l, _ ->
         HabitCalculationEngine.calculateTotalStrength(h, l)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val longestStreakOfAll: StateFlow<Int> = combine(allHabits, allLogs) { h, l ->
+    val longestStreakOfAll: StateFlow<Int> = combine(allHabits, allLogs, todayDateString) { h, l, _ ->
         h.map { HabitCalculationEngine.calculateStreak(it, l).second }.maxOrNull() ?: 0
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val perfectDaysStats: StateFlow<PerfectDaysStats> = combine(allHabits, allLogs, selectedDate) { h, l, d ->
-        HabitCalculationEngine.calculatePerfectDaysStats(h, l, targetDateStr = d)
+    val perfectDaysStats: StateFlow<PerfectDaysStats> = combine(allHabits, allLogs, todayDateString) { h, l, todayStr ->
+        HabitCalculationEngine.calculatePerfectDaysStats(h, l, targetDateStr = todayStr)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PerfectDaysStats())
 
     val profileStats: StateFlow<ProfileStats> = combine(allHabits, allLogs, perfectDaysStats) { h, l, p ->
@@ -350,6 +339,7 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileStats())
 
     init {
+        com.example.data.EffectiveDateHelper.init(getApplication())
         try {
             HabitIconMapping.initSystemAccentColor(getApplication())
             updateAccentColors(_accentColorName.value)
@@ -361,29 +351,35 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         try {
             com.example.data.sync.WebDavAutoSyncObserver.syncImmediatelyIfPending(getApplication())
         } catch (_: Exception) {}
+        viewModelScope.launch {
+            com.example.data.sync.WebDavSyncManager.remoteSyncEvents.collect {
+                reloadSettingsFromPrefs()
+            }
+        }
         try { initObsidianSync() } catch (_: Exception) {}
+        startDayRolloverWatcher()
     }
 
-    val overallCalendarData: StateFlow<OverallCalendarData> = combine(allHabits, allLogs) { h, l ->
+    val overallCalendarData: StateFlow<OverallCalendarData> = combine(allHabits, allLogs, todayDateString) { h, l, _ ->
         HabitStatsEngine.calculateOverallCalendar(h, l)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OverallCalendarData())
 
     val baseHeatmapCalendar: StateFlow<Calendar> = selectedDate.map { dateStr ->
-        val cal = Calendar.getInstance()
+        val cal = com.example.data.EffectiveDateHelper.todayCalendar(application)
         try { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateStr)?.let { cal.time = it } } catch (e: Exception) {}
         cal
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Calendar.getInstance())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.EffectiveDateHelper.todayCalendar(application))
 
     val heatmapMonthCalendar: StateFlow<Calendar> = combine(baseHeatmapCalendar, _heatmapMonthOffset) { base, offset ->
         (base.clone() as Calendar).apply { add(Calendar.MONTH, offset) }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Calendar.getInstance())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.EffectiveDateHelper.todayCalendar(application))
 
     val heatmapCanPrevMonth: StateFlow<Boolean> = combine(heatmapMonthCalendar, allHabits, archivedHabits, allLogs) { m, h, a, l ->
         HabitUiEngine.calculateHeatmapCanPrevMonth(m, h, a, l)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val heatmapCanNextMonth: StateFlow<Boolean> = heatmapMonthCalendar.map { m ->
-        val today = Calendar.getInstance()
+    val heatmapCanNextMonth: StateFlow<Boolean> = combine(heatmapMonthCalendar, todayDateString) { m, _ ->
+        val today = com.example.data.EffectiveDateHelper.todayCalendar(getApplication())
         (m.get(Calendar.MONTH) + m.get(Calendar.YEAR) * 12) < (today.get(Calendar.MONTH) + today.get(Calendar.YEAR) * 12)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
@@ -396,7 +392,7 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         HabitHeatmapEngine.calculateMonthGridData(m, o, h, min)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val heatmapYearGridData: StateFlow<List<List<CalendarGridCellData>>> = combine(overallCalendarData, allHabits, minDateStr) { o, h, min ->
+    val heatmapYearGridData: StateFlow<List<List<CalendarGridCellData>>> = combine(overallCalendarData, allHabits, minDateStr, todayDateString) { o, h, min, _ ->
         HabitHeatmapEngine.calculateYearGridData(o, h, min)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -412,7 +408,7 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         if (sel != null) {
             if (firstDate != null && sel.dateStr < firstDate) null else sel
         } else {
-            val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val todayStr = todayDateString.value
             if (firstDate != null && todayStr < firstDate) null
             else if (mode == "month") mGrid.flatten().filterNotNull().find { it.isToday } ?: mGrid.flatten().filterNotNull().lastOrNull()
             else yGrid.flatten().find { it.isToday } ?: yGrid.flatten().lastOrNull()
@@ -431,19 +427,18 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         HabitUiEngine.calculateStatsDayNamesAndNumbers(l)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val statsScreenData: StateFlow<List<HabitStatModel>> = combine(allHabits, allLogs, heatmapMonthCalendar, language, allFolders) { h, l, m, lang, f ->
+    val statsScreenData: StateFlow<List<HabitStatModel>> = combine(
+        combine(allHabits, allLogs, heatmapMonthCalendar) { h, l, m -> Triple(h, l, m) },
+        combine(language, allFolders, todayDateString) { lang, f, _ -> lang to f }
+    ) { (h, l, m), (lang, f) ->
         HabitStatsEngine.calculateStatsScreenData(h, l, m, lang, f)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val selectedHabitDetailState: StateFlow<HabitDetailUiState?> = combine(_selectedHabitIdForDetail, allHabits, allLogs, language, _calendarMonthOffset) { id, h, l, lang, off ->
-        HabitDetailStatsEngine.calculateHabitDetailUiState(id, h, l, lang, off)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    val habitAnalyticsState: StateFlow<HabitAnalyticsUiState?> = combine(
+    val selectedHabitDetailState: StateFlow<HabitDetailUiState?> = combine(
         combine(_selectedHabitIdForDetail, allHabits, allLogs) { id, h, l -> Triple(id, h, l) },
-        combine(language, _analyticsFilter, _analyticsVerlaufOffset) { lang, f, vOff -> Triple(lang, f, vOff) }
-    ) { (id, h, l), (lang, f, vOff) ->
-        HabitAnalyticsEngine.calculateAnalyticsUiState(id, h, l, lang, f, vOff)
+        combine(language, _calendarMonthOffset, todayDateString) { lang, off, _ -> lang to off }
+    ) { (id, h, l), (lang, off) ->
+        HabitDetailStatsEngine.calculateHabitDetailUiState(id, h, l, lang, off)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Flow Aliases
@@ -469,6 +464,7 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
         _allFolders.value = folders
         com.example.data.FolderStorageHelper.saveFolders(getApplication(), folders)
         HabitWidgetProvider.triggerUpdate(getApplication())
+        com.example.data.sync.WebDavAutoSyncObserver.notifyChange(getApplication())
     }
 
     fun toggleFolderCollapsed(folderId: Int) {
@@ -568,24 +564,11 @@ open class HabitsViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     // Calculation helper delegates
-    fun calculateStreak(habit: Habit, logs: List<HabitLog>, targetDateStr: String? = null): Pair<Int, Int> =
-        HabitCalculationEngine.calculateStreak(habit, logs, targetDateStr)
-
-    fun calculateTotalAchievedValue(habit: Habit, logs: List<HabitLog>): Float =
-        HabitCalculationEngine.calculateTotalAchievedValue(habit, logs)
-
-    fun calculateTotalStrength(habits: List<Habit>, logs: List<HabitLog>): Int =
-        HabitCalculationEngine.calculateTotalStrength(habits, logs)
-
-    fun calculateHabitStrength(habit: Habit, logs: List<HabitLog>, todayStr: String? = null): Int =
-        HabitCalculationEngine.calculateHabitStrength(habit, logs, todayStr)
-
-    fun calculateCompletionRate(habit: Habit, logs: List<HabitLog>, todayStr: String? = null): Int =
-        HabitCalculationEngine.calculateCompletionRate(habit, logs, todayStr)
-
-    fun getCompletedLogsCount(habit: Habit, logs: List<HabitLog>, period: String, referenceTimeMs: Long? = null): Int =
-        HabitCalculationEngine.getCompletedLogsCount(habit, logs, period, referenceTimeMs)
-
-    fun calculatePerfectDaysStats(habits: List<Habit>, logs: List<HabitLog>, targetDateStr: String? = null): PerfectDaysStats =
-        HabitCalculationEngine.calculatePerfectDaysStats(habits, logs, targetDateStr)
+    fun calculateStreak(habit: Habit, logs: List<HabitLog>, targetDateStr: String? = null): Pair<Int, Int> = HabitCalculationEngine.calculateStreak(habit, logs, targetDateStr)
+    fun calculateTotalAchievedValue(habit: Habit, logs: List<HabitLog>): Float = HabitCalculationEngine.calculateTotalAchievedValue(habit, logs)
+    fun calculateTotalStrength(habits: List<Habit>, logs: List<HabitLog>): Int = HabitCalculationEngine.calculateTotalStrength(habits, logs)
+    fun calculateHabitStrength(habit: Habit, logs: List<HabitLog>, todayStr: String? = null): Int = HabitCalculationEngine.calculateHabitStrength(habit, logs, todayStr)
+    fun calculateCompletionRate(habit: Habit, logs: List<HabitLog>, todayStr: String? = null): Int = HabitCalculationEngine.calculateCompletionRate(habit, logs, todayStr)
+    fun getCompletedLogsCount(habit: Habit, logs: List<HabitLog>, period: String, referenceTimeMs: Long? = null): Int = HabitCalculationEngine.getCompletedLogsCount(habit, logs, period, referenceTimeMs)
+    fun calculatePerfectDaysStats(habits: List<Habit>, logs: List<HabitLog>, targetDateStr: String? = null): PerfectDaysStats = HabitCalculationEngine.calculatePerfectDaysStats(habits, logs, targetDateStr)
 }

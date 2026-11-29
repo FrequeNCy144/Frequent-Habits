@@ -17,7 +17,7 @@ object HabitHeatmapEngine {
         minDate: String
     ): List<List<CalendarGridCellData?>> {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val today = sdf.format(Date())
+        val today = com.example.data.EffectiveDateHelper.todayString()
 
         val temp = monthCal.clone() as Calendar
         temp.set(Calendar.DAY_OF_MONTH, 1)
@@ -83,14 +83,10 @@ object HabitHeatmapEngine {
         minDate: String
     ): List<List<CalendarGridCellData>> {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val today = sdf.format(Date())
+        val today = com.example.data.EffectiveDateHelper.todayString()
 
-        val currentCal = Calendar.getInstance().apply {
+        val currentCal = com.example.data.EffectiveDateHelper.todayCalendar().apply {
             firstDayOfWeek = Calendar.MONDAY
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
 
             val dayOfWeek = get(Calendar.DAY_OF_WEEK)
             val daysToSubtract = (dayOfWeek - Calendar.MONDAY + 7) % 7

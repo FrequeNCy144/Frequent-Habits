@@ -16,7 +16,7 @@ class ReviewNotificationReceiver : BroadcastReceiver() {
         val reviewType = intent.getStringExtra("OPEN_REVIEW_TYPE") ?: "MONTHLY"
         val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
 
-        val cal = Calendar.getInstance()
+        val cal = com.example.data.EffectiveDateHelper.todayCalendar(context)
         val currentYear = cal.get(Calendar.YEAR)
         val currentMonth = cal.get(Calendar.MONTH) + 1 // 1-12
 

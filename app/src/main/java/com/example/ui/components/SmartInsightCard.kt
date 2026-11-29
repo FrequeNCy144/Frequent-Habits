@@ -54,15 +54,11 @@ fun SmartInsightCard(
 
     val context = LocalContext.current
 
-    val uniqueLoggedDays = remember(allLogs) {
-        SmartInsightEngine.getUniqueLoggedDaysCount(allLogs)
-    }
-
     if (!SmartInsightEngine.hasUnlockedSmartInsights(allLogs)) {
         return
     }
 
-    val insights = remember(allLogs, habitsWithStats, perfectDaysStats, language, userName, todayDateString, dismissedReviews) {
+    val insights = remember(allLogs, allHabits, habitsWithStats, perfectDaysStats, language, userName, todayDateString, dismissedReviews) {
         SmartInsightEngine.generateInsights(
             context = context,
             allHabits = allHabits,
@@ -167,7 +163,7 @@ fun SmartInsightCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = tr(language, "Smart Insight", "ჭკვიანი ინსაითი", "智能洞察", "Smart Insight"),
+                            text = tr(language, "Smart Insight", "ჭკვიანი ინსაითი", "智能洞察", "Smart Insight", "Smart Insight"),
                             style = MaterialTheme.typography.labelMedium,
                             color = iconColor,
                             fontWeight = FontWeight.Bold

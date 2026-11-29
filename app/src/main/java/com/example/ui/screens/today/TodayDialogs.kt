@@ -1,14 +1,11 @@
 package com.example.ui.screens.today
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
-import com.example.data.Habit
-import com.example.data.HabitFolder
-import com.example.data.HabitUiItem
-import com.example.data.MilestoneReward
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.*
 import com.example.ui.*
+import com.example.ui.components.ScheduleExceptionSheet
 import com.example.ui.components.WidgetAddValueDialog
 import com.example.ui.dialogs.DailyNoteDialog
 import com.example.ui.dialogs.MasterGoalDialog
@@ -49,6 +46,14 @@ fun TodayDialogs(
     onRequestDeleteHabit: (Habit) -> Unit
 ) {
     val allFolders by viewModel.allFolders.collectAsState()
+    val allHabits by viewModel.allHabits.collectAsStateWithLifecycle()
+    val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    var showScheduleExceptionSheet by remember { mutableStateOf(false) }
+
+    val activeExceptionsCountOnDay = remember(allHabits, selectedDate) {
+        allHabits.count { !it.isArchived && HabitScheduleExceptionHelper.hasAnyExceptionOnDate(it, selectedDate) }
+    }
+
     if (showDayOverviewSheet) {
         val eligibleMvHabits = activeHabitUiItemsForSelectedDate.filter { 
             (it.habit.minimalViableValue != null && it.habit.minimalViableValue > 0f) || it.habit.minimalViableText.isNotBlank()
@@ -74,7 +79,33 @@ fun TodayDialogs(
                 onDismissDayOverviewSheet()
                 onStartReorder()
             },
+            activeExceptionsCountOnDay = activeExceptionsCountOnDay,
+            onOpenScheduleExceptions = {
+                onDismissDayOverviewSheet()
+                showScheduleExceptionSheet = true
+            },
             onDismiss = onDismissDayOverviewSheet
+        )
+    }
+
+    if (showScheduleExceptionSheet) {
+        ScheduleExceptionSheet(
+            language = language,
+            accentColor = accentColor,
+            allHabits = allHabits,
+            allLogs = allLogs,
+            initialDate = selectedDate,
+            fixedHabit = null,
+            onAddSwap = { habitId, activeDate, replacedDate ->
+                viewModel.addSwapException(habitId, activeDate, replacedDate)
+            },
+            onAddBonus = { habitId, activeDate ->
+                viewModel.addBonusException(habitId, activeDate)
+            },
+            onRemoveException = { habitId, dateStr ->
+                viewModel.removeScheduleException(habitId, dateStr)
+            },
+            onDismiss = { showScheduleExceptionSheet = false }
         )
     }
 
@@ -83,6 +114,7 @@ fun TodayDialogs(
         val currentUiItem = activeHabitUiItemsForSelectedDate.find { it.habit.id == habit.id }
         val isPausedOnSelectedDate = currentUiItem?.isPaused == true
         val isMinimalViableOnSelectedDate = currentUiItem?.isMinimalViable == true
+        val isExceptionOnSelectedDate = currentUiItem != null && (currentUiItem.isBonusDay || currentUiItem.isSwappedDay)
 
         HabitActionBottomSheet(
             habit = habit,
@@ -115,6 +147,14 @@ fun TodayDialogs(
                 viewModel.updateHabit(habit.copy(folderId = newFolderId))
             },
             onCreateFolderAndMove = onRequestCreateFolder,
+            isExceptionOnSelectedDate = isExceptionOnSelectedDate,
+            isBonusExceptionOnSelectedDate = currentUiItem?.isBonusDay == true,
+            onRemoveExceptionForDate = if (isExceptionOnSelectedDate) {
+                {
+                    viewModel.removeScheduleException(habit.id, selectedDate)
+                    onDismissLongPressAction()
+                }
+            } else null,
             onDismiss = onDismissLongPressAction
         )
     }

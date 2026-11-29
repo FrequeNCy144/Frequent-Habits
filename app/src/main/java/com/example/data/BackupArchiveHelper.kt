@@ -21,32 +21,66 @@ import java.util.zip.ZipOutputStream
  */
 object BackupArchiveHelper {
 
+    private const val KEY_INCLUDE_AUDIOS_IN_BACKUP = "backup_include_audio_files"
+    private const val MAX_JSON_BYTES = 32L * 1024L * 1024L // 32 MB safety cap for JSON payload
+
+    fun isIncludeAudiosInBackup(context: Context): Boolean {
+        val appPrefs = context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+        return when {
+            appPrefs.contains(KEY_INCLUDE_AUDIOS_IN_BACKUP) ->
+                appPrefs.getBoolean(KEY_INCLUDE_AUDIOS_IN_BACKUP, false)
+            prefs.contains(KEY_INCLUDE_AUDIOS_IN_BACKUP) ->
+                prefs.getBoolean(KEY_INCLUDE_AUDIOS_IN_BACKUP, false)
+            else -> false
+        }
+    }
+
+    fun setIncludeAudiosInBackup(context: Context, include: Boolean) {
+        context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_INCLUDE_AUDIOS_IN_BACKUP, include).apply()
+        context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_INCLUDE_AUDIOS_IN_BACKUP, include).apply()
+    }
+
     suspend fun exportBackupToOutputStream(context: Context, outputStream: OutputStream): Boolean = withContext(Dispatchers.IO) {
         try {
             val jsonContent = BackupManager.exportDatabaseToJson(context)
-            val audioFiles = com.example.ui.components.AudioSoundscapeManager.listImportedAudios(context)
+            val includeAudios = isIncludeAudiosInBackup(context)
+            val audioFiles = if (includeAudios) {
+                com.example.ui.components.AudioSoundscapeManager.listImportedAudios(context)
+            } else {
+                emptyList()
+            }
 
-            val zos = ZipOutputStream(outputStream)
-            // 1. Write backup.json
-            zos.putNextEntry(ZipEntry("backup.json"))
-            zos.write(jsonContent.toByteArray(Charsets.UTF_8))
-            zos.closeEntry()
+            ZipOutputStream(outputStream.buffered()).use { zos ->
+                // 1. Write backup.json
+                zos.putNextEntry(ZipEntry("backup.json"))
+                zos.write(jsonContent.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
 
-            // 2. Write custom audio files
-            audioFiles.forEach { aFile ->
-                try {
-                    zos.putNextEntry(ZipEntry("audios/${aFile.name}"))
-                    aFile.inputStream().use { input ->
-                        input.copyTo(zos)
+                // 2. Optionally stream custom audio files in chunks (no full-file RAM buffering)
+                val buffer = ByteArray(65536)
+                audioFiles.forEach { aFile ->
+                    if (aFile.exists() && aFile.isFile && aFile.length() > 0L) {
+                        try {
+                            zos.putNextEntry(ZipEntry("audios/${aFile.name}"))
+                            aFile.inputStream().buffered(65536).use { input ->
+                                var read: Int
+                                while (input.read(buffer).also { read = it } != -1) {
+                                    zos.write(buffer, 0, read)
+                                }
+                            }
+                            zos.closeEntry()
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
                     }
-                    zos.closeEntry()
-                } catch (e: Exception) {
-                    e.printStackTrace()
                 }
             }
-            zos.close()
             true
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
             false
         }
@@ -57,70 +91,177 @@ object BackupArchiveHelper {
     }
 
     suspend fun restoreDatabaseFromInputStreamDetailed(context: Context, inputStream: InputStream): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val lang = context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+            .getString("language", null)
+            ?: context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+                .getString("language", "en")
+            ?: "en"
+
+        var tempFile: File? = null
+        var stagingAudioDir: File? = null
+
         try {
-            val bytes = inputStream.readBytes()
-            if (bytes.isEmpty()) return@withContext Pair(false, "Datei ist leer (0 Bytes)")
+            // 1. Stream upload directly to a temp cache file (never load whole archive into JVM heap)
+            tempFile = File.createTempFile("restore_upload_", ".tmp", context.cacheDir)
+            tempFile.outputStream().buffered(65536).use { out ->
+                val copyBuf = ByteArray(65536)
+                var n: Int
+                while (inputStream.read(copyBuf).also { n = it } != -1) {
+                    out.write(copyBuf, 0, n)
+                }
+            }
+
+            val totalBytes = tempFile.length()
+            if (totalBytes <= 0L) {
+                return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, "EMPTY_FILE"))
+            }
+
+            // 2. Inspect only the first 32 bytes for file magic header
+            val header = ByteArray(minOf(totalBytes, 32L).toInt())
+            tempFile.inputStream().use { fis ->
+                var offset = 0
+                while (offset < header.size) {
+                    val read = fis.read(header, offset, header.size - offset)
+                    if (read <= 0) break
+                    offset += read
+                }
+            }
+
+            if (BackupRestoreValidator.isSqliteDatabase(header)) {
+                return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, "SQLITE_DB"))
+            }
 
             var jsonString: String? = null
+            var hasLoopCsvFiles = false
+            val stagedAudioFiles = mutableListOf<File>()
 
-            // 1. Try reading as ZIP archive
-            try {
-                val zis = ZipInputStream(bytes.inputStream())
-                var entry = zis.nextEntry
-                var hasZipEntries = false
-                val audioDir = File(context.filesDir, "audios")
-                if (!audioDir.exists()) audioDir.mkdirs()
+            if (BackupRestoreValidator.isZipArchive(header)) {
+                val stageDir = File(context.cacheDir, "restore_audios_stage_${System.nanoTime()}").apply { mkdirs() }
+                stagingAudioDir = stageDir
+                val buf = ByteArray(65536)
 
-                while (entry != null) {
-                    hasZipEntries = true
-                    val entryName = entry.name
-                    val isJsonEntry = entryName.equals("backup.json", ignoreCase = true) ||
-                            entryName.endsWith(".json", ignoreCase = true)
+                try {
+                    ZipInputStream(tempFile.inputStream().buffered(65536)).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            val entryName = entry.name
+                            val baseName = File(entryName).name
+                            if (!entry.isDirectory && (baseName.equals("Habits.csv", ignoreCase = true) ||
+                                    baseName.equals("Checkmarks.csv", ignoreCase = true))
+                            ) {
+                                hasLoopCsvFiles = true
+                            }
 
-                    if (isJsonEntry && jsonString == null) {
-                        val baos = ByteArrayOutputStream()
-                        val buf = ByteArray(4096)
-                        var n: Int
-                        while (zis.read(buf).also { n = it } > 0) {
-                            baos.write(buf, 0, n)
-                        }
-                        jsonString = baos.toString(Charsets.UTF_8.name())
-                    } else if (entryName.startsWith("audios/")) {
-                        val audioFileName = entryName.removePrefix("audios/")
-                        if (audioFileName.isNotEmpty()) {
-                            val destFile = File(audioDir, audioFileName)
-                            destFile.outputStream().use { os ->
-                                val buf = ByteArray(4096)
+                            val isPrimaryJson = !entry.isDirectory && entryName.equals("backup.json", ignoreCase = true)
+                            val isFallbackJson = !entry.isDirectory && entryName.endsWith(".json", ignoreCase = true)
+
+                            if (isPrimaryJson || (isFallbackJson && jsonString == null)) {
+                                val baos = ByteArrayOutputStream()
+                                var jsonTotal = 0L
                                 var n: Int
                                 while (zis.read(buf).also { n = it } > 0) {
-                                    os.write(buf, 0, n)
+                                    jsonTotal += n
+                                    if (jsonTotal > MAX_JSON_BYTES) {
+                                        return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, "JSON_TOO_LARGE"))
+                                    }
+                                    baos.write(buf, 0, n)
+                                }
+                                jsonString = baos.toString(Charsets.UTF_8.name())
+                            } else if (!entry.isDirectory && entryName.startsWith("audios/")) {
+                                val safeName = baseName.replace("[/\\\\]".toRegex(), "_")
+                                if (safeName.isNotEmpty() && safeName != "." && safeName != "..") {
+                                    val stagedFile = File(stageDir, safeName)
+                                    stagedFile.outputStream().buffered(65536).use { audioOut ->
+                                        var n: Int
+                                        while (zis.read(buf).also { n = it } > 0) {
+                                            audioOut.write(buf, 0, n)
+                                        }
+                                    }
+                                    if (stagedFile.length() > 0L) {
+                                        stagedAudioFiles.add(stagedFile)
+                                    } else {
+                                        stagedFile.delete()
+                                    }
+                                }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                } catch (oom: OutOfMemoryError) {
+                    System.gc()
+                    return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, "OUT_OF_MEMORY"))
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    return@withContext Pair(
+                        false,
+                        BackupRestoreValidator.localizedError(lang, "CORRUPTED_DATA", e.localizedMessage ?: "ZIP")
+                    )
+                }
+
+                // Release temporary uploaded ZIP immediately before parsing/restoring DB
+                try { tempFile.delete() } catch (_: Throwable) {}
+                tempFile = null
+
+                if (jsonString == null) {
+                    val code = if (hasLoopCsvFiles) "LOOP_ZIP_IMPORT" else "NOT_A_BACKUP"
+                    return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, code))
+                }
+            } else {
+                // Plain JSON check via small prefix before reading file
+                val prefixLen = minOf(totalBytes, 512L).toInt()
+                val prefixBytes = ByteArray(prefixLen)
+                tempFile.inputStream().use { fis ->
+                    var offset = 0
+                    while (offset < prefixLen) {
+                        val read = fis.read(prefixBytes, offset, prefixLen - offset)
+                        if (read <= 0) break
+                        offset += read
+                    }
+                }
+                val prefixStr = String(prefixBytes, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+                if (!prefixStr.startsWith("{") && !prefixStr.startsWith("[")) {
+                    return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, "NOT_A_BACKUP"))
+                }
+                if (totalBytes > MAX_JSON_BYTES) {
+                    return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, "JSON_TOO_LARGE"))
+                }
+                jsonString = tempFile.readText(Charsets.UTF_8).trim().removePrefix("\uFEFF")
+                try { tempFile.delete() } catch (_: Throwable) {}
+                tempFile = null
+            }
+
+            val (success, message) = BackupManager.restoreDatabaseFromJsonDetailed(context, jsonString!!)
+            if (success && stagedAudioFiles.isNotEmpty()) {
+                val audioDir = File(context.filesDir, "audios")
+                if (!audioDir.exists()) audioDir.mkdirs()
+                stagedAudioFiles.forEach { stagedFile ->
+                    try {
+                        val dest = File(audioDir, stagedFile.name)
+                        if (dest.exists()) dest.delete()
+                        if (!stagedFile.renameTo(dest)) {
+                            stagedFile.inputStream().buffered(65536).use { inp ->
+                                dest.outputStream().buffered(65536).use { out ->
+                                    inp.copyTo(out, 65536)
                                 }
                             }
                         }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
                     }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
                 }
-                zis.close()
-                if (!hasZipEntries) jsonString = null
-            } catch (e: Exception) {
-                jsonString = null
             }
-
-            // 2. Fallback to plain JSON string if not a ZIP archive or if ZIP extraction didn't yield jsonString
-            if (jsonString == null) {
-                jsonString = String(bytes, Charsets.UTF_8)
-            }
-
-            val success = BackupManager.restoreDatabaseFromJson(context, jsonString)
-            if (success) {
-                Pair(true, "OK")
-            } else {
-                Pair(false, "Ungültiges JSON-Format")
-            }
-        } catch (e: Exception) {
+            Pair(success, message)
+        } catch (oom: OutOfMemoryError) {
+            System.gc()
+            Pair(false, BackupRestoreValidator.localizedError(lang, "OUT_OF_MEMORY"))
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
-            Pair(false, e.localizedMessage ?: "Wiederherstellungsfehler")
+            Pair(false, BackupRestoreValidator.localizedError(lang, "CORRUPTED_DATA", e.localizedMessage ?: ""))
+        } finally {
+            try { tempFile?.delete() } catch (_: Throwable) {}
+            try { stagingAudioDir?.deleteRecursively() } catch (_: Throwable) {}
         }
     }
 

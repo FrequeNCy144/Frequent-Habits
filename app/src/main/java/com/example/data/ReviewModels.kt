@@ -66,129 +66,8 @@ fun isLogCompleted(log: HabitLog, habit: Habit?): Boolean {
 
 
 
-fun calculateStreakFast(habit: Habit, logs: List<HabitLog>): Pair<Int, Int> {
-    val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
-    val startSdfStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(validStartMillis))
-    val habitLogs = logs.filter { it.habitId == habit.id && it.date >= startSdfStr }
-    if (habitLogs.isEmpty()) return 0 to 0
-
-    val completedDates = habitLogs.filter { log ->
-        com.example.data.isLogCompleted(habit, log) && !log.isPaused
-    }.map { it.date }.toSet()
-
-    if (habit.frequency == "TIMES_WEEKLY") {
-        val targetTimes = habit.specificDays.toIntOrNull() ?: 3
-        val today = java.time.LocalDate.now()
-        val habitStartDate = try {
-            val validStart = if (validStartMillis > 946684800000L) validStartMillis else System.currentTimeMillis()
-            java.time.Instant.ofEpochMilli(validStart)
-                .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        } catch (e: Exception) {
-            today
-        }
-
-        if (habitStartDate.isAfter(today)) return 0 to 0
-
-        val failedDates = habitLogs.filter { it.value == -1f }.map { it.date }.toSet()
-        val pausedDates = habitLogs.filter { it.isPaused }.map { it.date }.toSet()
-        var longestStreak = 0
-        var tempStreak = 0
-        var currDate = habitStartDate
-        val daysSuccessMap = mutableMapOf<java.time.LocalDate, Boolean>()
-
-        while (!currDate.isAfter(today)) {
-            val startOf7Days = currDate.minusDays(6)
-            var completedInWindow = 0
-            var pausedInWindow = 0
-            for (d in 0..6) {
-                val dayStr = startOf7Days.plusDays(d.toLong()).toString()
-                if (pausedDates.contains(dayStr)) {
-                    pausedInWindow++
-                } else if (habit.isNegative) {
-                    if (!failedDates.contains(dayStr)) {
-                        completedInWindow++
-                    }
-                } else {
-                    if (completedDates.contains(dayStr)) completedInWindow++
-                }
-            }
-            val adjustedTarget = (targetTimes - pausedInWindow).coerceAtLeast(1)
-            val isSuccess = completedInWindow >= adjustedTarget
-            daysSuccessMap[currDate] = isSuccess
-
-            if (isSuccess) {
-                tempStreak++
-                if (tempStreak > longestStreak) longestStreak = tempStreak
-            } else {
-                if (currDate != today) {
-                    tempStreak = 0
-                }
-            }
-            currDate = currDate.plusDays(1)
-        }
-
-        var currentStreak = 0
-        val startFrom = if (daysSuccessMap[today] == true) today else today.minusDays(1)
-        var checkDate = startFrom
-        while (!checkDate.isBefore(habitStartDate) && daysSuccessMap[checkDate] == true) {
-            currentStreak++
-            checkDate = checkDate.minusDays(1)
-        }
-
-        return currentStreak to longestStreak
-    }
-
-    val sortedDates = completedDates.sorted()
-    if (sortedDates.isEmpty()) return 0 to 0
-
-    var longest = 0
-    var current = 0
-    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-    val todayStr = sdf.format(java.util.Date())
-    
-    val epochDays = sortedDates.map { 
-        try {
-            java.time.LocalDate.parse(it).toEpochDay().toInt()
-        } catch (e: Exception) {
-            0
-        }
-    }.toSet()
-    
-    if (epochDays.isEmpty()) return 0 to 0
-    
-    val minEpoch = epochDays.minOrNull() ?: 0
-    val maxEpoch = epochDays.maxOrNull() ?: 0
-    
-    var tempCurrent = 0
-    for (epoch in minEpoch..maxEpoch) {
-        if (epochDays.contains(epoch)) {
-            tempCurrent++
-            if (tempCurrent > longest) {
-                longest = tempCurrent
-            }
-        } else {
-            tempCurrent = 0
-        }
-    }
-    
-    val todayEpoch = try {
-        java.time.LocalDate.parse(todayStr).toEpochDay().toInt()
-    } catch (e: Exception) {
-        0
-    }
-    
-    var currentStreak = 0
-    var checkEpoch = todayEpoch
-    if (!epochDays.contains(todayEpoch) && epochDays.contains(todayEpoch - 1)) {
-        checkEpoch = todayEpoch - 1
-    }
-    
-    while (epochDays.contains(checkEpoch)) {
-        currentStreak++
-        checkEpoch--
-    }
-
-    return currentStreak to longest
+fun calculateStreakFast(habit: Habit, logs: List<HabitLog>, targetDateStr: String? = null): Pair<Int, Int> {
+    return HabitCalculationEngine.calculateStreak(habit, logs, targetDateStr = targetDateStr)
 }
 
 data class YearlyReviewData(
@@ -233,11 +112,16 @@ fun getMonthNameLocalized(month: Int, language: String): String {
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"
     )
+    val FrenchMonths = listOf(
+        "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
+        "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"
+    )
     val idx = (month - 1).coerceIn(0, 11)
     return when (language) {
         "de" -> GermanMonths[idx]
         "ka" -> GeorgianMonths[idx]
         "zh" -> ChineseMonths[idx]
+        "fr" -> FrenchMonths[idx]
         else -> EnglishMonths[idx]
     }
 }
@@ -279,10 +163,20 @@ fun getDayOfWeekNameLocalized(dayOfWeek: Int, language: String): String {
         Calendar.SATURDAY to "Saturday",
         Calendar.SUNDAY to "Sunday"
     )
+    val FrenchDays = mapOf(
+        Calendar.MONDAY to "Lundi",
+        Calendar.TUESDAY to "Mardi",
+        Calendar.WEDNESDAY to "Mercredi",
+        Calendar.THURSDAY to "Jeudi",
+        Calendar.FRIDAY to "Vendredi",
+        Calendar.SATURDAY to "Samedi",
+        Calendar.SUNDAY to "Dimanche"
+    )
     return when (language) {
         "de" -> GermanDays[dayOfWeek] ?: "Montag"
         "ka" -> GeorgianDays[dayOfWeek] ?: "ორშაბათი"
         "zh" -> ChineseDays[dayOfWeek] ?: "周一"
+        "fr" -> FrenchDays[dayOfWeek] ?: "Lundi"
         else -> EnglishDays[dayOfWeek] ?: "Monday"
     }
 }

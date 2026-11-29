@@ -1,13 +1,10 @@
 package com.example.data
 
-import kotlinx.coroutines.flow.*
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.roundToInt
 
 object HabitCalculationEngine {
 
@@ -47,17 +44,16 @@ object HabitCalculationEngine {
         } else if (habit.createdAt > 946684800000L) {
             habit.createdAt
         } else {
-            System.currentTimeMillis()
+            EffectiveDateHelper.todayEpochMillisNoon()
         }
         val startSdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val startSdfStr = startSdf.format(Date(validStartMillis))
 
         val targetMaxDateStr = targetDateStr ?: "9999-12-31"
         val habitLogs = logs.filter { it.habitId == habit.id && it.date >= startSdfStr && it.date <= targetMaxDateStr }
-        if (habitLogs.isEmpty() && !habit.isNegative) return 0 to 0
+        if (habitLogs.isEmpty()) return 0 to 0
 
         val completedDates = mutableSetOf<String>()
-        val loggedDates = mutableSetOf<String>()
         val pausedDates = mutableSetOf<String>()
         val failedDates = mutableSetOf<String>()
         habitLogs.forEach { log ->
@@ -70,9 +66,6 @@ object HabitCalculationEngine {
             val isCompleted = isLogCompleted(habit, log)
             if (isCompleted && !log.isPaused) {
                 completedDates.add(log.date)
-            }
-            if (!log.isPaused) {
-                loggedDates.add(log.date)
             }
         }
 
@@ -89,9 +82,7 @@ object HabitCalculationEngine {
             return periodicResult
         }
 
-        if (habit.isNegative && loggedDates.isEmpty() && validStartMillis >= System.currentTimeMillis()) return 0 to 0
-
-        val actualTodayEpoch = millisToEpochDays(System.currentTimeMillis())
+        val actualTodayEpoch = EffectiveDateHelper.todayEpochDay().toInt()
         val targetEpoch = if (targetDateStr != null) dateToEpochDaysFast(targetDateStr) else actualTodayEpoch
         val todayEpoch = targetEpoch.coerceAtMost(actualTodayEpoch)
         val startEpoch = millisToEpochDays(validStartMillis)
@@ -99,7 +90,6 @@ object HabitCalculationEngine {
         if (startEpoch > todayEpoch) return 0 to 0
 
         val completedEpochDays = completedDates.map { dateToEpochDaysFast(it) }.toSet()
-        val loggedEpochDays = loggedDates.map { dateToEpochDaysFast(it) }.toSet()
         val pausedEpochDays = pausedDates.map { dateToEpochDaysFast(it) }.toSet()
 
         val getDayStr = { ep: Int ->
@@ -112,14 +102,16 @@ object HabitCalculationEngine {
 
         for (d in startEpoch..todayEpoch) {
             val dStr = getDayStr(d)
-            if (!isHabitActiveOnDate(habit, dStr) || pausedEpochDays.contains(d)) {
+            val isScheduled = isHabitActiveOnDate(habit, dStr, habitLogs)
+            val isBonus = !isScheduled && HabitScheduleExceptionHelper.isBonusOnDate(habit, dStr)
+            if ((!isScheduled && !isBonus) || pausedEpochDays.contains(d)) {
                 continue
             }
 
-            val successful = if (habit.isNegative) {
-                !loggedEpochDays.contains(d) || completedEpochDays.contains(d)
-            } else {
-                completedEpochDays.contains(d)
+            val successful = completedEpochDays.contains(d)
+
+            if (isBonus && !successful) {
+                continue
             }
 
             if (successful) {
@@ -137,15 +129,19 @@ object HabitCalculationEngine {
 
         while (continueChecking && cursor >= startEpoch) {
             val dStr = getDayStr(cursor)
-            if (!isHabitActiveOnDate(habit, dStr) || pausedEpochDays.contains(cursor)) {
+            val isScheduled = isHabitActiveOnDate(habit, dStr, habitLogs)
+            val isBonus = !isScheduled && HabitScheduleExceptionHelper.isBonusOnDate(habit, dStr)
+            if ((!isScheduled && !isBonus) || pausedEpochDays.contains(cursor)) {
                 cursor--
                 continue
             }
 
-            val successful = if (habit.isNegative) {
-                !loggedEpochDays.contains(cursor) || completedEpochDays.contains(cursor)
-            } else {
-                completedEpochDays.contains(cursor)
+            val successful = completedEpochDays.contains(cursor)
+
+            if (isBonus) {
+                if (successful) currentStreak++
+                cursor--
+                continue
             }
 
             if (successful) {
@@ -153,22 +149,22 @@ object HabitCalculationEngine {
                 cursor--
             } else {
                 if (cursor == todayEpoch) {
-                    // Check yesterday (and skip inactive days)
+                    // Check yesterday (and skip inactive / uncompleted bonus days)
                     var prev = cursor - 1
                     var prevStr = getDayStr(prev)
-                    while (prev >= startEpoch && (!isHabitActiveOnDate(habit, prevStr) || pausedEpochDays.contains(prev))) {
+                    while (prev >= startEpoch) {
+                        val prevSched = isHabitActiveOnDate(habit, prevStr, habitLogs)
+                        val prevBonusDone = !prevSched && HabitScheduleExceptionHelper.isBonusOnDate(habit, prevStr) &&
+                            completedEpochDays.contains(prev)
+                        if ((prevSched || prevBonusDone) && !pausedEpochDays.contains(prev)) break
                         prev--
                         if (prev >= startEpoch) {
                             prevStr = getDayStr(prev)
                         }
                     }
-                    
+
                     val yesterdaySuccessful = if (prev >= startEpoch) {
-                        if (habit.isNegative) {
-                            !loggedEpochDays.contains(prev) || completedEpochDays.contains(prev)
-                        } else {
-                            completedEpochDays.contains(prev)
-                        }
+                        completedEpochDays.contains(prev)
                     } else {
                         false
                     }
@@ -206,126 +202,8 @@ object HabitCalculationEngine {
         return HabitCompletionCalculators.getCompletedLogsCount(habit, logs, period, referenceTimeMs)
     }
 
-    // Helper functions for dates
-    private fun getTodayDateString(): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        return sdf.format(Date())
-    }
-
     fun calculatePerfectDaysStats(habits: List<Habit>, logs: List<HabitLog>, targetDateStr: String? = null): PerfectDaysStats {
-        if (habits.isEmpty()) return PerfectDaysStats(0, 0, 0, 0)
-
-        val actualTodayEpoch = millisToEpochDays(System.currentTimeMillis())
-        val targetEpoch = if (targetDateStr != null) dateToEpochDaysFast(targetDateStr) else actualTodayEpoch
-        val todayEpoch = targetEpoch.coerceAtMost(actualTodayEpoch)
-        
-        // Oldest start epoch
-        var oldestStartEpoch = todayEpoch
-        habits.forEach { habit ->
-            val validStartMillis = if (habit.startDate > 946684800000L) {
-                habit.startDate
-            } else if (habit.createdAt > 946684800000L) {
-                habit.createdAt
-            } else {
-                System.currentTimeMillis()
-            }
-            val startEpoch = millisToEpochDays(validStartMillis)
-            if (startEpoch < oldestStartEpoch) {
-                oldestStartEpoch = startEpoch
-            }
-        }
-
-
-        if (oldestStartEpoch > todayEpoch) return PerfectDaysStats(0, 0, 0, 0)
-
-        // Pre-group logs by date for fast lookup
-        val logsByDateAndHabit = logs.groupBy { it.date }.mapValues { entry ->
-            entry.value.associateBy { it.habitId }
-        }
-
-        var totalPerfectDays = 0
-        var perfectDaysStreak = 0
-        var currentPerfectStreak = 0
-
-        var totalCompletedCompletions = 0
-        var totalPossibleCompletions = 0
-
-        for (epochDay in oldestStartEpoch..todayEpoch) {
-            val date = java.time.LocalDate.ofEpochDay(epochDay.toLong())
-            val dateStr = String.format(Locale.US, "%04d-%02d-%02d", date.year, date.monthValue, date.dayOfMonth)
-            val dateMillis = date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-
-            val activeHabits = habits.filter { habit ->
-                isHabitActiveOnDate(habit, dateStr)
-            }
-
-            if (activeHabits.isEmpty()) {
-                continue
-            }
-
-            val dayLogs = logsByDateAndHabit[dateStr] ?: emptyMap()
-            var allCompletedThisDay = true
-            var checkedAnyOnDay = false
-
-            activeHabits.forEach { habit ->
-                if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
-                    return@forEach
-                }
-                val log = dayLogs[habit.id]
-                val isPaused = log != null && log.isPaused
-                if (!isPaused) {
-                    checkedAnyOnDay = true
-                    totalPossibleCompletions++
-                    val successful = if (log != null) {
-                        when (log.value) {
-                            -1f -> false
-                            -2f -> true
-                            else -> {
-                                if (habit.type == "BINARY") {
-                                    if (habit.isNegative) false else true
-                                } else {
-                                    if (habit.isNegative) log.value < habit.targetValue else log.value >= habit.targetValue
-                                }
-                            }
-                        }
-                    } else {
-                        habit.isNegative
-                    }
-
-                    if (successful) {
-                        totalCompletedCompletions++
-                    } else {
-                        allCompletedThisDay = false
-                    }
-                }
-            }
-
-            if (checkedAnyOnDay && allCompletedThisDay) {
-                totalPerfectDays++
-                currentPerfectStreak++
-                if (currentPerfectStreak > perfectDaysStreak) {
-                    perfectDaysStreak = currentPerfectStreak
-                }
-            } else if (checkedAnyOnDay) {
-                if (epochDay < actualTodayEpoch) {
-                    currentPerfectStreak = 0
-                }
-            }
-        }
-
-        val completionRate = if (totalPossibleCompletions > 0) {
-            (totalCompletedCompletions.toFloat() / totalPossibleCompletions.toFloat() * 100).toInt().coerceIn(0, 100)
-        } else {
-            0
-        }
-
-        return PerfectDaysStats(
-            totalPerfectDays = totalPerfectDays,
-            perfectDaysStreak = perfectDaysStreak,
-            currentStreak = currentPerfectStreak,
-            totalCompletedHabits = totalCompletedCompletions,
-            totalCompletionRate = completionRate
-        )
+        return StreakCalculator.calculate(habits, logs, targetDateStr = targetDateStr)
     }
 
     fun calculateTotalAchievedValue(habit: Habit, logs: List<HabitLog>): Float {
@@ -342,38 +220,4 @@ object HabitCalculationEngine {
     fun isGoalTargetReached(habit: Habit, logs: List<HabitLog>): Boolean {
         return ChallengeCalculationEngine.isGoalTargetReached(habit, logs)
     }
-
-    private val dateToMillisCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
-
-    private fun parseDateStringToMillis(dateStr: String): Long {
-        return dateToMillisCache.getOrPut(dateStr) {
-            try {
-                val parts = dateStr.split("-")
-                if (parts.size == 3) {
-                    val year = parts[0].toInt()
-                    val month = parts[1].toInt()
-                    val day = parts[2].toInt()
-                    val localDate = java.time.LocalDate.of(year, month, day)
-                    localDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                } else {
-                    System.currentTimeMillis()
-                }
-            } catch (e: Exception) {
-                try {
-                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                    sdf.parse(dateStr)?.time ?: System.currentTimeMillis()
-                } catch (ex: Exception) {
-                    System.currentTimeMillis()
-                }
-            }
-        }
-    }
-
-    // Achievement Unlocked Popup State
-    private val achievementQueue = MutableStateFlow<List<com.example.data.UnlockedAchievementInfo>>(emptyList())
-    private val _newlyUnlockedAchievement = MutableStateFlow<com.example.data.UnlockedAchievementInfo?>(null)
-    val newlyUnlockedAchievement: StateFlow<com.example.data.UnlockedAchievementInfo?> = _newlyUnlockedAchievement.asStateFlow()
-
-    private var knownUnlockedAchievementIds: MutableSet<String>? = null
-
 }

@@ -101,7 +101,9 @@ fun WidgetAddValueDialog(
 
         var timerDurationSeconds by remember(habitId) { mutableIntStateOf(defaultSeconds) }
         var manualInputValue by remember(habitId, currentValue) {
-            val initVal = if (currentValue > 0f) {
+            val initVal = if (habit.isNegative && currentValue == -2f) {
+                "0"
+            } else if (currentValue > 0f) {
                 if (currentValue % 1f == 0f) currentValue.toInt().toString() else currentValue.toString()
             } else {
                 val inc = habit.clickIncrement

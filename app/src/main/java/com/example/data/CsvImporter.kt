@@ -23,10 +23,17 @@ data class ImportedHabitData(
     val category: String = "Importiert",
     val icon: String = "sparkle",
     val color: String = "purple",
+    val isNegative: Boolean = false,
     val type: String = "BINARY", // "BINARY" or "NUMBER"
     val unit: String = "",
     val targetValue: Float = 1.0f,
     val frequency: String = "DAILY",
+    val specificDays: String = "",
+    val isArchived: Boolean = false,
+    val clickIncrement: Float = 1.0f,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 18,
+    val reminderMinute: Int = 0,
     val logs: List<ImportedLogData> = emptyList()
 )
 
@@ -41,7 +48,7 @@ data class CsvImportPreview(
 object CsvImporter {
 
     /**
-     * Reads a file from Uri (either CSV or ZIP) and analyzes its structure to generate an Import Preview.
+     * Reads a file from Uri (CSV, ZIP, or SQLite .db) and analyzes its structure to generate an Import Preview.
      */
     suspend fun analyzeFile(context: Context, uri: Uri): CsvImportPreview = withContext(Dispatchers.IO) {
         try {
@@ -49,10 +56,18 @@ object CsvImporter {
             val mimeType = contentResolver.getType(uri) ?: ""
             val fileName = getFileNameFromUri(context, uri).lowercase(Locale.ROOT)
 
-            if (fileName.endsWith(".zip") || mimeType.contains("zip")) {
-                return@withContext parseZipFile(context, uri)
-            } else {
-                return@withContext parseSingleCsvFile(context, uri)
+            val headerBytes = ByteArray(16)
+            val bytesRead = contentResolver.openInputStream(uri)?.use { it.read(headerBytes) } ?: 0
+            val hasSqliteHeader = bytesRead == 16 && BackupRestoreValidator.isSqliteDatabase(headerBytes)
+            val hasZipHeader = bytesRead >= 4 && BackupRestoreValidator.isZipArchive(headerBytes)
+
+            when {
+                hasSqliteHeader || fileName.endsWith(".db") || fileName.endsWith(".sqlite") || mimeType.contains("sqlite") ->
+                    LoopHabitImporter.parseLoopSqliteDatabase(context, uri)
+                hasZipHeader || fileName.endsWith(".zip") || mimeType.contains("zip") ->
+                    parseZipFile(context, uri)
+                else ->
+                    parseSingleCsvFile(context, uri)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -78,73 +93,62 @@ object CsvImporter {
         val db = AppDatabase.getDatabase(context)
 
         try {
-            if (replaceExisting) {
-                db.habitDao().clearAllLogs()
-                db.habitDao().clearAllHabits()
-            }
-
-            val existingHabits = db.habitDao().getAllHabitsRaw()
-            val existingNamesMap = existingHabits.associateBy { it.name.trim().lowercase(Locale.ROOT) }
-
-            for ((idx, importedHabit) in preview.habits.withIndex()) {
-                val normalizedName = importedHabit.name.trim().lowercase(Locale.ROOT)
-                val habitId: Int
-
-                val existing = existingNamesMap[normalizedName]
-                if (existing != null && !replaceExisting) {
-                    habitId = existing.id
-                } else {
-                    var earliestDateMillis = System.currentTimeMillis()
-                    if (importedHabit.logs.isNotEmpty()) {
-                        try {
-                            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                            var oldestDateStr = importedHabit.logs.first().date
-                            for (log in importedHabit.logs) {
-                                if (log.date < oldestDateStr) {
-                                    oldestDateStr = log.date
-                                }
-                            }
-                            val d = sdf.parse(oldestDateStr)
-                            if (d != null && d.time < earliestDateMillis) {
-                                earliestDateMillis = d.time
-                            }
-                        } catch (e: Exception) {
-                            e.printStackTrace()
+            val now = System.currentTimeMillis()
+            val prepared = preview.habits.mapIndexed { idx, importedHabit ->
+                var earliestDateMillis = EffectiveDateHelper.todayEpochMillisNoon()
+                if (importedHabit.logs.isNotEmpty()) {
+                    try {
+                        val oldestDateStr = importedHabit.logs.minOf { it.date }
+                        val parsedLocal = java.time.LocalDate.parse(oldestDateStr)
+                        val noonMillis = EffectiveDateHelper.dateToEpochMillisNoon(parsedLocal)
+                        if (noonMillis < earliestDateMillis) {
+                            earliestDateMillis = noonMillis
                         }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
                     }
-
-                    val habit = Habit(
-                        name = importedHabit.name.trim(),
-                        description = importedHabit.description,
-                        category = importedHabit.category,
-                        icon = importedHabit.icon.ifBlank { "sparkle" },
-                        color = importedHabit.color.ifBlank { getRandomColorName(idx) },
-                        type = if (importedHabit.type.contains("NUMBER") || importedHabit.type.contains("NUMERIC")) "NUMBER" else "BINARY",
-                        unit = importedHabit.unit,
-                        targetValue = if (importedHabit.targetValue > 0) importedHabit.targetValue else 1.0f,
-                        frequency = importedHabit.frequency.ifBlank { "DAILY" },
-                        sortOrder = idx,
-                        startDate = earliestDateMillis,
-                        createdAt = earliestDateMillis
-                    )
-                    habitId = db.habitDao().insertHabit(habit).toInt()
                 }
 
-                // Insert logs for this habit
-                val logsToInsert = importedHabit.logs.map { logData ->
+                val finalType = if (importedHabit.type.contains("NUMBER") || importedHabit.type.contains("NUMERIC")) "NUMBER" else "BINARY"
+                val habit = Habit(
+                    name = importedHabit.name.trim(),
+                    description = importedHabit.description,
+                    category = importedHabit.category,
+                    icon = importedHabit.icon.ifBlank { "sparkle" },
+                    color = importedHabit.color.ifBlank { getRandomColorName(idx) },
+                    isNegative = importedHabit.isNegative,
+                    type = finalType,
+                    unit = if (finalType == "NUMBER") importedHabit.unit else "",
+                    targetValue = if (finalType == "NUMBER" && importedHabit.targetValue > 0f) importedHabit.targetValue else 1.0f,
+                    clickIncrement = if (finalType == "NUMBER" && importedHabit.clickIncrement > 0f) importedHabit.clickIncrement else 1.0f,
+                    frequency = importedHabit.frequency.ifBlank { "DAILY" },
+                    specificDays = importedHabit.specificDays,
+                    isArchived = importedHabit.isArchived,
+                    reminderEnabled = importedHabit.reminderEnabled,
+                    reminderHour = importedHabit.reminderHour,
+                    reminderMinute = importedHabit.reminderMinute,
+                    sortOrder = idx,
+                    startDate = earliestDateMillis,
+                    createdAt = earliestDateMillis,
+                    syncUuid = UUID.randomUUID().toString()
+                )
+                val logs = importedHabit.logs.map { logData ->
+                    val normalizedValue = when {
+                        logData.isPaused -> 0f
+                        finalType == "BINARY" && logData.value > 0f -> -2f
+                        else -> logData.value
+                    }
                     HabitLog(
-                        habitId = habitId,
+                        habitId = 0,
                         date = logData.date,
-                        value = logData.value,
+                        value = normalizedValue,
                         isPaused = logData.isPaused,
-                        timestamp = System.currentTimeMillis()
+                        timestamp = now
                     )
                 }
-
-                for (log in logsToInsert) {
-                    db.habitDao().insertLog(log)
-                }
+                habit to logs
             }
+            db.habitDao().importHabitsAndLogsTransaction(prepared, replaceExisting)
             true
         } catch (e: Exception) {
             e.printStackTrace()
@@ -258,128 +262,7 @@ object CsvImporter {
     private fun parseLoopZipData(
         habitsLines: List<List<String>>,
         checkmarkFiles: Map<String, List<List<String>>>
-    ): CsvImportPreview {
-        if (habitsLines.isEmpty()) {
-            return CsvImportPreview("Loop Habit Tracker", emptyList(), 0, "-")
-        }
-
-        val header = habitsLines.first().map { it.trim().lowercase(Locale.ROOT) }
-        val nameIdx = header.indexOfFirst { it.contains("name") }.coerceAtLeast(0)
-        val typeIdx = header.indexOfFirst { it.contains("type") }
-        val descIdx = header.indexOfFirst { it.contains("description") || it.contains("question") }
-        val colorIdx = header.indexOfFirst { it.contains("color") }
-        val unitIdx = header.indexOfFirst { it.contains("unit") }
-        val targetIdx = header.indexOfFirst { it.contains("target") && it.contains("value") }
-
-        val habitsList = mutableListOf<ImportedHabitData>()
-        var totalLogs = 0
-        val allDates = mutableSetOf<String>()
-
-        // Look for combined Checkmarks.csv
-        val combinedCheckmarks = checkmarkFiles["Checkmarks.csv"] ?: checkmarkFiles["checkmarks.csv"]
-
-        for (rowIdx in 1 until habitsLines.size) {
-            val row = habitsLines[rowIdx]
-            if (row.size <= nameIdx) continue
-
-            val name = row[nameIdx].trim()
-            if (name.isBlank()) continue
-
-            val rawType = if (typeIdx in 0 until row.size) row[typeIdx] else "0"
-            val isNumeric = rawType == "1" || rawType.lowercase(Locale.ROOT).contains("num")
-
-            val desc = if (descIdx in 0 until row.size) row[descIdx].trim() else ""
-            val colorHex = if (colorIdx in 0 until row.size) row[colorIdx].trim() else ""
-            val unit = if (unitIdx in 0 until row.size) row[unitIdx].trim() else ""
-            val targetVal = if (targetIdx in 0 until row.size) row[targetIdx].toFloatOrNull() ?: 1f else 1f
-
-            val habitColor = mapHexToColorName(colorHex, rowIdx)
-            val logs = mutableListOf<ImportedLogData>()
-
-            // Try to find checkmarks for this habit
-            if (combinedCheckmarks != null && combinedCheckmarks.isNotEmpty()) {
-                val checkHeader = combinedCheckmarks.first().map { it.trim().lowercase(Locale.ROOT) }
-                val habitColIdx = checkHeader.indexOfFirst { it == name.lowercase(Locale.ROOT) || it.contains(name.lowercase(Locale.ROOT)) }
-
-                if (habitColIdx != -1) {
-                    for (cRowIdx in 1 until combinedCheckmarks.size) {
-                        val cRow = combinedCheckmarks[cRowIdx]
-                        if (cRow.size > habitColIdx) {
-                            val normDate = normalizeDate(cRow[0])
-                            if (normDate != null) {
-                                val rawVal = cRow[habitColIdx].trim()
-                                val floatVal = if (isNumeric) {
-                                    val num = rawVal.toFloatOrNull() ?: 0f
-                                    if (num > 100f) num / 1000f else num // Loop stores numbers x 1000
-                                } else {
-                                    parseLogValue(rawVal)
-                                }
-
-                                if (floatVal != 0f) {
-                                    logs.add(ImportedLogData(normDate, floatVal, isPaused = rawVal == "3"))
-                                    allDates.add(normDate)
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Check for individual file <Name>.csv or Habit_<Idx>.csv or Folder
-                val safeName = name.lowercase(Locale.ROOT).replace(" ", "").replace("_", "")
-                val matchFile = checkmarkFiles.entries.find { (k, _) ->
-                    val cleanK = k.lowercase(Locale.ROOT).replace(" ", "").replace("_", "")
-                    cleanK.contains(safeName) || cleanK.contains("habit${rowIdx}")
-                }?.value
-
-                if (matchFile != null && matchFile.isNotEmpty()) {
-                    val firstRow = matchFile[0]
-                    val hasHeader = firstRow.isNotEmpty() && normalizeDate(firstRow[0]) == null
-                    val startIndex = if (hasHeader) 1 else 0
-
-                    for (cRowIdx in startIndex until matchFile.size) {
-                        val cRow = matchFile[cRowIdx]
-                        if (cRow.size >= 2) {
-                            val normDate = normalizeDate(cRow[0])
-                            if (normDate != null) {
-                                val rawVal = cRow[1].trim()
-                                val floatVal = if (isNumeric) {
-                                    val num = rawVal.toFloatOrNull() ?: 0f
-                                    if (num > 100f) num / 1000f else num
-                                } else {
-                                    parseLogValue(rawVal)
-                                }
-
-                                if (floatVal != 0f) {
-                                    logs.add(ImportedLogData(normDate, floatVal, isPaused = rawVal == "3"))
-                                    allDates.add(normDate)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            habitsList.add(
-                ImportedHabitData(
-                    name = name,
-                    description = desc,
-                    color = habitColor,
-                    type = if (isNumeric) "NUMBER" else "BINARY",
-                    unit = unit,
-                    targetValue = targetVal,
-                    logs = logs
-                )
-            )
-            totalLogs += logs.size
-        }
-
-        return CsvImportPreview(
-            sourceName = "Loop Habit Tracker (ZIP Export)",
-            habits = habitsList,
-            totalLogsCount = totalLogs,
-            dateRange = formatDateRange(allDates)
-        )
-    }
+    ): CsvImportPreview = LoopHabitImporter.parseLoopZipData(habitsLines, checkmarkFiles)
 
     // ----------------------------------------------------------------------------------
     // SINGLE CSV PARSER (HABITBULL / LOOP HABITS.CSV / GENERIC MATRICES)
@@ -409,7 +292,7 @@ object CsvImporter {
         }
 
         // 1. Is this a Loop Habits.csv?
-        if (headerLower.any { it.contains("position") } && headerLower.any { it.contains("frequency") }) {
+        if (LoopHabitImporter.isLoopHabitsCsvHeader(headerLower)) {
             return parseLoopZipData(lines, emptyMap())
         }
 

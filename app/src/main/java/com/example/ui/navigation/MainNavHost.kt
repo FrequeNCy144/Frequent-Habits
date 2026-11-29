@@ -150,8 +150,7 @@ fun MainNavHost(
                     }
                 },
                 onOpenSettings = { subpage ->
-                    val dest = if (subpage != null) "MORE?subpage=$subpage" else "MORE"
-                    navController.navigate(dest) {
+                    navController.navigate("MORE?subpage=$subpage") {
                         launchSingleTop = true
                     }
                 },
@@ -165,7 +164,6 @@ fun MainNavHost(
             )
         }
         composable("CREATE") {
-            val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
             val allFolders by viewModel.allFolders.collectAsStateWithLifecycle()
             val allMilestoneRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle(initialValue = emptyList())
             val habitMilestones = remember(editingHabit?.id, allMilestoneRewards) {
@@ -177,7 +175,6 @@ fun MainNavHost(
             }
             CreateHabitScreen(
                 language = language,
-                accentColor = accentColor,
                 editingHabit = editingHabit,
                 initialMilestoneRewards = habitMilestones,
                 activeHabits = allHabitsForPopup.filter { !it.isArchived },
@@ -187,7 +184,7 @@ fun MainNavHost(
                     onSetEditingHabit(null)
                     navController.popBackStack()
                 },
-                onSave = { name, isNeg, cat, icon, color, type, unit, target, clickIncrement, freq, start, specDays, remEnabled, remHour, remMin, customReminders, description, milestoneRewards, minViableValue, minViableText, why, stackedOnHabitId, isFinishable, totalTargetValue, difficulty, folderId, challengeMode, challengeSuccessRate, isAggregateSum ->
+                onSave = { name, isNeg, cat, icon, color, type, unit, target, clickIncrement, longPressIncrement, freq, start, specDays, remEnabled, remHour, remMin, customReminders, description, milestoneRewards, minViableValue, minViableText, why, stackedOnHabitId, isFinishable, totalTargetValue, difficulty, folderId, challengeMode, challengeSuccessRate, isAggregateSum ->
                     if (editingHabit != null) {
                         val updated = editingHabit.copy(
                             name = name,
@@ -199,6 +196,7 @@ fun MainNavHost(
                             unit = unit,
                             targetValue = target,
                             clickIncrement = clickIncrement,
+                            longPressIncrement = longPressIncrement,
                             frequency = freq,
                             startDate = start,
                             specificDays = specDays,
@@ -227,7 +225,7 @@ fun MainNavHost(
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
-                        viewModel.addHabit(name, cat, icon, color, isNeg, type, unit, target, freq, start, specDays, remEnabled, remHour, remMin, customReminders, description, clickIncrement, milestoneRewards, minViableValue, minViableText, why, stackedOnHabitId, isFinishable, totalTargetValue, difficulty, folderId, challengeMode, challengeSuccessRate, isAggregateSum)
+                        viewModel.addHabit(name, cat, icon, color, isNeg, type, unit, target, freq, start, specDays, remEnabled, remHour, remMin, customReminders, description, clickIncrement, longPressIncrement, milestoneRewards, minViableValue, minViableText, why, stackedOnHabitId, isFinishable, totalTargetValue, difficulty, folderId, challengeMode, challengeSuccessRate, isAggregateSum)
                         Toast.makeText(
                             context,
                             tr(language, "Gewohnheit hinzugefügt!", "ჩვევა დაემატა!", "习惯已添加！", "Habit added!"),

@@ -7,11 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.BroadcastReceiver
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import com.example.data.AppDatabase
@@ -21,8 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.text.SimpleDateFormat
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 
 class HabitWidgetProvider : AppWidgetProvider() {
 
@@ -37,6 +33,16 @@ class HabitWidgetProvider : AppWidgetProvider() {
         updateAllWidgets(context, appWidgetManager, appWidgetIds, pendingResult)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { initializedWidgetLayouts.remove(it) }
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        initializedWidgetLayouts.clear()
+    }
+
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -45,7 +51,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         val pendingResult = goAsync()
-        updateAllWidgets(context, appWidgetManager, intArrayOf(appWidgetId), pendingResult, isFullUpdate = false)
+        updateAllWidgets(context, appWidgetManager, intArrayOf(appWidgetId), pendingResult, isFullUpdate = true)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -56,10 +62,11 @@ class HabitWidgetProvider : AppWidgetProvider() {
         if (action == ACTION_UPDATE_HABITS) {
             com.example.widget.WidgetAlarmHelper.scheduleNextMidnightAlarm(context)
             val pendingResult = goAsync()
+            val fullUpdate = intent.getBooleanExtra(EXTRA_FULL_UPDATE, false)
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val componentName = ComponentName(context, HabitWidgetProvider::class.java)
             val ids = appWidgetManager.getAppWidgetIds(componentName)
-            updateAllWidgets(context, appWidgetManager, ids, pendingResult, isFullUpdate = false)
+            updateAllWidgets(context, appWidgetManager, ids, pendingResult, isFullUpdate = fullUpdate)
         } else if (action in listOf(
                 Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
                 Intent.ACTION_BOOT_COMPLETED, "android.intent.action.MY_PACKAGE_REPLACED",
@@ -92,7 +99,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        performToggleHabit(context, habitId)
+                        HabitWidgetActions.performToggleHabit(context, habitId)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     } finally {
@@ -107,7 +114,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        performDeltaHabit(context, habitId, delta)
+                        HabitWidgetActions.performDeltaHabit(context, habitId, delta)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     } finally {
@@ -133,7 +140,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        performToggleHabit(context, habitId)
+                        HabitWidgetActions.performToggleHabit(context, habitId)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     } finally {
@@ -144,7 +151,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        performDeltaHabit(context, habitId, delta)
+                        HabitWidgetActions.performDeltaHabit(context, habitId, delta)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     } finally {
@@ -177,7 +184,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                     val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
-                            performToggleFolderCompletion(context, folderId)
+                            HabitWidgetActions.performToggleFolderCompletion(context, folderId)
                         } catch (e: Exception) {
                             e.printStackTrace()
                         } finally {
@@ -209,148 +216,6 @@ class HabitWidgetProvider : AppWidgetProvider() {
                     }
                 }
             }
-        }
-    }
-
-    private suspend fun performToggleHabit(context: Context, habitId: Int) {
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val componentName = ComponentName(context, HabitWidgetProvider::class.java)
-        val ids = appWidgetManager.getAppWidgetIds(componentName)
-
-        updateMutex.withLock {
-            val db = AppDatabase.getDatabase(context)
-            val habit = db.habitDao().getHabitByIdSuspend(habitId) ?: return@withLock
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val todayStr = sdf.format(Date())
-            db.habitDao().toggleHabitTransaction(
-                habitId = habitId,
-                selectedDate = todayStr,
-                isNegative = habit.isNegative,
-                type = habit.type,
-                targetValue = habit.targetValue
-            )
-
-            val updatedLogs = db.habitDao().getLogsForHabitOnDate(habitId, todayStr)
-            val updatedLog = updatedLogs.firstOrNull()
-            val uuid = habit.syncUuid
-            if (updatedLog == null || (updatedLog.value == 0f && !updatedLog.isPaused && !updatedLog.isMinimalViable)) {
-                if (uuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, uuid, todayStr)
-                com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, habitId.toString(), todayStr)
-            } else {
-                if (uuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${uuid}_${todayStr}")
-                com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${habitId}_${todayStr}")
-            }
-
-            updateAllWidgetsSuspendInternal(context, appWidgetManager, ids, isFullUpdate = false)
-        }
-    }
-
-    private suspend fun performDeltaHabit(context: Context, habitId: Int, delta: Float) {
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val componentName = ComponentName(context, HabitWidgetProvider::class.java)
-        val ids = appWidgetManager.getAppWidgetIds(componentName)
-
-        updateMutex.withLock {
-            val db = AppDatabase.getDatabase(context)
-            val habit = db.habitDao().getHabitByIdSuspend(habitId) ?: return@withLock
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val todayStr = sdf.format(Date())
-            db.habitDao().deltaHabitTransaction(
-                habitId = habitId,
-                selectedDate = todayStr,
-                delta = delta,
-                targetValue = habit.targetValue
-            )
-
-            val updatedLogs = db.habitDao().getLogsForHabitOnDate(habitId, todayStr)
-            val updatedLog = updatedLogs.firstOrNull()
-            val uuid = habit.syncUuid
-            if (updatedLog == null || (updatedLog.value == 0f && !updatedLog.isPaused && !updatedLog.isMinimalViable)) {
-                if (uuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, uuid, todayStr)
-                com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, habitId.toString(), todayStr)
-            } else {
-                if (uuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${uuid}_${todayStr}")
-                com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${habitId}_${todayStr}")
-            }
-
-            updateAllWidgetsSuspendInternal(context, appWidgetManager, ids, isFullUpdate = false)
-        }
-    }
-
-    private suspend fun performToggleFolderCompletion(context: Context, folderId: Int) {
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val componentName = ComponentName(context, HabitWidgetProvider::class.java)
-        val ids = appWidgetManager.getAppWidgetIds(componentName)
-
-        updateMutex.withLock {
-            val db = AppDatabase.getDatabase(context)
-            val allHabits = db.habitDao().getAllHabitsRaw()
-            val habits = allHabits.filter { it.folderId == folderId && !it.isArchived }
-            if (habits.isEmpty()) return@withLock
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val todayStr = sdf.format(Date())
-            val allLogs = db.habitDao().getAllLogsRaw()
-            val logs = db.habitDao().getLogsForDateRaw(todayStr).associateBy { it.habitId }
-
-            val activeHabits = habits.filter { com.example.data.isHabitActiveOnDate(it, todayStr, allLogs) && logs[it.id]?.isPaused != true }
-            if (activeHabits.isEmpty()) return@withLock
-
-            val allCompleted = activeHabits.all { habit ->
-                val log = logs[habit.id]
-                if (habit.isNegative) {
-                    log == null || com.example.data.isLogCompleted(habit, log)
-                } else {
-                    log != null && com.example.data.isLogCompleted(habit, log)
-                }
-            }
-
-            val allFailed = activeHabits.all { habit ->
-                val log = logs[habit.id]
-                log != null && log.value == -1f
-            }
-
-            if (allCompleted) {
-                // Stage 2: Mark all as failed (-1f)
-                activeHabits.forEach { habit ->
-                    db.habitDao().deleteLogsForHabitOnDate(habit.id, todayStr)
-                    db.habitDao().insertLog(com.example.data.HabitLog(
-                        habitId = habit.id,
-                        date = todayStr,
-                        value = -1f,
-                        timestamp = System.currentTimeMillis()
-                    ))
-                    if (habit.syncUuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${habit.syncUuid}_${todayStr}")
-                    com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${habit.id}_${todayStr}")
-                }
-            } else if (allFailed) {
-                // Stage 3: Reset all to pending/clean
-                activeHabits.forEach { habit ->
-                    db.habitDao().deleteLogsForHabitOnDate(habit.id, todayStr)
-                    if (habit.syncUuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, habit.syncUuid, todayStr)
-                    com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, habit.id.toString(), todayStr)
-                }
-            } else {
-                // Stage 1: Mark all as completed
-                activeHabits.forEach { habit ->
-                    db.habitDao().deleteLogsForHabitOnDate(habit.id, todayStr)
-                    if (habit.isNegative) {
-                        // for negative habit, completed means no negative log (clean)
-                        if (habit.syncUuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, habit.syncUuid, todayStr)
-                        com.example.data.sync.SyncTombstoneManager.recordLogTombstone(context, habit.id.toString(), todayStr)
-                    } else {
-                        val valueToLog = if (habit.type == "BINARY") -2f else habit.targetValue
-                        db.habitDao().insertLog(com.example.data.HabitLog(
-                            habitId = habit.id,
-                            date = todayStr,
-                            value = valueToLog,
-                            timestamp = System.currentTimeMillis()
-                        ))
-                        if (habit.syncUuid.isNotBlank()) com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${habit.syncUuid}_${todayStr}")
-                        com.example.data.sync.SyncTombstoneManager.removeTombstone(context, "LOG", "${habit.id}_${todayStr}")
-                    }
-                }
-            }
-            updateAllWidgetsSuspendInternal(context, appWidgetManager, ids, isFullUpdate = false)
         }
     }
 
@@ -389,160 +254,139 @@ class HabitWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
         isFullUpdate: Boolean
     ) {
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val todayStr = sdf.format(Date())
+        val todayStr = com.example.data.EffectiveDateHelper.todayString(context)
         val db = AppDatabase.getDatabase(context)
         val allHabits = db.habitDao().getAllHabitsRaw()
+        val allLogs = db.habitDao().getAllLogsRaw()
+
+        // Mark rendered synchronously BEFORE notifying views to prevent stale checks in onDataSetChanged
+        com.example.widget.WidgetAlarmHelper.markWidgetRendered(context, todayStr)
+
+        val (completed, nonPausedCount) = com.example.ui.HabitUiEngine.calculateTodayProgress(allHabits, allLogs, todayStr)
+        val progressPercent = if (nonPausedCount > 0) (completed.toFloat() / nonPausedCount * 100).toInt() else 0
+        val isCompleted = progressPercent >= 100 && nonPausedCount > 0
+
+        val sharedPrefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+        val habitPrefs = context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
+        val isDark = com.example.widget.WidgetThemeHelper.isWidgetInDarkMode(context)
+        val isEInk = com.example.widget.WidgetThemeHelper.isEInkMode(context)
+
+        val accentColorName = sharedPrefs.getString("accent_color_name", null)
+            ?: habitPrefs.getString("accent_color_name", "PURPLE")
+            ?: "PURPLE"
+        val accentColorInt = com.example.ui.HabitIconMapping.getColor(accentColorName).toArgb()
+
+        val perfectStats = com.example.data.StreakCalculator.calculate(allHabits, allLogs, targetDateStr = todayStr)
+        val currentStreak = perfectStats.currentStreak
+        sharedPrefs.edit().putInt("current_perfect_streak", currentStreak).apply()
+
+        val streakBgRes = when {
+            isEInk -> R.drawable.widget_streak_bg_eink
+            currentStreak >= 1 -> if (isDark) R.drawable.widget_streak_bg_active else R.drawable.widget_streak_bg_light_active
+            else -> if (isDark) R.drawable.widget_streak_bg else R.drawable.widget_streak_bg_light
+        }
+        val progressBitmap = com.example.widget.WidgetBitmapUtils.drawProgressBarBitmap(progressPercent, isCompleted, accentColorInt, isDark, isEInk)
+        val widgetScale = com.example.data.WidgetPreferences.getWidgetScale(context)
+        val streakTextColor = if (isEInk) Color.BLACK else if (isDark) Color.parseColor("#E4E3EC") else Color.parseColor("#111115")
+        val flameColor = when {
+            isEInk && currentStreak > 0 -> Color.parseColor("#111115")
+            isEInk -> Color.parseColor("#71717A")
+            currentStreak > 0 -> Color.parseColor("#00E5FF")
+            isDark -> Color.parseColor("#60808080")
+            else -> Color.parseColor("#909090")
+        }
 
         appWidgetIds.forEach { widgetId ->
-            val selectedDate = todayStr
-            val widgetLogs = db.habitDao().getLogsForDateRaw(selectedDate)
-            val logsMap = widgetLogs.associateBy { it.habitId }
-            val allLogs = db.habitDao().getAllLogsRaw()
-
-            val activeHabits = allHabits
-                .filter { !it.isArchived && com.example.data.isHabitActiveOnDate(it, todayStr, allLogs) }
-                .sortedWith(compareBy<com.example.data.Habit> { it.sortOrder }.thenByDescending { it.id })
-
-            var completed = 0
-            var nonPausedCount = 0
-
-            val curDate = try { java.time.LocalDate.parse(todayStr) } catch (e: Exception) { java.time.LocalDate.now() }
-            val startOf7Days = curDate.minusDays(6).toString()
-            val endOf7Days = curDate.toString()
-
-            activeHabits.forEach { habit ->
-                val log = logsMap[habit.id]
-                val isPaused = log != null && log.isPaused
-                if (!isPaused) {
-                    nonPausedCount++
-                    val isDone = com.example.data.isLogCompleted(habit, log)
-                    if (isDone) {
-                        completed++
-                    }
-                }
-            }
-
-            val sharedPrefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-            val habitPrefs = context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
-            val isDark = com.example.widget.WidgetThemeHelper.isWidgetInDarkMode(context)
-            val isEInk = com.example.widget.WidgetThemeHelper.isEInkMode(context)
-
-            val accentColorName = sharedPrefs.getString("accent_color_name", null)
-                ?: habitPrefs.getString("accent_color_name", "PURPLE")
-                ?: "PURPLE"
-            val accentColorInt = com.example.ui.HabitIconMapping.getColor(accentColorName).toArgb()
-
-            val progressPercent = if (nonPausedCount > 0) (completed.toFloat() / nonPausedCount * 100).toInt() else 0
-            val isCompleted = progressPercent >= 100 && nonPausedCount > 0
-
             val layoutId = if (isDark) R.layout.habit_widget else R.layout.habit_widget_light
-            val views = RemoteViews(context.packageName, layoutId)
+            val needsFullUpdate = isFullUpdate || initializedWidgetLayouts[widgetId] != layoutId
 
-            val perfectStats = com.example.data.StreakCalculator.calculate(allHabits, allLogs, targetDateStr = todayStr)
-            val currentStreak = perfectStats.currentStreak
+            if (needsFullUpdate) {
+                val views = RemoteViews(context.packageName, layoutId)
+                views.setInt(R.id.widget_streak_container, "setBackgroundResource", streakBgRes)
+                views.setImageViewBitmap(R.id.widget_progress_bar, progressBitmap)
+                views.setTextViewText(R.id.widget_streak_text, "${currentStreak}d")
+                views.setTextViewTextSize(R.id.widget_streak_text, android.util.TypedValue.COMPLEX_UNIT_SP, 13f * widgetScale)
+                views.setTextColor(R.id.widget_streak_text, streakTextColor)
+                views.setInt(R.id.widget_streak_icon, "setColorFilter", flameColor)
 
-            val streakBgRes = when {
-                isEInk -> R.drawable.widget_streak_bg_eink
-                currentStreak >= 1 -> if (isDark) R.drawable.widget_streak_bg_active else R.drawable.widget_streak_bg_light_active
-                else -> if (isDark) R.drawable.widget_streak_bg else R.drawable.widget_streak_bg_light
-            }
-            views.setInt(R.id.widget_streak_container, "setBackgroundResource", streakBgRes)
+                val options = appWidgetManager.getAppWidgetOptions(widgetId)
+                val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+                val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
 
-            val progressBitmap = com.example.widget.WidgetBitmapUtils.drawProgressBarBitmap(progressPercent, isCompleted, accentColorInt, isDark, isEInk)
-            views.setImageViewBitmap(R.id.widget_progress_bar, progressBitmap)
+                val isPortrait = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+                val curWidthDp = if (isPortrait) (if (minW > 0) minW else maxW) else (if (maxW > 0) maxW else minW)
+                val curHeightDp = if (isPortrait) (if (maxH > 0) maxH else minH) else (if (minH > 0) minH else maxH)
 
-            sharedPrefs.edit().putInt("current_perfect_streak", currentStreak).apply()
-            views.setTextViewText(R.id.widget_streak_text, "${currentStreak}d")
-            val widgetScale = com.example.data.WidgetPreferences.getWidgetScale(context)
-            views.setTextViewTextSize(R.id.widget_streak_text, android.util.TypedValue.COMPLEX_UNIT_SP, 13f * widgetScale)
-            views.setTextColor(R.id.widget_streak_text, if (isEInk) Color.BLACK else if (isDark) Color.parseColor("#E4E3EC") else Color.parseColor("#111115"))
-            val flameColor = if (currentStreak > 0) {
-                Color.parseColor("#00E5FF")
+                if (curHeightDp in 1..75) {
+                    views.setViewVisibility(R.id.widget_header_container, android.view.View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_habits_list, android.view.View.GONE)
+                    views.setViewPadding(R.id.widget_main_container, dpToPx(context, if (curWidthDp in 1..120) 6 else 10), dpToPx(context, 4), dpToPx(context, if (curWidthDp in 1..120) 6 else 10), dpToPx(context, 4))
+                } else if (curHeightDp in 76..115) {
+                    views.setViewVisibility(R.id.widget_header_container, android.view.View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_habits_list, android.view.View.VISIBLE)
+                    views.setViewPadding(R.id.widget_main_container, dpToPx(context, if (curWidthDp in 1..120) 6 else 10), dpToPx(context, 6), dpToPx(context, if (curWidthDp in 1..120) 6 else 10), dpToPx(context, 6))
+                } else {
+                    views.setViewVisibility(R.id.widget_header_container, android.view.View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_habits_list, android.view.View.VISIBLE)
+                    views.setViewPadding(R.id.widget_main_container, dpToPx(context, if (curWidthDp in 1..120) 8 else 12), dpToPx(context, 10), dpToPx(context, if (curWidthDp in 1..120) 8 else 12), dpToPx(context, 10))
+                }
+
+                val density = context.resources.displayMetrics.density
+                val rawW = ((if (curWidthDp > 0) curWidthDp else 400) * density).toInt().coerceAtLeast(100)
+                val rawH = ((if (curHeightDp > 0) curHeightDp else 400) * density).toInt().coerceAtLeast(100)
+                val scaleDown = 420f / maxOf(rawW, rawH).coerceAtLeast(420).toFloat()
+                val targetWidthPx = (rawW * scaleDown).toInt().coerceIn(80, 420)
+                val targetHeightPx = (rawH * scaleDown).toInt().coerceIn(50, 420)
+                val widgetOpacity = sharedPrefs.getFloat("widget_opacity", 1.0f)
+                val bgBitmap = com.example.widget.WidgetBitmapUtils.drawWidgetBackgroundBitmapStatic(
+                    isDark, widgetOpacity, isEInk, targetWidthPx, targetHeightPx
+                )
+                views.setImageViewBitmap(R.id.widget_bg_image, bgBitmap)
+
+                val openAppInt = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pendingInt = PendingIntent.getActivity(
+                    context, widgetId * 5000, openAppInt,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_progress_bar, pendingInt)
+                views.setOnClickPendingIntent(R.id.widget_streak_container, pendingInt)
+
+                val serviceIntent = Intent(context, HabitWidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    data = android.net.Uri.parse("custom://widget/habits_list/$widgetId")
+                }
+                views.setRemoteAdapter(R.id.widget_habits_list, serviceIntent)
+
+                val clickIntent = Intent(context, HabitWidgetProvider::class.java).apply {
+                    action = ACTION_WIDGET_ITEM_CLICK
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                }
+                val clickPIntent = PendingIntent.getBroadcast(
+                    context, widgetId * 1000 + 5, clickIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                views.setPendingIntentTemplate(R.id.widget_habits_list, clickPIntent)
+
+                appWidgetManager.updateAppWidget(widgetId, views)
+                initializedWidgetLayouts[widgetId] = layoutId
             } else {
-                if (isDark) Color.parseColor("#60808080") else Color.parseColor("#909090")
-            }
-            views.setInt(R.id.widget_streak_icon, "setColorFilter", flameColor)
-
-            val options = appWidgetManager.getAppWidgetOptions(widgetId)
-            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-            val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-            val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-
-            val isPortrait = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-            val curWidthDp = if (isPortrait) (if (minW > 0) minW else maxW) else (if (maxW > 0) maxW else minW)
-            val curHeightDp = if (isPortrait) (if (maxH > 0) maxH else minH) else (if (minH > 0) minH else maxH)
-
-            if (curHeightDp in 1..75) {
-                views.setViewVisibility(R.id.widget_header_container, android.view.View.VISIBLE)
-                views.setViewVisibility(R.id.widget_habits_list, android.view.View.GONE)
-                val padH = dpToPx(context, if (curWidthDp in 1..120) 6 else 10)
-                val padV = dpToPx(context, 4)
-                views.setViewPadding(R.id.widget_main_container, padH, padV, padH, padV)
-            } else if (curHeightDp in 76..115) {
-                views.setViewVisibility(R.id.widget_header_container, android.view.View.VISIBLE)
-                views.setViewVisibility(R.id.widget_habits_list, android.view.View.VISIBLE)
-                val padH = dpToPx(context, if (curWidthDp in 1..120) 6 else 10)
-                val padV = dpToPx(context, 6)
-                views.setViewPadding(R.id.widget_main_container, padH, padV, padH, padV)
-            } else {
-                views.setViewVisibility(R.id.widget_header_container, android.view.View.VISIBLE)
-                views.setViewVisibility(R.id.widget_habits_list, android.view.View.VISIBLE)
-                val padH = dpToPx(context, if (curWidthDp in 1..120) 8 else 12)
-                val padV = dpToPx(context, 10)
-                views.setViewPadding(R.id.widget_main_container, padH, padV, padH, padV)
+                val partialViews = RemoteViews(context.packageName, layoutId)
+                partialViews.setInt(R.id.widget_streak_container, "setBackgroundResource", streakBgRes)
+                partialViews.setImageViewBitmap(R.id.widget_progress_bar, progressBitmap)
+                partialViews.setTextViewText(R.id.widget_streak_text, "${currentStreak}d")
+                partialViews.setTextViewTextSize(R.id.widget_streak_text, android.util.TypedValue.COMPLEX_UNIT_SP, 13f * widgetScale)
+                partialViews.setTextColor(R.id.widget_streak_text, streakTextColor)
+                partialViews.setInt(R.id.widget_streak_icon, "setColorFilter", flameColor)
+                appWidgetManager.partiallyUpdateAppWidget(widgetId, partialViews)
             }
 
-            val density = context.resources.displayMetrics.density
-            val targetWidthPx = if (curWidthDp > 0) (curWidthDp * density).toInt() else 400
-            val targetHeightPx = if (curHeightDp > 0) (curHeightDp * density).toInt() else 400
-            val widgetOpacity = sharedPrefs.getFloat("widget_opacity", 1.0f)
-            val bgBitmap = com.example.widget.WidgetBitmapUtils.drawWidgetBackgroundBitmapStatic(
-                isDark,
-                widgetOpacity,
-                isEInk,
-                targetWidthPx,
-                targetHeightPx
-            )
-            views.setImageViewBitmap(R.id.widget_bg_image, bgBitmap)
-
-            val openAppInt = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pendingInt = PendingIntent.getActivity(
-                context,
-                widgetId * 5000,
-                openAppInt,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_progress_bar, pendingInt)
-            views.setOnClickPendingIntent(R.id.widget_streak_container, pendingInt)
-
-            val serviceIntent = Intent(context, HabitWidgetService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                data = android.net.Uri.parse("custom://widget/habits_list/$widgetId/${System.currentTimeMillis()}")
-            }
-            views.setRemoteAdapter(R.id.widget_habits_list, serviceIntent)
-
-            val clickIntent = Intent(context, HabitWidgetProvider::class.java).apply {
-                action = ACTION_WIDGET_ITEM_CLICK
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-            }
-            val clickPIntent = PendingIntent.getBroadcast(
-                context,
-                widgetId * 1000 + 5,
-                clickIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            views.setPendingIntentTemplate(R.id.widget_habits_list, clickPIntent)
-
-            appWidgetManager.updateAppWidget(widgetId, views)
             appWidgetManager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_habits_list)
         }
     }
-
-
 
     private fun dpToPx(context: Context, dp: Int): Int {
         return (dp * context.resources.displayMetrics.density).toInt()
@@ -557,34 +401,67 @@ class HabitWidgetProvider : AppWidgetProvider() {
         const val EXTRA_HABIT_ID = "com.example.widget.EXTRA_HABIT_ID"
         const val EXTRA_DELTA = "com.example.widget.EXTRA_DELTA"
         const val EXTRA_FOLDER_ID = "com.example.widget.EXTRA_FOLDER_ID"
+        const val EXTRA_FULL_UPDATE = "com.example.widget.EXTRA_FULL_UPDATE"
 
-        private val updateMutex = Mutex()
+        internal val updateMutex = Mutex()
+        private val initializedWidgetLayouts = ConcurrentHashMap<Int, Int>()
+        private val widgetScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
-        @Volatile
-        private var lastClickTime = 0L
-        @Volatile
-        private var lastUpdateAllTime = 0L
+        @Volatile private var lastClickTime = 0L
+        @Volatile private var lastClickedHabitId = -1
+        @Volatile private var debounceUpdateJob: kotlinx.coroutines.Job? = null
+        private val debounceMutex = Mutex()
+        private var pendingFullUpdate = false
 
-        @Volatile
-        private var lastClickedHabitId = -1
-        @Volatile
-        private var lastUpdateTriggerTime = 0L
+        internal suspend fun refreshAfterActionLocked(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetIds: IntArray
+        ) {
+            HabitWidgetProvider().updateAllWidgetsSuspendInternal(
+                context = context,
+                appWidgetManager = appWidgetManager,
+                appWidgetIds = appWidgetIds,
+                isFullUpdate = false
+            )
+        }
 
-        private var debounceJob: kotlinx.coroutines.Job? = null
-
-        fun triggerUpdate(context: Context) {
+        fun triggerUpdate(context: Context, fullUpdate: Boolean = false) {
             val appContext = context.applicationContext
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val intent = Intent(appContext, HabitWidgetProvider::class.java).apply {
-                        action = ACTION_UPDATE_HABITS
+            widgetScope.launch {
+                debounceMutex.withLock {
+                    if (fullUpdate) pendingFullUpdate = true
+                    debounceUpdateJob?.cancel()
+                    debounceUpdateJob = widgetScope.launch {
+                        kotlinx.coroutines.delay(25L)
+                        val useFull = debounceMutex.withLock {
+                            val v = pendingFullUpdate
+                            pendingFullUpdate = false
+                            v
+                        }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            try {
+                                val mgr = AppWidgetManager.getInstance(appContext)
+                                val ids = mgr.getAppWidgetIds(ComponentName(appContext, HabitWidgetProvider::class.java))
+                                if (ids.isNotEmpty()) {
+                                    HabitWidgetProvider().updateAllWidgetsSuspend(appContext, mgr, ids, isFullUpdate = useFull)
+                                }
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
+                        }
                     }
-                    appContext.sendBroadcast(intent)
-                } catch (e: Exception) {
-                    e.printStackTrace()
                 }
             }
         }
 
+        internal suspend fun refreshWidgetsNowSuspend(context: Context) {
+            val appContext = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(appContext)
+            val ids = mgr.getAppWidgetIds(ComponentName(appContext, HabitWidgetProvider::class.java))
+            if (ids.isNotEmpty()) {
+                HabitWidgetProvider().updateAllWidgetsSuspend(appContext, mgr, ids, isFullUpdate = true)
+            }
+        }
     }
 }

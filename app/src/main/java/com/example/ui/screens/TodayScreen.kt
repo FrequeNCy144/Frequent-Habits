@@ -64,9 +64,15 @@ fun TodayScreen(
     val isEInk by viewModel.eInkModeEnabled.collectAsStateWithLifecycle()
     val isWebDavConfigured by viewModel.isWebDavConfigured.collectAsStateWithLifecycle()
     val syncErrorLog by viewModel.syncErrorLog.collectAsStateWithLifecycle()
+    val resumeToTodayEvent by viewModel.resumeToTodayEvent.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         viewModel.refreshWebDavConfigured()
+    }
+    LaunchedEffect(resumeToTodayEvent) {
+        if (resumeToTodayEvent > 0L) {
+            listState.scrollToItem(0, 0)
+        }
     }
 
     var showDayOverviewSheet by remember { mutableStateOf(false) }

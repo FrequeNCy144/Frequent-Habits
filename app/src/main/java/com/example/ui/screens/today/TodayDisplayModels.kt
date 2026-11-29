@@ -10,7 +10,8 @@ sealed class TodayDisplayItem {
         val containedHabits: List<HabitUiItem>,
         val progressPercent: Float,
         val completedCount: Int,
-        val totalCount: Int
+        val totalCount: Int,
+        val optionalCount: Int = 0
     ) : TodayDisplayItem()
 }
 
@@ -33,8 +34,12 @@ fun buildTodayDisplayItems(
 
     val folderGroupItems = visibleFolders.map { folder ->
         val contained = habitsByFolder[folder.id] ?: emptyList()
-        val total = contained.size
-        val completed = contained.count { it.isCompleted }
+        val required = contained.filter { !it.isPaused && !it.isPeriodicBufferOptional }
+        val optionalCount = contained.count { !it.isPaused && it.isPeriodicBufferOptional }
+        val total = required.size
+        val completed = required.count {
+            !it.isFailed && (it.isCompleted || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached)
+        }
         val progress = if (total > 0) completed.toFloat() / total else 0f
         val pos = contained.firstOrNull()?.let { displayedHabits.indexOf(it) } ?: (10000 + folder.sortOrder)
         Pair(
@@ -44,7 +49,8 @@ fun buildTodayDisplayItems(
                 containedHabits = contained,
                 progressPercent = progress,
                 completedCount = completed,
-                totalCount = total
+                totalCount = total,
+                optionalCount = optionalCount
             )
         )
     }

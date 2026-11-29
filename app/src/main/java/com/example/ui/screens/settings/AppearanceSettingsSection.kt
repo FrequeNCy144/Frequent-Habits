@@ -1,6 +1,5 @@
 package com.example.ui.screens.settings
 
-import android.content.Context
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
@@ -9,20 +8,17 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.HabitsViewModel
 
 /**
- * Settings section for App Appearance, E-Ink mode, Languages, Widgets, and Display options.
- * Composed of clean, modular cards adhering to Rule 3 (<600 lines per file).
+ * Settings section for App Appearance, E-Ink mode, Languages, Accent Colors, Widgets, and Folder Tinting.
+ * Behavior/logic settings (Day Start, Game Mode, Haptics, Info Cards, Onboarding) live in BehaviorSettingsSection.
  */
 fun LazyListScope.appearanceSettingsSection(
     language: String,
     themeMode: String,
     isDark: Boolean,
-    isVibrationEnabled: Boolean,
-    isInfoCardsEnabled: Boolean,
     coloredFolderCardsEnabled: Boolean = true,
     widgetOpacity: Float,
     accentColorName: String,
-    viewModel: HabitsViewModel,
-    context: Context
+    viewModel: HabitsViewModel
 ) {
     // 1. Sprache & Region
     item {
@@ -78,22 +74,10 @@ fun LazyListScope.appearanceSettingsSection(
 
     item { Spacer(modifier = Modifier.height(10.dp)) }
 
-    // 6. Infokarten, Gefärbte Ordner & Haptik
+    // 6. Gefärbte Ordner
     item {
-        AppearanceFeedbackAndCardsSection(
-            isInfoCardsEnabled = isInfoCardsEnabled,
+        AppearanceColoredFoldersCard(
             coloredFolderCardsEnabled = coloredFolderCardsEnabled,
-            isVibrationEnabled = isVibrationEnabled,
-            language = language,
-            viewModel = viewModel
-        )
-    }
-
-    item { Spacer(modifier = Modifier.height(10.dp)) }
-
-    // 7. Einführung & Spielmodus
-    item {
-        AppearanceOnboardingAndGameModeCard(
             language = language,
             viewModel = viewModel
         )

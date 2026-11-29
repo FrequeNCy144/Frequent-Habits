@@ -41,7 +41,9 @@ fun ProfileShareDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val isEInk = LocalEInkMode.current
     val accentColor = PrimaryViolet
+    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
 
     // Calculate metrics
     val totalCompletions = remember(habits, logs) {
@@ -51,19 +53,12 @@ fun ProfileShareDialog(
         }
     }
     val totalCheckIns = remember(logs) {
-        logs.count { it.value != 0f }
+        logs.count { !it.isPaused && it.value != 0f && it.value != -3f }
     }
     val activeHabitsCount = remember(habits) { habits.count { !it.isArchived } }
     val longestStreak = remember(habits, logs) {
         habits.maxOfOrNull { h ->
-            val hLogs = logs.filter { it.habitId == h.id }.map { it.date }.toSet()
-            var streak = 0
-            var curr = LocalDate.now()
-            while (hLogs.contains(curr.toString())) {
-                streak++
-                curr = curr.minusDays(1)
-            }
-            streak
+            com.example.data.HabitCalculationEngine.calculateStreak(h, logs).second
         } ?: 0
     }
 
@@ -107,12 +102,12 @@ fun ProfileShareDialog(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = effectiveAccent,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = tr(language, "Profilkarte teilen", "პროფილის გაზიარება", "分享个人主页", "Share Profile"),
+                    text = tr(language, "Profilkarte teilen", "პროფილის გაზიარება", "分享个人主页", "Share Profile", "Partager le profil"),
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -127,11 +122,15 @@ fun ProfileShareDialog(
                     .fillMaxWidth(0.85f)
                     .aspectRatio(1080f / 1350f)
                     .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                    .border(
+                        1.dp,
+                        if (isEInk) AppBorder else Color.White.copy(alpha = 0.15f),
+                        RoundedCornerShape(16.dp)
+                    )
             ) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "Profile Share Card Preview",
+                    contentDescription = tr(language, "Profilkarten-Vorschau", "პროფილის ბარათის წინასწარი ნახვა", "个人主页卡片预览", "Profile Share Card Preview", "Aperçu de la carte de profil"),
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -141,7 +140,7 @@ fun ProfileShareDialog(
             // Action Button: Share
             Button(
                 onClick = {
-                    val title = tr(language, "Frequent Habits Profil", "ხშირი ჩვევების პროფილი", "Frequent Habits 习惯主页", "Frequent Habits Profile")
+                    val title = tr(language, "Frequent Habits Profil", "ხშირი ჩვევების პროფილი", "Frequent Habits 习惯主页", "Frequent Habits Profile", "Profil Frequent Habits")
                     val summaryText = getSocialShareText(language)
                     shareBitmapImage(context, bitmap, title, summaryText)
                     onDismiss()
@@ -151,14 +150,14 @@ fun ProfileShareDialog(
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
+                    containerColor = effectiveAccent,
                     contentColor = Color.White
                 )
             ) {
                 Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = tr(language, "Profilkarte teilen", "პროფილის ბარათის გაზიარება", "分享主页卡片", "Share Profile Card"),
+                    text = tr(language, "Profilkarte teilen", "პროფილის ბარათის გაზიარება", "分享主页卡片", "Share Profile Card", "Partager la carte de profil"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )

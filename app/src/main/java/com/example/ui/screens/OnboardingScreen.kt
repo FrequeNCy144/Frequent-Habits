@@ -1,9 +1,5 @@
 package com.example.ui.screens
 
-import com.example.ui.dialogs.*
-
-import com.example.ui.components.*
-
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -110,7 +106,7 @@ fun OnboardingScreen(
                     1 -> OnboardingStepPersonalize(language = language, viewModel = viewModel)
                     2 -> OnboardingStepGameMode(language = language, viewModel = viewModel)
                     3 -> OnboardingStepAndMuchMore(language = language)
-                    4 -> OnboardingStepFinalLaunch(language = language, onComplete = onFinish)
+                    4 -> OnboardingStepFinalLaunch(language = language)
                 }
             }
 

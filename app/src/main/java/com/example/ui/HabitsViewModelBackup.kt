@@ -17,9 +17,10 @@ import java.io.InputStream
 
 fun HabitsViewModel.saveBackupFolderUri(uri: String) {
     _backupFolderUri.value = uri
-    sharedPrefs.edit()
-        .putString("backup_folder_uri", uri)
-        .apply()
+    sharedPrefs.edit().putString("backup_folder_uri", uri).apply()
+    getApplication<android.app.Application>()
+        .getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+        .edit().putString("backup_folder_uri", uri).apply()
     DailyBackupWorker.scheduleDailyBackup(getApplication())
     val lang = language.value
     _syncStatus.value = when (lang) {
@@ -88,10 +89,14 @@ fun HabitsViewModel.triggerManualRestoreFromUri(uri: Uri) {
             try {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     BackupManager.restoreDatabaseFromInputStreamDetailed(context, stream)
-                } ?: Pair(false, "Datei konnte nicht geöffnet werden")
-            } catch (e: Exception) {
+                } ?: Pair(false, com.example.data.BackupRestoreValidator.localizedError(lang, "NOT_A_BACKUP"))
+            } catch (oom: OutOfMemoryError) {
+                System.gc()
+                Pair(false, com.example.data.BackupRestoreValidator.localizedError(lang, "OUT_OF_MEMORY"))
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 e.printStackTrace()
-                Pair(false, e.localizedMessage ?: "Unbekannter Fehler")
+                Pair(false, e.localizedMessage ?: com.example.data.BackupRestoreValidator.localizedError(lang, "CORRUPTED_DATA"))
             }
         }
 
@@ -105,16 +110,19 @@ fun HabitsViewModel.triggerManualRestoreFromUri(uri: Uri) {
                 else -> "Backup successfully restored! 🎉"
             }
         } else {
-            val detail = if (errorMsg.isNotEmpty()) " ($errorMsg)" else ""
-            _syncStatus.value = when (lang) {
-                "de" -> "Fehler bei der Wiederherstellung!$detail"
-                "ka" -> "შეცდომა აღდგენისას!$detail"
-                "zh" -> "恢复失败！$detail"
-                "fr" -> "Échec de la restauration !$detail"
-                else -> "Restore failed!$detail"
+            _syncStatus.value = if (errorMsg.isNotBlank()) {
+                errorMsg
+            } else {
+                when (lang) {
+                    "de" -> "Fehler bei der Wiederherstellung!"
+                    "ka" -> "შეცდომა აღდგენისას!"
+                    "zh" -> "恢复失败！"
+                    "fr" -> "Échec de la restauration !"
+                    else -> "Restore failed!"
+                }
             }
         }
-        HabitWidgetProvider.triggerUpdate(context)
+        try { HabitWidgetProvider.triggerUpdate(context, fullUpdate = true) } catch (_: Throwable) {}
     }
 }
 
@@ -220,7 +228,7 @@ fun HabitsViewModel.triggerManualRestoreFromStream(inputStream: InputStream) {
                 else -> "Restore failed! Invalid file."
             }
         }
-        HabitWidgetProvider.triggerUpdate(getApplication())
+        HabitWidgetProvider.triggerUpdate(getApplication(), fullUpdate = true)
     }
 }
 
@@ -276,11 +284,18 @@ fun HabitsViewModel.reloadSettingsFromPrefs() {
     _accentColorName.value = sharedPrefs.getString("accent_color_name", "PURPLE") ?: "PURPLE"
     _themeMode.value = sharedPrefs.getString("theme_mode", "DARK") ?: "DARK"
     _darkModeEnabled.value = sharedPrefs.getBoolean("dark_mode_enabled", true)
+    _eInkModeEnabled.value = com.example.data.EInkPreferences.isEInkModeEnabled(getApplication())
+    _widgetScale.value = com.example.data.WidgetPreferences.getWidgetScale(getApplication())
+    _widgetOpacity.value = sharedPrefs.getFloat("widget_opacity", 0.9f)
+    _gameMode.value = sharedPrefs.getString("game_mode", "FREE") ?: "FREE"
+    _unlockedStorySlots.value = sharedPrefs.getInt("unlocked_story_slots", 1).coerceAtLeast(1)
+    _dismissedGoalIds.value = sharedPrefs.safeGetStringSet("dismissed_goal_dialog_ids", emptySet())
+        .mapNotNull { it.toIntOrNull() }.toSet()
     _vibrationEnabled.value = sharedPrefs.getBoolean("vibration_enabled", true)
     _infoCardsEnabled.value = sharedPrefs.getBoolean("info_cards_enabled", true)
     _coloredFolderCardsEnabled.value = sharedPrefs.getBoolean("colored_folder_cards_enabled", true)
     _reviewNotificationsEnabled.value = sharedPrefs.getBoolean("notifications_enabled", true)
-    _dismissedReviews.value = sharedPrefs.getStringSet("dismissed_reviews", emptySet()) ?: emptySet()
+    _dismissedReviews.value = sharedPrefs.safeGetStringSet("dismissed_reviews", emptySet())
     _insightNotificationsEnabled.value = sharedPrefs.getBoolean("insight_notifications_enabled", true)
     _smartInsightsInAppEnabled.value = sharedPrefs.getBoolean("smart_insights_in_app_enabled", true)
     _monthlyReviewEnabled.value = sharedPrefs.getBoolean("monthly_review_enabled", true)
@@ -292,6 +307,17 @@ fun HabitsViewModel.reloadSettingsFromPrefs() {
     _notificationsMinute.value = sharedPrefs.getInt("reminder_minute", 0)
     _isSaskiaUnlocked.value = sharedPrefs.getBoolean("is_saskia_unlocked", false)
     _allFolders.value = com.example.data.FolderStorageHelper.loadFolders(getApplication())
+    com.example.ui.theme.updateThemeColors(
+        if (_eInkModeEnabled.value) false else _darkModeEnabled.value,
+        isEInk = _eInkModeEnabled.value
+    )
+    com.example.ui.theme.updateAccentColors(_accentColorName.value)
+    refreshWebDavConfigured()
+    try { com.example.data.sync.WebDavScheduledSyncScheduler.scheduleAll(getApplication()) } catch (_: Exception) {}
+    refreshEffectiveToday()
+    startDayRolloverWatcher()
+    com.example.widget.WidgetAlarmHelper.scheduleNextMidnightAlarm(getApplication())
+    HabitWidgetProvider.triggerUpdate(getApplication(), fullUpdate = true)
 }
 
 fun HabitsViewModel.clearSyncStatus() {
@@ -307,6 +333,14 @@ fun HabitsViewModel.analyzeCsvImport(uri: Uri) {
     }
 }
 
+fun HabitsViewModel.updateCsvPreviewHabit(index: Int, updatedHabit: com.example.data.ImportedHabitData) {
+    val current = _csvPreviewState.value ?: return
+    if (index !in current.habits.indices) return
+    val updatedList = current.habits.toMutableList()
+    updatedList[index] = updatedHabit
+    _csvPreviewState.value = current.copy(habits = updatedList)
+}
+
 fun HabitsViewModel.confirmCsvImport(replaceExisting: Boolean) {
     val preview = _csvPreviewState.value ?: return
     viewModelScope.launch {
@@ -316,18 +350,21 @@ fun HabitsViewModel.confirmCsvImport(replaceExisting: Boolean) {
         _csvPreviewState.value = null
         val lang = language.value
         _syncStatus.value = if (success) {
+            HabitWidgetProvider.triggerUpdate(getApplication(), fullUpdate = true)
             when (lang) {
-                "de" -> "CSV-Import erfolgreich! ${preview.habits.size} Gewohnheiten importiert. 🎉"
-                "ka" -> "CSV იმპორტი წარმატებულია! ${preview.habits.size} ჩვევა იმპორტირებულია. 🎉"
-                "zh" -> "CSV 导入成功！已导入 ${preview.habits.size} 个习惯。🎉"
-                else -> "CSV Import successful! ${preview.habits.size} habits imported. 🎉"
+                "de" -> "Import erfolgreich! ${preview.habits.size} Gewohnheiten importiert. 🎉"
+                "ka" -> "იმპორტი წარმატებულია! ${preview.habits.size} ჩვევა იმპორტირებულია. 🎉"
+                "zh" -> "导入成功！已导入 ${preview.habits.size} 个习惯。🎉"
+                "fr" -> "Import réussi ! ${preview.habits.size} habitudes importées. 🎉"
+                else -> "Import successful! ${preview.habits.size} habits imported. 🎉"
             }
         } else {
             when (lang) {
-                "de" -> "Fehler beim CSV-Import!"
-                "ka" -> "შეცდომა CSV იმპორტისას!"
-                "zh" -> "CSV 导入失败！"
-                else -> "Error during CSV import!"
+                "de" -> "Fehler beim Import!"
+                "ka" -> "შეცდომა იმპორტისას!"
+                "zh" -> "导入失败！"
+                "fr" -> "Erreur lors de l'importation !"
+                else -> "Error during import!"
             }
         }
     }
@@ -342,7 +379,7 @@ fun HabitsViewModel.wipeAllData() {
         repository.clearAllData()
         _allFolders.value = emptyList()
         com.example.data.FolderStorageHelper.saveFolders(getApplication(), emptyList())
-        HabitWidgetProvider.triggerUpdate(getApplication())
+        HabitWidgetProvider.triggerUpdate(getApplication(), fullUpdate = true)
     }
 }
 
@@ -351,6 +388,9 @@ fun HabitsViewModel.triggerManualSync(onComplete: ((Boolean, String) -> Unit)? =
         refreshWebDavConfigured()
         val result = com.example.data.sync.WebDavSyncManager.sync(getApplication(), force = true)
         val success = result is com.example.data.sync.SyncResult.Success
+        if (success) {
+            reloadSettingsFromPrefs()
+        }
         val msg = when (result) {
             is com.example.data.sync.SyncResult.Success -> "Synchronisation erfolgreich"
             is com.example.data.sync.SyncResult.NotConfigured -> "WebDAV nicht eingerichtet"

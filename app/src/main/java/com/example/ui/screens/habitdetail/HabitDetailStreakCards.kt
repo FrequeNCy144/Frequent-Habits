@@ -8,11 +8,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,27 +31,33 @@ fun HabitDetailStreakCards(
     language: String,
     onInfoClick: (String, String) -> Unit
 ) {
+    val isEInk = LocalEInkMode.current
+    val cardBorderWidth = if (isEInk) 1.5.dp else 1.2.dp
+    val cardBorderColor = if (isEInk) Color(0xFF111115) else AppBorder
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        val isWeeklyHabit = habit.frequency == "TIMES_WEEKLY"
-        val currentStreakText = if (language == "de") "$currentStreak ${if (currentStreak == 1) "Tag" else "Tage"}"
-            else if (language == "ka") "$currentStreak დღე"
-            else "$currentStreak ${if (currentStreak == 1) "Day" else "Days"}"
-        val longestStreakText = if (language == "de") "$longestStreak ${if (longestStreak == 1) "Tag" else "Tage"}"
-            else if (language == "ka") "$longestStreak დღე"
-            else "$longestStreak ${if (longestStreak == 1) "Day" else "Days"}"
-        val currentStreakExplanation = if (isWeeklyHabit) {
-            tr(language, "Die Anzahl der aufeinanderfolgenden Tage, an denen dein 7-Tage-Ziel (${habit.specificDays}x in den vorangegangenen 7 Tagen) erreicht war.", "ზედიზედ რამდენი დღე იყო თქვენი 7-დღიანი მიზანი (${habit.specificDays}x ბოლო 7 დღეში) მიღწეული.", "你的 7 天滚动目标（前 7 天内达成 ${habit.specificDays} 次）连续保持的天数。", "The number of consecutive days your 7-day rolling goal (${habit.specificDays}x in the previous 7 days) was maintained.")
-        } else {
-            tr(language, "Die Anzahl der aufeinanderfolgenden Tage, an denen du diese Gewohnheit bis heute erfolgreich abgeschlossen hast.", "ზედიზედ რამდენი დღე დაასრულეთ ეს ჩვევა დღემდე.", "截至今天，你连续成功完成该习惯的天数。", "The number of consecutive days you have completed this habit up to today.")
-        }
-        val longestStreakExplanation = if (isWeeklyHabit) {
-            tr(language, "Deine historische Bestleistung an aufeinanderfolgenden Tagen, an denen dein 7-Tage-Ziel (${habit.specificDays}x in den vorangegangenen 7 Tagen) erreicht war.", "თქვენი ისტორიული რეკორდი ზედიზედ დღეებში 7-დღიანი მიზნისთვის (${habit.specificDays}x ბოლო 7 დღეში).", "你的 7 天滚动目标（前 7 天内达成 ${habit.specificDays} 次）连续保持的历史最高纪录。", "Your highest historical record of consecutive days maintaining your 7-day rolling goal (${habit.specificDays}x in the previous 7 days).")
-        } else {
-            tr(language, "Deine historische Bestleistung an aufeinanderfolgenden Tagen, an denen du diese Gewohnheit abgeschlossen hast.", "თქვენი უმაღლესი ისტორიული ჩანაწერი ზედიზედ დღეებში ამ ჩვევის დასრულების შესახებ.", "你连续完成该习惯的历史最高连续天数记录。", "Your highest historical record of consecutive days completing this habit.")
-        }
+        val currentStreakText = tr(
+            language,
+            "$currentStreak ${if (currentStreak == 1) "Tag" else "Tage"}",
+            "$currentStreak დღე",
+            "$currentStreak 天",
+            "$currentStreak ${if (currentStreak == 1) "Day" else "Days"}",
+            "$currentStreak ${if (currentStreak == 1) "Jour" else "Jours"}"
+        )
+        val longestStreakText = tr(
+            language,
+            "$longestStreak ${if (longestStreak == 1) "Tag" else "Tage"}",
+            "$longestStreak დღე",
+            "$longestStreak 天",
+            "$longestStreak ${if (longestStreak == 1) "Day" else "Days"}",
+            "$longestStreak ${if (longestStreak == 1) "Jour" else "Jours"}"
+        )
+
+        val currentStreakExplanation = StreakExplanationHelper.buildCurrentStreakExplanation(habit, language)
+        val longestStreakExplanation = StreakExplanationHelper.buildLongestStreakExplanation(habit, language)
 
         // Current streak card
         Card(
@@ -59,7 +65,7 @@ fun HabitDetailStreakCards(
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .weight(1f)
-                .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+                .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(20.dp))
         ) {
             Box(
                 modifier = Modifier
@@ -68,7 +74,7 @@ fun HabitDetailStreakCards(
             ) {
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     InfoIconButton(
-                        title = tr(language, "Aktueller Streak", "მიმდინარე სტრიქონი", "当前连续", "Current Streak"),
+                        title = tr(language, "Aktueller Streak", "მიმდინარე სტრიქონი", "当前连续", "Current Streak", "Série actuelle"),
                         explanation = currentStreakExplanation,
                         onClick = onInfoClick
                     )
@@ -84,19 +90,24 @@ fun HabitDetailStreakCards(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(ProgressTrack.copy(alpha = 0.35f), CircleShape),
+                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else ProgressTrack.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_fire),
                             contentDescription = "Current streak",
-                            tint = if (currentStreak > 0) HabitStreakFlame else TextSecondary.copy(alpha = 0.4f),
+                            tint = when {
+                                isEInk && currentStreak > 0 -> Color(0xFF111115)
+                                isEInk -> Color(0xFF71717A)
+                                currentStreak > 0 -> HabitStreakFlame
+                                else -> TextSecondary.copy(alpha = 0.4f)
+                            },
                             modifier = Modifier.size(24.dp)
                         )
                     }
-                    
+
                     Text(
-                        text = tr(language, "Aktuelle Serie", "მიმდინარე სერი", "当前连续", "Current streak"),
+                        text = tr(language, "Aktuelle Serie", "მიმდინარე სერია", "当前连续", "Current streak", "Série actuelle"),
                         style = MaterialTheme.typography.labelLarge,
                         color = TextSecondary,
                         fontWeight = FontWeight.Bold,
@@ -104,7 +115,7 @@ fun HabitDetailStreakCards(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    
+
                     Text(
                         text = currentStreakText,
                         style = MaterialTheme.typography.headlineMedium,
@@ -123,7 +134,7 @@ fun HabitDetailStreakCards(
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .weight(1f)
-                .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+                .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(20.dp))
         ) {
             Box(
                 modifier = Modifier
@@ -132,7 +143,7 @@ fun HabitDetailStreakCards(
             ) {
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     InfoIconButton(
-                        title = tr(language, "Bester Streak", "საუკეთესო სტრიქონი", "最佳连续", "Best Streak"),
+                        title = tr(language, "Bester Streak", "საუკეთესო სტრიქონი", "最佳连续", "Best Streak", "Meilleure série"),
                         explanation = longestStreakExplanation,
                         onClick = onInfoClick
                     )
@@ -148,19 +159,24 @@ fun HabitDetailStreakCards(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(ProgressTrack.copy(alpha = 0.35f), CircleShape),
+                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else ProgressTrack.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_trophy),
                             contentDescription = "Best streak",
-                            tint = if (longestStreak > 0) HabitStreakFlame else TextSecondary.copy(alpha = 0.4f),
+                            tint = when {
+                                isEInk && longestStreak > 0 -> Color(0xFF111115)
+                                isEInk -> Color(0xFF71717A)
+                                longestStreak > 0 -> HabitStreakFlame
+                                else -> TextSecondary.copy(alpha = 0.4f)
+                            },
                             modifier = Modifier.size(24.dp)
                         )
                     }
-                    
+
                     Text(
-                        text = tr(language, "Beste Serie", "საუკეთესო სერია", "最佳连续", "Best streak"),
+                        text = tr(language, "Beste Serie", "საუკეთესო სერია", "最佳连续", "Best streak", "Meilleure série"),
                         style = MaterialTheme.typography.labelLarge,
                         color = TextSecondary,
                         fontWeight = FontWeight.Bold,
@@ -168,7 +184,7 @@ fun HabitDetailStreakCards(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    
+
                     Text(
                         text = longestStreakText,
                         style = MaterialTheme.typography.headlineMedium,

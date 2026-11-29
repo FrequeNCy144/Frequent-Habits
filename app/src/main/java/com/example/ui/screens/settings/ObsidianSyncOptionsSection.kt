@@ -1,0 +1,196 @@
+package com.example.ui.screens.settings
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.tr
+import com.example.ui.theme.*
+
+@Composable
+fun ObsidianSyncOptionsSection(
+    language: String,
+    isSyncFrontmatter: Boolean,
+    onSyncFrontmatterChange: (Boolean) -> Unit,
+    isSyncChecklist: Boolean,
+    onSyncChecklistChange: (Boolean) -> Unit,
+    isSyncIndividual: Boolean,
+    onSyncIndividualChange: (Boolean) -> Unit,
+    totalHabitsCount: Int,
+    selectedHabitsCount: Int,
+    onOpenHabitSelection: () -> Unit
+) {
+    val isEInk = LocalEInkMode.current
+    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = PrimaryViolet,
+        uncheckedThumbColor = TextSecondary,
+        uncheckedTrackColor = ProgressTrack,
+        uncheckedBorderColor = borderColor
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = tr(
+                language,
+                "Inhalt der Notiz",
+                "ჩანაწერის შინაარსი",
+                "笔记同步内容",
+                "Note Content",
+                "Contenu des notes"
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary
+        )
+
+        ObsidianToggleRow(
+            title = tr(language, "YAML-Frontmatter (Properties)", "YAML-Frontmatter", "YAML 头部属性 (Frontmatter)", "YAML Frontmatter (Properties)", "Frontmatter YAML"),
+            subtitle = tr(language, "Für Dataview, Chart Builder & Tracker", "Dataview-სთვის და დიაგრამებისთვის", "供 Dataview 与 Charts 插件查询绘制", "For Dataview, Charts & Tracker", "Pour Dataview et graphiques"),
+            checked = isSyncFrontmatter,
+            onCheckedChange = onSyncFrontmatterChange,
+            switchColors = switchColors
+        )
+
+        AnimatedVisibility(visible = isSyncFrontmatter) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HorizontalDivider(color = borderColor.copy(alpha = 0.5f))
+                ObsidianToggleRow(
+                    title = tr(language, "Einzelwerte im Frontmatter", "ცალკეული მნიშვნელობები", "在 Frontmatter 中写入单个习惯", "Individual Habits in Frontmatter", "Valeurs individuelles dans le frontmatter"),
+                    subtitle = tr(language, "Eigene Felder je Gewohnheit (z.B. habit_wasser: 2500)", "საკუთარი ველები დიაგრამებისთვის", "单独的属性字段，方便绘制图表", "Separate properties per habit (e.g. habit_water: 2500)", "Propriétés distinctes par habitude"),
+                    checked = isSyncIndividual,
+                    onCheckedChange = onSyncIndividualChange,
+                    switchColors = switchColors
+                )
+            }
+        }
+
+        HorizontalDivider(color = borderColor.copy(alpha = 0.5f))
+
+        ObsidianToggleRow(
+            title = tr(language, "Markdown-Checkliste im Text", "Markdown საკონტროლო სია", "正文 Markdown 待办清单", "Markdown Checklist in Note", "Liste de contrôle Markdown"),
+            subtitle = tr(language, "Fügt die erledigten Gewohnheiten als Liste in die Notiz ein", "დავალებების სია ტექსტში", "在笔记正文中插入待办清单", "Inserts completed habits as a checklist in the note body", "Ajoute la liste de tâches dans le corps de la note"),
+            checked = isSyncChecklist,
+            onCheckedChange = onSyncChecklistChange,
+            switchColors = switchColors
+        )
+
+        val selectionLabel = if (selectedHabitsCount == 0 || selectedHabitsCount >= totalHabitsCount) {
+            tr(language, "Alle Gewohnheiten ($totalHabitsCount)", "ყველა ($totalHabitsCount)", "所有习惯 ($totalHabitsCount)", "All Habits ($totalHabitsCount)", "Toutes les habitudes ($totalHabitsCount)")
+        } else {
+            tr(
+                language,
+                "$selectedHabitsCount von $totalHabitsCount ausgewählt",
+                "$selectedHabitsCount / $totalHabitsCount არჩეულია",
+                "已选 $selectedHabitsCount / $totalHabitsCount 个",
+                "$selectedHabitsCount of $totalHabitsCount selected",
+                "$selectedHabitsCount sur $totalHabitsCount sélectionnées"
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(ProgressTrack)
+                .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenHabitSelection)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("obsidian_select_habits_row")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Checklist,
+                    contentDescription = null,
+                    tint = PrimaryViolet,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column {
+                    Text(
+                        text = tr(language, "Zu synchronisierende Gewohnheiten", "ჩვევები სინქრონიზაციისთვის", "同步习惯范围", "Habits to Sync", "Habitudes à synchroniser"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = selectionLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryViolet
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ObsidianToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    switchColors: SwitchColors
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = switchColors
+        )
+    }
+}

@@ -79,9 +79,14 @@ fun NewYearReviewPopupDialog(
 
                 // Teaser Text
                 Text(
-                    text = if (language == "de")
-                        "Entdecke deine beeindruckenden Erfolge, Strakes und Top-Gewohnheiten des vergangenen Jahres in deiner persönlichen Story!"
-                    else if (language == "ka") "აღმოაჩინეთ გასული წლის თქვენი მაჩვენებლები, ზოლები და მთავარი ჩვევები თქვენს პირად ინტერაქტიულ ისტორიაში!" else if (language == "zh") "在个性化互动回顾中，重温你过去一年的高光时刻、坚持连续与最佳习惯！" else "Discover your highlights, streaks and top habits from the past year in your personal interactive story!",
+                    text = tr(
+                        language,
+                        "Entdecke deine beeindruckenden Erfolge, Streaks und Top-Gewohnheiten des vergangenen Jahres in deiner persönlichen Story!",
+                        "აღმოაჩინეთ გასული წლის თქვენი მაჩვენებლები, სერიები და მთავარი ჩვევები თქვენს პირად ინტერაქტიულ ისტორიაში!",
+                        "在个性化互动回顾中，重温你过去一年的高光时刻、坚持连续与最佳习惯！",
+                        "Discover your highlights, streaks and top habits from the past year in your personal interactive story!",
+                        "Découvrez vos temps forts, vos séries et vos meilleures habitudes de l'année écoulée dans votre rétrospective personnelle !"
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f),
                     textAlign = TextAlign.Center

@@ -110,7 +110,12 @@ fun TodayHabitRowItem(
             yearlyLoggedCount = uiItem.yearlyLoggedCount,
             yearlyTargetCount = uiItem.yearlyTargetCount,
             isYearlyNumeric = uiItem.isYearlyNumeric,
-            yearlySum = uiItem.yearlySum
+            yearlySum = uiItem.yearlySum,
+            isPeriodicOptional = uiItem.isPeriodicBufferOptional,
+            isSwappedDay = uiItem.isSwappedDay,
+            swapReplacedDate = uiItem.swapReplacedDate,
+            isBonusDay = uiItem.isBonusDay,
+            isRest = uiItem.isRest
         )
     }
 

@@ -208,7 +208,12 @@ fun TodayHabitsLazyList(
                             onToggle = { hId, hasLog -> viewModel.toggleBinaryHabit(hId, selectedDate, hasLog) },
                             onManualAddValue = onManualAddValue,
                             onAddQuantity = { hId, currentVal, diff ->
-                                val newVal = (currentVal + diff).coerceAtLeast(0f)
+                                val baseVal = when (currentVal) {
+                                    -1f -> 0f
+                                    -2f -> uiItem.habit.targetValue.coerceAtLeast(1f)
+                                    else -> currentVal.coerceAtLeast(0f)
+                                }
+                                val newVal = (baseVal + diff).coerceAtLeast(0f)
                                 viewModel.logNumericalHabit(hId, selectedDate, newVal)
                             },
                             onLongClick = onHabitLongClick,
@@ -230,6 +235,7 @@ fun TodayHabitsLazyList(
                             containedHabits = displayItem.containedHabits,
                             completedCount = displayItem.completedCount,
                             totalCount = displayItem.totalCount,
+                            optionalCount = displayItem.optionalCount,
                             progressPercent = displayItem.progressPercent,
                             language = language,
                             displayedHabits = displayedHabits,
@@ -251,7 +257,13 @@ fun TodayHabitsLazyList(
                             onToggleHabit = { hId, hasLog -> viewModel.toggleBinaryHabit(hId, selectedDate, hasLog) },
                             onManualAddValue = onManualAddValue,
                             onAddQuantity = { hId, currentVal, diff ->
-                                val newVal = (currentVal + diff).coerceAtLeast(0f)
+                                val targetVal = displayItem.containedHabits.firstOrNull { it.habit.id == hId }?.habit?.targetValue ?: 1f
+                                val baseVal = when (currentVal) {
+                                    -1f -> 0f
+                                    -2f -> targetVal.coerceAtLeast(1f)
+                                    else -> currentVal.coerceAtLeast(0f)
+                                }
+                                val newVal = (baseVal + diff).coerceAtLeast(0f)
                                 viewModel.logNumericalHabit(hId, selectedDate, newVal)
                             },
                             onHabitLongClick = onHabitLongClick,

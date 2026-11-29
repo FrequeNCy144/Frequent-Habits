@@ -51,6 +51,9 @@ object BackupManager {
                 put("isArchived", habit.isArchived)
                 put("description", habit.description)
                 put("clickIncrement", habit.clickIncrement.toDouble())
+                if (habit.longPressIncrement != null) {
+                    put("longPressIncrement", habit.longPressIncrement.toDouble())
+                }
                 if (habit.minimalViableValue != null) {
                     put("minimalViableValue", habit.minimalViableValue.toDouble())
                 }
@@ -76,6 +79,7 @@ object BackupManager {
                 put("completionNote", habit.completionNote)
                 put("syncUuid", habit.syncUuid)
                 put("isAggregateSum", habit.isAggregateSum)
+                put("scheduleExceptions", habit.scheduleExceptions)
                 put("updatedAt", habit.updatedAt)
             }
             habitsArray.put(hJson)
@@ -146,13 +150,24 @@ object BackupManager {
         }
         rootJson.put("milestoneRewards", milestoneArray)
 
-        // Settings and Preferences Export
+        // Settings and Preferences Export (read live state from habit_app_prefs with fallback to habits_settings)
         val settingsJson = JSONObject().apply {
             val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-            put("user_name", prefs.getString("user_name", ""))
-            put("profile_image_uri", prefs.getString("profile_image_uri", ""))
-            
-            // Backup profile image file if it exists
+            val appPrefs = context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+            fun pStr(k: String, d: String): String =
+                (if (appPrefs.contains(k)) appPrefs.getString(k, d) else prefs.getString(k, d)) ?: d
+            fun pBool(k: String, d: Boolean): Boolean =
+                if (appPrefs.contains(k)) appPrefs.getBoolean(k, d) else prefs.getBoolean(k, d)
+            fun pInt(k: String, d: Int): Int =
+                if (appPrefs.contains(k)) appPrefs.getInt(k, d) else prefs.getInt(k, d)
+            fun pFloat(k: String, d: Float): Float =
+                if (appPrefs.contains(k)) appPrefs.getFloat(k, d) else prefs.getFloat(k, d)
+            fun pSet(k: String): Set<String> =
+                (if (appPrefs.contains(k)) appPrefs.getStringSet(k, null) else prefs.getStringSet(k, null)) ?: emptySet()
+
+            put("user_name", pStr("user_name", ""))
+            put("profile_image_uri", pStr("profile_image_uri", ""))
+
             val avatarFile = java.io.File(context.filesDir, "profile_avatar.jpg")
             if (avatarFile.exists() && avatarFile.length() > 0) {
                 try {
@@ -164,34 +179,47 @@ object BackupManager {
                 }
             }
 
-            put("language", prefs.getString("language", "en"))
-            put("accent_color_name", prefs.getString("accent_color_name", "PURPLE"))
-            put("dark_mode_enabled", prefs.getBoolean("dark_mode_enabled", true))
-            put("widget_opacity", prefs.getFloat("widget_opacity", 1.0f).toDouble())
-            put("vibration_enabled", prefs.getBoolean("vibration_enabled", true))
-            put("info_cards_enabled", prefs.getBoolean("info_cards_enabled", true))
-            put("colored_folder_cards_enabled", prefs.getBoolean("colored_folder_cards_enabled", true))
-            put("notifications_enabled", prefs.getBoolean("notifications_enabled", true))
-            put("insight_notifications_enabled", prefs.getBoolean("insight_notifications_enabled", true))
-            put("monthly_review_enabled", prefs.getBoolean("monthly_review_enabled", true))
-            put("yearly_review_enabled", prefs.getBoolean("yearly_review_enabled", true))
-            put("reminder_enabled", prefs.getBoolean("reminder_enabled", false))
-            put("reminder_hour", prefs.getInt("reminder_hour", 18))
-            put("reminder_minute", prefs.getInt("reminder_minute", 0))
-            put("is_saskia_unlocked", prefs.getBoolean("is_saskia_unlocked", false))
-            put("smart_insight_dismissed_date", prefs.getString("smart_insight_dismissed_date", ""))
-            put("has_onboarded", prefs.getBoolean("has_onboarded", false))
-            put("current_perfect_streak", prefs.getInt("current_perfect_streak", 0))
+            val darkEnabled = pBool("dark_mode_enabled", true)
+            put("language", pStr("language", "en"))
+            put("accent_color_name", pStr("accent_color_name", "PURPLE"))
+            put("dark_mode_enabled", darkEnabled)
+            put("theme_mode", pStr("theme_mode", if (darkEnabled) "DARK" else "LIGHT"))
+            put("e_ink_mode_enabled", EInkPreferences.isEInkModeEnabled(context))
+            put("widget_scale", WidgetPreferences.getWidgetScale(context).toDouble())
+            put("widget_opacity", pFloat("widget_opacity", 1.0f).toDouble())
+            put("vibration_enabled", pBool("vibration_enabled", true))
+            put("info_cards_enabled", pBool("info_cards_enabled", true))
+            put("colored_folder_cards_enabled", pBool("colored_folder_cards_enabled", true))
+            put("notifications_enabled", pBool("notifications_enabled", true))
+            put("insight_notifications_enabled", pBool("insight_notifications_enabled", true))
+            put("smart_insights_in_app_enabled", pBool("smart_insights_in_app_enabled", true))
+            put("monthly_review_enabled", pBool("monthly_review_enabled", true))
+            put("yearly_review_enabled", pBool("yearly_review_enabled", true))
+            put("reminder_enabled", pBool("reminder_enabled", false))
+            put("reminder_hour", pInt("reminder_hour", 18))
+            put("reminder_minute", pInt("reminder_minute", 0))
+            put("is_saskia_unlocked", pBool("is_saskia_unlocked", false))
+            put("smart_insight_dismissed_date", pStr("smart_insight_dismissed_date", ""))
+            put("has_onboarded", pBool("has_onboarded", false))
+            put("game_mode", pStr("game_mode", "FREE"))
+            put("unlocked_story_slots", pInt("unlocked_story_slots", 1))
+            put("backup_folder_uri", pStr("backup_folder_uri", ""))
+            put("current_perfect_streak", pInt("current_perfect_streak", 0))
+            put("day_start_hour", prefs.getInt("day_start_hour", 0).coerceIn(0, 16))
 
-            val dismissedSet = prefs.getStringSet("dismissed_reviews", emptySet()) ?: emptySet()
+            val dismissedSet = pSet("dismissed_reviews")
             val dismissedArr = JSONArray()
             dismissedSet.forEach { dismissedArr.put(it) }
             put("dismissed_reviews", dismissedArr)
 
-            val achievementSet = prefs.getStringSet("known_unlocked_achievement_ids", emptySet()) ?: emptySet()
+            val achievementSet = pSet("known_unlocked_achievement_ids")
             val achievementArr = JSONArray()
             achievementSet.forEach { achievementArr.put(it) }
             put("known_unlocked_achievement_ids", achievementArr)
+
+            val goalDismissedArr = JSONArray()
+            pSet("dismissed_goal_dialog_ids").forEach { goalDismissedArr.put(it) }
+            put("dismissed_goal_dialog_ids", goalDismissedArr)
 
             val colorPrefs = context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
             put("user_saved_color_slots", colorPrefs.getString("user_saved_color_slots", ""))
@@ -199,6 +227,27 @@ object BackupManager {
             val audioPrefs = context.getSharedPreferences("audio_soundscape_prefs", Context.MODE_PRIVATE)
             put("last_selected_audio_filename", audioPrefs.getString("last_selected_audio_filename", ""))
             put("recent_audio_filenames", audioPrefs.getString("recent_audio_filenames", ""))
+
+            val obsidianPrefs = context.getSharedPreferences("obsidian_sync_prefs", Context.MODE_PRIVATE)
+            put("obsidian_date_format", obsidianPrefs.getString("date_format", "yyyy-MM-dd"))
+            put("obsidian_date_locale", obsidianPrefs.getString("date_locale", "app"))
+            put("obsidian_file_prefix", obsidianPrefs.getString("file_prefix", ""))
+            put("obsidian_evening_sync_enabled", obsidianPrefs.getBoolean("evening_sync_enabled", true))
+            put("obsidian_evening_sync_hour", obsidianPrefs.getInt("evening_sync_hour", 22))
+            put("obsidian_evening_sync_minute", obsidianPrefs.getInt("evening_sync_minute", 30))
+            put("obsidian_folder_uri", obsidianPrefs.getString("folder_uri", ""))
+
+            // Non-secret WebDAV schedule & behavior preferences (no credentials)
+            put("webdav_scheduled_sync_enabled", com.example.data.sync.WebDavSyncPreferences.isScheduledSyncEnabled(context))
+            val scheduledTimesStr = com.example.data.sync.WebDavSyncPreferences.getScheduledSyncTimes(context)
+                .joinToString(",") { String.format(Locale.US, "%02d:%02d", it.first, it.second) }
+            put("webdav_scheduled_sync_times", scheduledTimesStr)
+            put("webdav_auto_sync_on_change", com.example.data.sync.WebDavSyncPreferences.isAutoSyncOnChange(context))
+            put("webdav_sync_on_app_start", com.example.data.sync.WebDavSyncPreferences.isSyncOnAppStart(context))
+            put("webdav_periodic_interval_minutes", com.example.data.sync.WebDavSyncPreferences.getPeriodicIntervalMinutes(context))
+            put("webdav_wifi_only", com.example.data.sync.WebDavSyncPreferences.isWifiOnly(context))
+            put("webdav_sync_audio_files", com.example.data.sync.WebDavSyncPreferences.isSyncAudioFiles(context))
+            put("backup_include_audio_files", BackupArchiveHelper.isIncludeAudiosInBackup(context))
 
             val foldersStr = prefs.getString("saved_habit_folders", "[]")
             try {
@@ -233,151 +282,63 @@ object BackupManager {
         context: Context,
         jsonString: String,
         preserveDevicePreferences: Boolean = false
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Boolean = restoreDatabaseFromJsonDetailed(context, jsonString, preserveDevicePreferences).first
+
+    suspend fun restoreDatabaseFromJsonDetailed(
+        context: Context,
+        jsonString: String,
+        preserveDevicePreferences: Boolean = false
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+        val appPrefs = context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+        val lang = appPrefs.getString("language", null) ?: prefs.getString("language", "en") ?: "en"
+
+        val parsedResult = BackupRestoreValidator.parseAndValidateBackupJson(jsonString)
+        val parsed = parsedResult.getOrElse { err ->
+            val msg = err.message ?: "CORRUPTED_DATA"
+            val code = msg.substringBefore(":")
+            val detail = msg.substringAfter(":", "")
+            return@withContext Pair(false, BackupRestoreValidator.localizedError(lang, code, detail))
+        }
+
         try {
-            val cleanJson = jsonString.trim().removePrefix("\uFEFF")
-            val rootJson = if (cleanJson.startsWith("{")) JSONObject(cleanJson) else JSONObject()
-            val habitsArray = if (cleanJson.startsWith("[")) {
-                JSONArray(cleanJson)
-            } else {
-                rootJson.optJSONArray("habits") ?: JSONArray()
-            }
-            val logsArray = rootJson.optJSONArray("logs") ?: JSONArray()
-            val notesArray = rootJson.optJSONArray("dailyNotes")
-            val tcNotesArray = rootJson.optJSONArray("timeCapsuleNotes")
-            val milestoneArray = rootJson.optJSONArray("milestoneRewards")
-            val settingsJson = rootJson.optJSONObject("settings")
-
             val db = AppDatabase.getDatabase(context)
-            
-            // Perform restore sequentially
-            db.habitDao().clearAllLogs()
-            db.habitDao().clearAllHabits()
-            db.habitDao().clearAllDailyNotes()
-            db.habitDao().clearAllTimeCapsuleNotes()
-            db.habitDao().clearAllMilestoneRewards()
+            db.habitDao().replaceAllBackupDataTransaction(
+                habits = parsed.habits,
+                logs = parsed.logs,
+                dailyNotes = parsed.dailyNotes,
+                timeCapsuleNotes = parsed.timeCapsuleNotes,
+                milestoneRewards = parsed.milestoneRewards
+            )
 
-            for (i in 0 until habitsArray.length()) {
-                val hJson = habitsArray.getJSONObject(i)
-                val rawUuid = hJson.optString("syncUuid", "")
-                val habit = Habit(
-                    id = hJson.getInt("id"),
-                    name = hJson.getString("name"),
-                    category = hJson.optString("category", "Allgemein"),
-                    icon = hJson.optString("icon", "sparkle"),
-                    color = hJson.optString("color", "purple"),
-                    isNegative = hJson.optBoolean("isNegative", false),
-                    type = hJson.optString("type", "BINARY"),
-                    unit = hJson.optString("unit", ""),
-                    targetValue = hJson.optDouble("targetValue", 1.0).toFloat(),
-                    frequency = hJson.optString("frequency", "DAILY"),
-                    specificDays = hJson.optString("specificDays", ""),
-                    startDate = hJson.optLong("startDate", System.currentTimeMillis()),
-                    createdAt = hJson.optLong("createdAt", System.currentTimeMillis()),
-                    sortOrder = hJson.optInt("sortOrder", 0),
-                    reminderEnabled = hJson.optBoolean("reminderEnabled", false),
-                    reminderHour = hJson.optInt("reminderHour", 18),
-                    reminderMinute = hJson.optInt("reminderMinute", 0),
-                    customReminders = hJson.optString("customReminders", ""),
-                    isArchived = hJson.optBoolean("isArchived", false),
-                    description = hJson.optString("description", ""),
-                    clickIncrement = hJson.optDouble("clickIncrement", 1.0).toFloat(),
-                    minimalViableValue = if (hJson.has("minimalViableValue") && !hJson.isNull("minimalViableValue")) hJson.getDouble("minimalViableValue").toFloat() else null,
-                    minimalViableText = hJson.optString("minimalViableText", ""),
-                    why = hJson.optString("why", ""),
-                    stackedOnHabitId = if (hJson.has("stackedOnHabitId") && !hJson.isNull("stackedOnHabitId")) hJson.getInt("stackedOnHabitId") else null,
-                    folderId = if (hJson.has("folderId") && !hJson.isNull("folderId")) hJson.getInt("folderId") else null,
-                    isFinishable = hJson.optBoolean("isFinishable", false),
-                    totalTargetValue = if (hJson.has("totalTargetValue") && !hJson.isNull("totalTargetValue")) hJson.getDouble("totalTargetValue").toFloat() else null,
-                    difficulty = hJson.optString("difficulty", "MEDIUM"),
-                    challengeMode = hJson.optString("challengeMode", "ACCUMULATE"),
-                    challengeSuccessRate = hJson.optInt("challengeSuccessRate", 90),
-                    isCompletedGoal = hJson.optBoolean("isCompletedGoal", false),
-                    completedAt = if (hJson.has("completedAt") && !hJson.isNull("completedAt")) hJson.getLong("completedAt") else null,
-                    completionNote = hJson.optString("completionNote", ""),
-                    syncUuid = if (rawUuid.isNotBlank()) rawUuid else java.util.UUID.randomUUID().toString(),
-                    isAggregateSum = hJson.optBoolean("isAggregateSum", false),
-                    updatedAt = hJson.optLong("updatedAt", hJson.optLong("createdAt", System.currentTimeMillis()))
-                )
-                db.habitDao().insertHabit(habit)
-            }
-
-            for (i in 0 until logsArray.length()) {
-                val lJson = logsArray.getJSONObject(i)
-                val log = HabitLog(
-                    id = lJson.getInt("id"),
-                    habitId = lJson.getInt("habitId"),
-                    date = lJson.getString("date"),
-                    value = lJson.optDouble("value", 1.0).toFloat(),
-                    timestamp = lJson.optLong("timestamp", System.currentTimeMillis()),
-                    isPaused = lJson.optBoolean("isPaused", false),
-                    isMinimalViable = lJson.optBoolean("isMinimalViable", false)
-                )
-                db.habitDao().insertLog(log)
-            }
-
-            if (notesArray != null) {
-                for (i in 0 until notesArray.length()) {
-                    val nJson = notesArray.getJSONObject(i)
-                    val note = DailyNote(
-                        date = nJson.getString("date"),
-                        content = nJson.getString("content"),
-                        updatedAt = nJson.optLong("updatedAt", System.currentTimeMillis())
-                    )
-                    db.habitDao().insertDailyNote(note)
-                }
-            }
-
-            if (tcNotesArray != null) {
-                for (i in 0 until tcNotesArray.length()) {
-                    val tcJson = tcNotesArray.getJSONObject(i)
-                    val tcNote = TimeCapsuleNote(
-                        id = tcJson.optInt("id", 0),
-                        type = tcJson.getString("type"),
-                        targetPeriod = tcJson.getString("targetPeriod"),
-                        content = tcJson.getString("content"),
-                        createdAt = tcJson.optLong("createdAt", System.currentTimeMillis()),
-                        updatedAt = tcJson.optLong("updatedAt", tcJson.optLong("createdAt", System.currentTimeMillis()))
-                    )
-                    db.habitDao().insertTimeCapsuleNote(tcNote)
-                }
-            }
-
-            if (milestoneArray != null) {
-                for (i in 0 until milestoneArray.length()) {
-                    val mJson = milestoneArray.getJSONObject(i)
-                    val mReward = MilestoneReward(
-                        id = mJson.optInt("id", 0),
-                        habitId = mJson.getInt("habitId"),
-                        rewardText = mJson.getString("rewardText"),
-                        description = mJson.optString("description", ""),
-                        isRedeemed = mJson.optBoolean("isRedeemed", false),
-                        unlockedAt = mJson.optLong("unlockedAt", 0L),
-                        conditionType = mJson.optString("conditionType", ""),
-                        conditionValue = mJson.optInt("conditionValue", 0),
-                        trophyId = mJson.optString("trophyId", ""),
-                        syncUuid = mJson.optString("syncUuid", "").ifBlank { java.util.UUID.randomUUID().toString() },
-                        updatedAt = mJson.optLong("updatedAt", System.currentTimeMillis())
-                    )
-                    db.habitDao().insertMilestoneReward(mReward)
-                }
-            }
-
-            // Restore tombstones
-            val tombstonesArray = rootJson.optJSONArray("tombstones")
-            if (tombstonesArray != null) {
-                val tombstones = com.example.data.sync.SyncTombstoneManager.parseTombstonesFromJson(tombstonesArray)
+            if (parsed.tombstonesArray != null) {
+                val tombstones = com.example.data.sync.SyncTombstoneManager.parseTombstonesFromJson(parsed.tombstonesArray)
                 com.example.data.sync.SyncTombstoneManager.mergeRemoteTombstones(context, tombstones)
             }
 
+            val settingsJson = parsed.settingsJson
             if (settingsJson != null) {
-                val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
                 val editor = prefs.edit()
+                val appEditor = appPrefs.edit()
+                fun putStrBoth(k: String, v: String) {
+                    editor.putString(k, v); appEditor.putString(k, v)
+                }
+                fun putBoolBoth(k: String, v: Boolean) {
+                    editor.putBoolean(k, v); appEditor.putBoolean(k, v)
+                }
+                fun putIntBoth(k: String, v: Int) {
+                    editor.putInt(k, v); appEditor.putInt(k, v)
+                }
+                fun putFloatBoth(k: String, v: Float) {
+                    editor.putFloat(k, v); appEditor.putFloat(k, v)
+                }
+                fun putSetBoth(k: String, v: Set<String>) {
+                    editor.putStringSet(k, v); appEditor.putStringSet(k, v)
+                }
 
-                if (settingsJson.has("user_name")) editor.putString("user_name", settingsJson.optString("user_name", ""))
-                if (settingsJson.has("profile_image_uri")) editor.putString("profile_image_uri", settingsJson.optString("profile_image_uri", ""))
+                if (settingsJson.has("user_name")) putStrBoth("user_name", settingsJson.optString("user_name", ""))
+                if (settingsJson.has("profile_image_uri")) putStrBoth("profile_image_uri", settingsJson.optString("profile_image_uri", ""))
 
-                // Restore profile image file if present in backup
                 if (settingsJson.has("profile_image_base64")) {
                     val base64Str = settingsJson.optString("profile_image_base64", "")
                     if (base64Str.isNotEmpty()) {
@@ -385,57 +346,79 @@ object BackupManager {
                             val bytes = android.util.Base64.decode(base64Str, android.util.Base64.DEFAULT)
                             val avatarFile = java.io.File(context.filesDir, "profile_avatar.jpg")
                             avatarFile.writeBytes(bytes)
-                            editor.putString("profile_image_uri", android.net.Uri.fromFile(avatarFile).toString())
-                        } catch (e: Exception) {
+                            putStrBoth("profile_image_uri", android.net.Uri.fromFile(avatarFile).toString())
+                        } catch (e: Throwable) {
                             e.printStackTrace()
                         }
                     }
                 }
 
-                if (settingsJson.has("language")) editor.putString("language", settingsJson.optString("language", "en"))
+                if (settingsJson.has("language")) putStrBoth("language", settingsJson.optString("language", "en"))
                 if (!preserveDevicePreferences) {
-                    if (settingsJson.has("accent_color_name")) editor.putString("accent_color_name", settingsJson.optString("accent_color_name", "PURPLE"))
-                    if (settingsJson.has("dark_mode_enabled")) editor.putBoolean("dark_mode_enabled", settingsJson.optBoolean("dark_mode_enabled", true))
-                    if (settingsJson.has("theme_mode")) editor.putString("theme_mode", settingsJson.optString("theme_mode", "SYSTEM"))
-                    if (settingsJson.has("widget_opacity")) editor.putFloat("widget_opacity", settingsJson.optDouble("widget_opacity", 1.0).toFloat())
+                    if (settingsJson.has("accent_color_name")) {
+                        val ac = settingsJson.optString("accent_color_name", "PURPLE")
+                        putStrBoth("accent_color_name", ac)
+                        context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE).edit().putString("accent_color_name", ac).apply()
+                    }
+                    if (settingsJson.has("dark_mode_enabled")) putBoolBoth("dark_mode_enabled", settingsJson.optBoolean("dark_mode_enabled", true))
+                    if (settingsJson.has("theme_mode")) {
+                        val tm = settingsJson.optString("theme_mode", "SYSTEM")
+                        putStrBoth("theme_mode", tm)
+                        context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE).edit().putString("theme_mode", tm).apply()
+                    }
+                    if (settingsJson.has("widget_opacity")) putFloatBoth("widget_opacity", settingsJson.optDouble("widget_opacity", 1.0).toFloat())
+                    if (settingsJson.has("e_ink_mode_enabled")) {
+                        EInkPreferences.setEInkModeEnabled(context, settingsJson.optBoolean("e_ink_mode_enabled", false))
+                    }
+                    if (settingsJson.has("widget_scale")) {
+                        val ws = settingsJson.optDouble("widget_scale", WidgetPreferences.SCALE_STANDARD.toDouble()).toFloat()
+                        WidgetPreferences.setWidgetScale(context, ws)
+                        appEditor.putFloat("widget_scale", ws.coerceIn(1.0f, 1.5f))
+                    }
                 }
-                if (settingsJson.has("vibration_enabled")) editor.putBoolean("vibration_enabled", settingsJson.optBoolean("vibration_enabled", true))
-                if (settingsJson.has("info_cards_enabled")) editor.putBoolean("info_cards_enabled", settingsJson.optBoolean("info_cards_enabled", true))
-                if (settingsJson.has("colored_folder_cards_enabled")) editor.putBoolean("colored_folder_cards_enabled", settingsJson.optBoolean("colored_folder_cards_enabled", true))
-                if (settingsJson.has("notifications_enabled")) editor.putBoolean("notifications_enabled", settingsJson.optBoolean("notifications_enabled", true))
-                if (settingsJson.has("insight_notifications_enabled")) editor.putBoolean("insight_notifications_enabled", settingsJson.optBoolean("insight_notifications_enabled", true))
-                if (settingsJson.has("monthly_review_enabled")) editor.putBoolean("monthly_review_enabled", settingsJson.optBoolean("monthly_review_enabled", true))
-                if (settingsJson.has("yearly_review_enabled")) editor.putBoolean("yearly_review_enabled", settingsJson.optBoolean("yearly_review_enabled", true))
-                if (settingsJson.has("reminder_enabled")) editor.putBoolean("reminder_enabled", settingsJson.optBoolean("reminder_enabled", false))
-                if (settingsJson.has("reminder_hour")) editor.putInt("reminder_hour", settingsJson.optInt("reminder_hour", 18))
-                if (settingsJson.has("reminder_minute")) editor.putInt("reminder_minute", settingsJson.optInt("reminder_minute", 0))
-                if (settingsJson.has("is_saskia_unlocked")) editor.putBoolean("is_saskia_unlocked", settingsJson.optBoolean("is_saskia_unlocked", false))
-                if (settingsJson.has("smart_insight_dismissed_date")) editor.putString("smart_insight_dismissed_date", settingsJson.optString("smart_insight_dismissed_date", ""))
-                if (settingsJson.has("has_onboarded")) editor.putBoolean("has_onboarded", settingsJson.optBoolean("has_onboarded", false))
-                if (settingsJson.has("current_perfect_streak")) editor.putInt("current_perfect_streak", settingsJson.optInt("current_perfect_streak", 0))
+                if (settingsJson.has("vibration_enabled")) putBoolBoth("vibration_enabled", settingsJson.optBoolean("vibration_enabled", true))
+                if (settingsJson.has("info_cards_enabled")) putBoolBoth("info_cards_enabled", settingsJson.optBoolean("info_cards_enabled", true))
+                if (settingsJson.has("colored_folder_cards_enabled")) putBoolBoth("colored_folder_cards_enabled", settingsJson.optBoolean("colored_folder_cards_enabled", true))
+                if (settingsJson.has("notifications_enabled")) putBoolBoth("notifications_enabled", settingsJson.optBoolean("notifications_enabled", true))
+                if (settingsJson.has("insight_notifications_enabled")) putBoolBoth("insight_notifications_enabled", settingsJson.optBoolean("insight_notifications_enabled", true))
+                if (settingsJson.has("smart_insights_in_app_enabled")) putBoolBoth("smart_insights_in_app_enabled", settingsJson.optBoolean("smart_insights_in_app_enabled", true))
+                if (settingsJson.has("monthly_review_enabled")) putBoolBoth("monthly_review_enabled", settingsJson.optBoolean("monthly_review_enabled", true))
+                if (settingsJson.has("yearly_review_enabled")) putBoolBoth("yearly_review_enabled", settingsJson.optBoolean("yearly_review_enabled", true))
+                if (settingsJson.has("reminder_enabled")) putBoolBoth("reminder_enabled", settingsJson.optBoolean("reminder_enabled", false))
+                if (settingsJson.has("reminder_hour")) putIntBoth("reminder_hour", settingsJson.optInt("reminder_hour", 18))
+                if (settingsJson.has("reminder_minute")) putIntBoth("reminder_minute", settingsJson.optInt("reminder_minute", 0))
+                if (settingsJson.has("is_saskia_unlocked")) putBoolBoth("is_saskia_unlocked", settingsJson.optBoolean("is_saskia_unlocked", false))
+                if (settingsJson.has("smart_insight_dismissed_date")) putStrBoth("smart_insight_dismissed_date", settingsJson.optString("smart_insight_dismissed_date", ""))
+                if (settingsJson.has("has_onboarded")) putBoolBoth("has_onboarded", settingsJson.optBoolean("has_onboarded", false))
+                if (settingsJson.has("game_mode")) putStrBoth("game_mode", settingsJson.optString("game_mode", "FREE"))
+                if (settingsJson.has("unlocked_story_slots")) putIntBoth("unlocked_story_slots", settingsJson.optInt("unlocked_story_slots", 1).coerceAtLeast(1))
+                if (settingsJson.has("backup_folder_uri")) putStrBoth("backup_folder_uri", settingsJson.optString("backup_folder_uri", ""))
+                if (settingsJson.has("current_perfect_streak")) putIntBoth("current_perfect_streak", settingsJson.optInt("current_perfect_streak", 0))
+                if (settingsJson.has("day_start_hour")) putIntBoth("day_start_hour", settingsJson.optInt("day_start_hour", 0).coerceIn(0, 16))
                 if (settingsJson.has("settings_updated_at")) editor.putLong("settings_updated_at", settingsJson.optLong("settings_updated_at", System.currentTimeMillis()))
 
                 val dismissedArr = settingsJson.optJSONArray("dismissed_reviews")
                 if (dismissedArr != null) {
                     val set = mutableSetOf<String>()
-                    for (i in 0 until dismissedArr.length()) {
-                        set.add(dismissedArr.getString(i))
-                    }
-                    editor.putStringSet("dismissed_reviews", set)
+                    for (i in 0 until dismissedArr.length()) set.add(dismissedArr.getString(i))
+                    putSetBoth("dismissed_reviews", set)
                 }
 
                 val achievementArr = settingsJson.optJSONArray("known_unlocked_achievement_ids")
                 if (achievementArr != null) {
                     val set = mutableSetOf<String>()
-                    for (i in 0 until achievementArr.length()) {
-                        set.add(achievementArr.getString(i))
-                    }
-                    editor.putStringSet("known_unlocked_achievement_ids", set)
+                    for (i in 0 until achievementArr.length()) set.add(achievementArr.getString(i))
+                    putSetBoth("known_unlocked_achievement_ids", set)
                 }
 
-                val rootFolders = rootJson.optJSONArray("folders")
-                val settingsFolders = settingsJson.optJSONArray("saved_habit_folders")
-                val folderArray = rootFolders ?: settingsFolders
+                val goalDismissedArr = settingsJson.optJSONArray("dismissed_goal_dialog_ids")
+                if (goalDismissedArr != null) {
+                    val set = mutableSetOf<String>()
+                    for (i in 0 until goalDismissedArr.length()) set.add(goalDismissedArr.getString(i))
+                    putSetBoth("dismissed_goal_dialog_ids", set)
+                }
+
+                val folderArray = parsed.foldersArray
                 if (folderArray != null) {
                     val folderList = mutableListOf<HabitFolder>()
                     for (f in 0 until folderArray.length()) {
@@ -448,7 +431,7 @@ object BackupManager {
                                 color = fObj.optString("color", "purple"),
                                 isCollapsed = fObj.optBoolean("isCollapsed", false),
                                 sortOrder = fObj.optInt("sortOrder", f),
-                                syncUuid = fObj.optString("syncUuid", "").ifBlank { java.util.UUID.randomUUID().toString() },
+                                syncUuid = fObj.optString("syncUuid", "").ifBlank { UUID.randomUUID().toString() },
                                 updatedAt = fObj.optLong("updatedAt", System.currentTimeMillis())
                             )
                         )
@@ -456,27 +439,119 @@ object BackupManager {
                     com.example.data.FolderStorageHelper.saveFolders(context, folderList)
                 }
 
-                editor.apply()
+                editor.commit()
+                appEditor.commit()
                 com.example.data.FolderStorageHelper.init(context)
+                com.example.data.EffectiveDateHelper.reload(context)
 
                 if (settingsJson.has("user_saved_color_slots")) {
-                    val colorPrefs = context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
-                    colorPrefs.edit().putString("user_saved_color_slots", settingsJson.optString("user_saved_color_slots", "")).apply()
+                    context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
+                        .edit().putString("user_saved_color_slots", settingsJson.optString("user_saved_color_slots", "")).apply()
                 }
 
                 if (settingsJson.has("last_selected_audio_filename") || settingsJson.has("recent_audio_filenames")) {
-                    val audioPrefs = context.getSharedPreferences("audio_soundscape_prefs", Context.MODE_PRIVATE)
-                    audioPrefs.edit()
+                    context.getSharedPreferences("audio_soundscape_prefs", Context.MODE_PRIVATE).edit()
                         .putString("last_selected_audio_filename", settingsJson.optString("last_selected_audio_filename", ""))
                         .putString("recent_audio_filenames", settingsJson.optString("recent_audio_filenames", ""))
                         .apply()
                 }
+
+                if (settingsJson.has("obsidian_date_format")) {
+                    val obsidianPrefs = context.getSharedPreferences("obsidian_sync_prefs", Context.MODE_PRIVATE)
+                    val obsEditor = obsidianPrefs.edit()
+                        .putString("date_format", settingsJson.optString("obsidian_date_format", "yyyy-MM-dd"))
+                        .putString("date_locale", settingsJson.optString("obsidian_date_locale", "app"))
+                        .putString("file_prefix", settingsJson.optString("obsidian_file_prefix", ""))
+                        .putBoolean("evening_sync_enabled", settingsJson.optBoolean("obsidian_evening_sync_enabled", true))
+                        .putInt("evening_sync_hour", settingsJson.optInt("obsidian_evening_sync_hour", 22))
+                        .putInt("evening_sync_minute", settingsJson.optInt("obsidian_evening_sync_minute", 30))
+                    val folderUri = settingsJson.optString("obsidian_folder_uri", "")
+                    if (folderUri.isNotBlank()) {
+                        obsEditor.putString("folder_uri", folderUri)
+                    }
+                    obsEditor.apply()
+                }
+
+                if (settingsJson.has("webdav_scheduled_sync_enabled")) {
+                    com.example.data.sync.WebDavSyncPreferences.setScheduledSyncEnabled(
+                        context, settingsJson.optBoolean("webdav_scheduled_sync_enabled", false)
+                    )
+                }
+                if (settingsJson.has("webdav_scheduled_sync_times")) {
+                    val parsedTimes = settingsJson.optString("webdav_scheduled_sync_times", "")
+                        .split(",")
+                        .mapNotNull { token ->
+                            val parts = token.trim().split(":")
+                            if (parts.size == 2) {
+                                val h = parts[0].toIntOrNull()
+                                val m = parts[1].toIntOrNull()
+                                if (h != null && m != null && h in 0..23 && m in 0..59) h to m else null
+                            } else null
+                        }
+                    com.example.data.sync.WebDavSyncPreferences.setScheduledSyncTimes(context, parsedTimes)
+                }
+                if (settingsJson.has("webdav_auto_sync_on_change")) {
+                    com.example.data.sync.WebDavSyncPreferences.setAutoSyncOnChange(
+                        context, settingsJson.optBoolean("webdav_auto_sync_on_change", true)
+                    )
+                }
+                if (settingsJson.has("webdav_sync_on_app_start")) {
+                    com.example.data.sync.WebDavSyncPreferences.setSyncOnAppStart(
+                        context, settingsJson.optBoolean("webdav_sync_on_app_start", true)
+                    )
+                }
+                if (settingsJson.has("webdav_periodic_interval_minutes")) {
+                    com.example.data.sync.WebDavSyncPreferences.setPeriodicIntervalMinutes(
+                        context, settingsJson.optInt("webdav_periodic_interval_minutes", 0)
+                    )
+                }
+                if (settingsJson.has("webdav_wifi_only")) {
+                    com.example.data.sync.WebDavSyncPreferences.setWifiOnly(
+                        context, settingsJson.optBoolean("webdav_wifi_only", false)
+                    )
+                }
+                if (settingsJson.has("webdav_sync_audio_files")) {
+                    com.example.data.sync.WebDavSyncPreferences.setSyncAudioFiles(
+                        context, settingsJson.optBoolean("webdav_sync_audio_files", false)
+                    )
+                }
+                if (settingsJson.has("backup_include_audio_files")) {
+                    BackupArchiveHelper.setIncludeAudiosInBackup(
+                        context, settingsJson.optBoolean("backup_include_audio_files", false)
+                    )
+                }
             }
 
-            true
-        } catch (e: Exception) {
+            try {
+                com.example.data.sync.WebDavScheduledSyncScheduler.scheduleAll(context)
+                com.example.NotificationHelper.scheduleReviewNotifications(context)
+                if (prefs.getBoolean("insight_notifications_enabled", true)) {
+                    com.example.NotificationHelper.scheduleSmartInsightNotifications(context)
+                } else {
+                    com.example.NotificationHelper.cancelSmartInsightNotifications(context)
+                }
+                if (prefs.getBoolean("reminder_enabled", false)) {
+                    com.example.NotificationHelper.scheduleReminder(
+                        context,
+                        prefs.getInt("reminder_hour", 18),
+                        prefs.getInt("reminder_minute", 0)
+                    )
+                } else {
+                    com.example.NotificationHelper.cancelReminder(context)
+                }
+                parsed.habits.forEach { habit ->
+                    com.example.NotificationHelper.scheduleAllHabitReminders(context, habit)
+                }
+            } catch (_: Exception) {}
+
+            Pair(true, "OK")
+        } catch (oom: OutOfMemoryError) {
+            System.gc()
+            Pair(false, BackupRestoreValidator.localizedError(lang, "OUT_OF_MEMORY"))
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
-            false
+            Pair(false, BackupRestoreValidator.localizedError(lang, "CORRUPTED_DATA", e.localizedMessage ?: ""))
         }
     }
 

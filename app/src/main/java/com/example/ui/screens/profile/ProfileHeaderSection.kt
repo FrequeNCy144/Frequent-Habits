@@ -34,6 +34,7 @@ fun ProfileTopBar(
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isEInk = LocalEInkMode.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -43,8 +44,15 @@ fun ProfileTopBar(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                .background(accentColor.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                .border(
+                    width = if (isEInk) 1.5.dp else 1.dp,
+                    color = if (isEInk) Color(0xFF111115) else accentColor.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .background(
+                    if (isEInk) AppCard else accentColor.copy(alpha = 0.12f),
+                    RoundedCornerShape(12.dp)
+                )
                 .clickable { onShareClick() }
                 .align(Alignment.CenterStart)
                 .testTag("profile_share_button"),
@@ -53,14 +61,14 @@ fun ProfileTopBar(
             Icon(
                 imageVector = Icons.Default.Share,
                 contentDescription = "Share Profile",
-                tint = accentColor,
+                tint = if (isEInk) TextPrimary else accentColor,
                 modifier = Modifier.size(20.dp)
             )
         }
 
         // Center Title
         Text(
-            text = tr(language, "Profil", "პროფილი", "我的", "Profile"),
+            text = tr(language, "Profil", "პროფილი", "我的", "Profile", "Profil"),
             style = MaterialTheme.typography.displayLarge,
             color = TextPrimary,
             fontWeight = FontWeight.Bold,
@@ -72,8 +80,15 @@ fun ProfileTopBar(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                .background(accentColor.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                .border(
+                    width = if (isEInk) 1.5.dp else 1.dp,
+                    color = if (isEInk) Color(0xFF111115) else accentColor.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .background(
+                    if (isEInk) AppCard else accentColor.copy(alpha = 0.12f),
+                    RoundedCornerShape(12.dp)
+                )
                 .clickable { onSettingsClick() }
                 .align(Alignment.CenterEnd)
                 .testTag("profile_settings_button"),
@@ -82,7 +97,7 @@ fun ProfileTopBar(
             Icon(
                 imageVector = Icons.Default.Settings,
                 contentDescription = "Settings",
-                tint = accentColor,
+                tint = if (isEInk) TextPrimary else accentColor,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -99,6 +114,7 @@ fun ProfileAvatarAndProgressCard(
     language: String,
     onEditNameClick: () -> Unit
 ) {
+    val isEInk = LocalEInkMode.current
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -113,7 +129,7 @@ fun ProfileAvatarAndProgressCard(
             Box(
                 modifier = Modifier
                     .size(92.dp)
-                    .border(2.dp, accentColor, CircleShape)
+                    .border(2.dp, if (isEInk) Color(0xFF111115) else accentColor, CircleShape)
                     .padding(4.dp)
                     .clip(CircleShape)
                     .background(AppCard)
@@ -151,7 +167,7 @@ fun ProfileAvatarAndProgressCard(
             ) {
                 if (userName.isBlank()) {
                     Text(
-                        text = tr(language, "Name festlegen", "სახელის მითითება", "设置昵称", "Set Name"),
+                        text = tr(language, "Name festlegen", "სახელის მითითება", "设置昵称", "Set Name", "Définir un nom"),
                         style = MaterialTheme.typography.titleLarge,
                         color = TextSecondary,
                         fontWeight = FontWeight.Bold,
@@ -182,7 +198,11 @@ fun ProfileAvatarAndProgressCard(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, AppBorder, RoundedCornerShape(16.dp))
+                .border(
+                    width = if (isEInk) 1.5.dp else 1.dp,
+                    color = if (isEInk) Color(0xFF111115) else AppBorder,
+                    shape = RoundedCornerShape(16.dp)
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -196,7 +216,7 @@ fun ProfileAvatarAndProgressCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = tr(language, "Erfolge freigeschaltet", "მიღწევები განბლოკილია", "已解锁成就", "Achievements Unlocked"),
+                        text = tr(language, "Erfolge freigeschaltet", "მიღწევები განბლოკილია", "已解锁成就", "Achievements Unlocked", "Succès débloqués"),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
@@ -205,7 +225,7 @@ fun ProfileAvatarAndProgressCard(
                         text = "$totalUnlockedCount / $totalPossibleCount",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = HabitYellow
+                        color = if (isEInk) TextPrimary else HabitYellow
                     )
                 }
                 val progressFraction = if (totalPossibleCount > 0) totalUnlockedCount.toFloat() / totalPossibleCount.toFloat() else 0f
@@ -215,7 +235,7 @@ fun ProfileAvatarAndProgressCard(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = HabitYellow,
+                    color = if (isEInk) TextPrimary else HabitYellow,
                     trackColor = ProgressTrack
                 )
             }

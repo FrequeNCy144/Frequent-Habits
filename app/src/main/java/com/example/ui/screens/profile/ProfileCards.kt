@@ -1,6 +1,5 @@
 package com.example.ui.screens.profile
 
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -8,8 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,17 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.LocalInfoCardsEnabled
 import com.example.tr
 import com.example.ui.HabitIconMapping
-import androidx.compose.ui.graphics.painter.Painter
-import com.example.ui.*
 import com.example.ui.components.InfoIconButton
 import com.example.ui.theme.*
 
@@ -73,6 +66,7 @@ fun CategoryHeader(
 
 @Composable
 fun HabitStreakAchievementCard(
+    habitId: Int = 0,
     habitName: String,
     habitColor: Color,
     habitIcon: String,
@@ -83,7 +77,10 @@ fun HabitStreakAchievementCard(
     val targets = listOf(7, 14, 30, 100, 365)
     val tiers = listOf("WOOD", "BRONZE", "SILVER", "GOLD", "DIAMOND")
     val tierNamesDe = listOf("Holz-Serie", "Bronze-Serie", "Silber-Serie", "Gold-Serie", "Diamant-Serie")
+    val tierNamesKa = listOf("ხის სერია", "ბრინჯაოს სერია", "ვერცხლის სერია", "ოქროს სერია", "ბრილიანტის სერია")
+    val tierNamesZh = listOf("木质连续", "青铜连续", "白银连续", "黄金连续", "钻石连续")
     val tierNamesEn = listOf("Wood Streak", "Bronze Streak", "Silver Streak", "Gold Streak", "Diamond Streak")
+    val tierNamesFr = listOf("Série Bois", "Série Bronze", "Série Argent", "Série Or", "Série Diamant")
 
     val isEInk = LocalEInkMode.current
     Card(
@@ -124,7 +121,14 @@ fun HabitStreakAchievementCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = tr(language, "Längste Serie: $longestStreak Tage", "უგრძელესი სერია: $longestStreak დღე", "最长连续：$longestStreak 天", "Longest Streak: $longestStreak Days"),
+                        text = tr(
+                            language,
+                            "Längste Serie: $longestStreak Tage",
+                            "უგრძელესი სერია: $longestStreak დღე",
+                            "最长连续：$longestStreak 天",
+                            "Longest Streak: $longestStreak Days",
+                            "Plus longue série : $longestStreak jours"
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -142,29 +146,44 @@ fun HabitStreakAchievementCard(
                 else -> -1
             }
 
-            val (labelText, progressFraction, percent) = if (nextTargetIndex != -1) {
+            val (labelText, progressFraction) = if (nextTargetIndex != -1) {
                 val prevTarget = if (nextTargetIndex == 0) 0 else targets[nextTargetIndex - 1]
                 val nextTarget = targets[nextTargetIndex]
-                val targetName = tr(language,
-                    listOf("Holz-Serie", "Bronze-Serie", "Silber-Serie", "Gold-Serie", "Diamant-Serie")[nextTargetIndex],
-                    listOf("ხის სერია", "ბრინჯაოს სერია", "ვერცხლის სერია", "ოქროს სერია", "ბრილიანტის სერია")[nextTargetIndex],
-                    listOf("木质连续", "青铜连续", "白银连续", "黄金连续", "钻石连续")[nextTargetIndex],
-                    listOf("Wood Streak", "Bronze Streak", "Silver Streak", "Gold Streak", "Diamond Streak")[nextTargetIndex]
+                val targetName = tr(
+                    language,
+                    tierNamesDe[nextTargetIndex],
+                    tierNamesKa[nextTargetIndex],
+                    tierNamesZh[nextTargetIndex],
+                    tierNamesEn[nextTargetIndex],
+                    tierNamesFr[nextTargetIndex]
                 )
                 
                 val range = nextTarget - prevTarget
                 val earned = longestStreak - prevTarget
                 val fraction = (earned.toFloat() / range.toFloat()).coerceIn(0f, 1f)
-                val pct = (fraction * 100).toInt()
                 
-                val label = if (language == "de") "Weg zur $targetName (${longestStreak}/${nextTarget} Tage)" else if (language == "ka") "გზა $targetName -მდე ( ${longestStreak} / ${nextTarget} დღეები)" else "Path to $targetName (${longestStreak}/${nextTarget} Days)"
-                Triple(label, fraction, pct)
+                val label = tr(
+                    language,
+                    "Weg zur $targetName ($longestStreak/$nextTarget Tage)",
+                    "გზა $targetName -მდე ($longestStreak / $nextTarget დღე)",
+                    "距离$targetName（$longestStreak/$nextTarget 天）",
+                    "Path to $targetName ($longestStreak/$nextTarget Days)",
+                    "En route vers $targetName ($longestStreak/$nextTarget j)"
+                )
+                label to fraction
             } else {
-                val label = tr(language, "Diamant-Serie meisterhaft erreicht! 🎉", "ბრილიანტის სერია დაეუფლა! 🎉", "钻石连续完美达成！🎉", "Diamond Streak mastered! 🎉")
-                Triple(label, 1f, 100)
+                val label = tr(
+                    language,
+                    "Diamant-Serie meisterhaft erreicht! 🎉",
+                    "ბრილიანტის სერია დაეუფლა! 🎉",
+                    "钻石连续完美达成！🎉",
+                    "Diamond Streak mastered! 🎉",
+                    "Série Diamant maîtrisée ! 🎉"
+                )
+                label to 1f
             }
 
-            var hasAnimatedStreakProgress by rememberSaveable(habitName) { mutableStateOf(false) }
+            var hasAnimatedStreakProgress by rememberSaveable(habitId, habitName) { mutableStateOf(false) }
             val animStreakFraction = remember { Animatable(if (hasAnimatedStreakProgress) progressFraction else 0f) }
 
             LaunchedEffect(progressFraction, isEInk) {
@@ -214,8 +233,8 @@ fun HabitStreakAchievementCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
-                color = habitColor,
-                trackColor = ProgressTrack.copy(alpha = 0.5f)
+                color = if (isEInk) TextPrimary else habitColor,
+                trackColor = if (isEInk) ProgressTrack else ProgressTrack.copy(alpha = 0.5f)
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -227,7 +246,7 @@ fun HabitStreakAchievementCard(
                 targets.forEachIndexed { idx, target ->
                     val isUnlocked = longestStreak >= target
                     val tierStr = tiers[idx]
-                    val badgeTitle = if (language == "de") tierNamesDe[idx] else tierNamesEn[idx]
+                    val badgeTitle = tr(language, tierNamesDe[idx], tierNamesKa[idx], tierNamesZh[idx], tierNamesEn[idx], tierNamesFr[idx])
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -237,13 +256,27 @@ fun HabitStreakAchievementCard(
                                 if (isUnlocked) {
                                     Toast.makeText(
                                         context,
-                                        tr(language, "Freigeschaltet: $badgeTitle ($target Tage)!", "განბლოკილია: $badgeTitle ( $target დღე)!", "已解锁：$badgeTitle（达成 $target 天）！", "Unlocked: $badgeTitle ($target days)!"),
+                                        tr(
+                                            language,
+                                            "Freigeschaltet: $badgeTitle ($target Tage)!",
+                                            "განბლოკილია: $badgeTitle ($target დღე)!",
+                                            "已解锁：$badgeTitle（达成 $target 天）！",
+                                            "Unlocked: $badgeTitle ($target days)!",
+                                            "Débloqué : $badgeTitle ($target jours) !"
+                                        ),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 } else {
                                     Toast.makeText(
                                         context,
-                                        tr(language, "Noch gesperrt: $badgeTitle ($target Tage benötigt, aktuell: $longestStreak)", "ჩაკეტილი: $badgeTitle (საჭიროა $target დღე, მიმდინარე: $longestStreak )", "未解锁：$badgeTitle（需达成 $target 天，当前：$longestStreak 天）", "Locked: $badgeTitle ($target days required, current: $longestStreak)"),
+                                        tr(
+                                            language,
+                                            "Noch gesperrt: $badgeTitle ($target Tage benötigt, aktuell: $longestStreak)",
+                                            "ჩაკეტილი: $badgeTitle (საჭიროა $target დღე, მიმდინარე: $longestStreak)",
+                                            "未解锁：$badgeTitle（需达成 $target 天，当前：$longestStreak 天）",
+                                            "Locked: $badgeTitle ($target days required, current: $longestStreak)",
+                                            "Verrouillé : $badgeTitle ($target j requis, actuel : $longestStreak)"
+                                        ),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -279,7 +312,7 @@ fun HabitStreakAchievementCard(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = tr(language, "${target} Tage", "${target} დღეები", "${target} 天", "${target} Days"),
+                            text = tr(language, "$target Tage", "$target დღე", "$target 天", "$target Days", "$target j"),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isUnlocked) TextPrimary else TextSecondary.copy(alpha = 0.6f),
                             fontWeight = FontWeight.Bold
@@ -310,6 +343,7 @@ fun GlobalAchievementCard(
         "COMP_1000" -> Color(0xFFF44336)
         "PERF_7" -> Color(0xFF00BCD4)
         "PERF_30" -> Color(0xFFE91E63)
+        "PERF_100" -> Color(0xFFAB47BC)
         "PERF_365" -> Color(0xFFFF9800)
         "PERF_1000" -> Color(0xFFFFD700)
         else -> Color(0xFFFFD700)
@@ -318,7 +352,7 @@ fun GlobalAchievementCard(
     val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (isUnlocked) AppCard else AppCard.copy(alpha = 0.6f)
+            containerColor = if (isEInk || isUnlocked) AppCard else AppCard.copy(alpha = 0.6f)
         ),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
@@ -359,9 +393,9 @@ fun GlobalAchievementCard(
                     )
                     if (isUnlocked) {
                         Text(
-                            text = tr(language, "Freigeschaltet", "განბლოკილია", "已解锁", "Unlocked"),
+                            text = tr(language, "Freigeschaltet", "განბლოკილია", "已解锁", "Unlocked", "Débloqué"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = SuccessGreen,
+                            color = if (isEInk) TextPrimary else SuccessGreen,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp)
                         )
@@ -413,7 +447,14 @@ fun GlobalAchievementCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (language == "de") "Fortschritt: $currentValue / $targetValue" else if (language == "ka") "პროგრესი: $currentValue / $targetValue" else "Progress: $currentValue / $targetValue",
+                            text = tr(
+                                language,
+                                "Fortschritt: $currentValue / $targetValue",
+                                "პროგრესი: $currentValue / $targetValue",
+                                "进度：$currentValue / $targetValue",
+                                "Progress: $currentValue / $targetValue",
+                                "Progrès : $currentValue / $targetValue"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary.copy(alpha = 0.7f)
                         )
@@ -433,8 +474,8 @@ fun GlobalAchievementCard(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
-                        color = borderTint.copy(alpha = 0.6f),
-                        trackColor = ProgressTrack.copy(alpha = 0.5f)
+                        color = if (isEInk) TextPrimary else borderTint.copy(alpha = 0.6f),
+                        trackColor = if (isEInk) ProgressTrack else ProgressTrack.copy(alpha = 0.5f)
                     )
                 }
             }
@@ -450,20 +491,26 @@ fun UnlockedMilestoneRewardCard(
     habitName: String?,
     language: String
 ) {
-    val dateStr = remember(unlockedAt) {
+    val dateStr = remember(unlockedAt, language) {
         val sdf = java.text.SimpleDateFormat("dd. MMM yyyy", when (language) {
             "de" -> java.util.Locale.GERMAN
+            "fr" -> java.util.Locale.FRENCH
             else -> java.util.Locale.US
         })
         sdf.format(java.util.Date(unlockedAt))
     }
 
+    val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, PrimaryViolet.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .border(
+                width = if (isEInk) 1.5.dp else 1.dp,
+                color = if (isEInk) Color(0xFF111115) else PrimaryViolet.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(16.dp)
+            )
     ) {
         Row(
             modifier = Modifier
@@ -499,9 +546,9 @@ fun UnlockedMilestoneRewardCard(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "🏆 $streakTarget " + tr(language, "Tage", "დღე", "天", "Days"),
+                        text = "🏆 $streakTarget " + tr(language, "Tage", "დღე", "天", "Days", "jours"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = PrimaryViolet,
+                        color = if (isEInk) TextPrimary else PrimaryViolet,
                         fontWeight = FontWeight.Bold
                     )
                 }

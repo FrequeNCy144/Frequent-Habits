@@ -157,6 +157,7 @@ fun RewardsOverviewSheet(
                                             "COMP_1000" -> profileStats.totalGlobalCompletions to 1000
                                             "PERF_7" -> profileStats.perfectDaysStreak to 7
                                             "PERF_30" -> profileStats.perfectDaysStreak to 30
+                                            "PERF_100" -> profileStats.perfectDaysStreak to 100
                                             "PERF_365" -> profileStats.perfectDaysStreak to 365
                                             "PERF_1000" -> profileStats.perfectDaysStreak to 1000
                                             else -> 0 to 1

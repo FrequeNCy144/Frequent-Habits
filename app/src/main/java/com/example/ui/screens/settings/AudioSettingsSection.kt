@@ -1,14 +1,10 @@
 package com.example.ui.screens.settings
 
-import android.content.Context
 import android.media.MediaPlayer
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -16,11 +12,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,16 +22,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tr
 import com.example.ui.components.AudioSoundscapeManager
 import com.example.ui.theme.*
-import com.frequent.habits.R
 import java.io.File
 
 fun LazyListScope.audioSettingsSection(
@@ -46,11 +36,7 @@ fun LazyListScope.audioSettingsSection(
     importedAudios: List<File>,
     onImportAudioClick: () -> Unit,
     onDeleteAudio: (File) -> Unit,
-    onAudiosChanged: () -> Unit,
-    // Optional compatibility parameters
-    selectedAudioFile: File? = null,
-    onShowAudioDialog: (() -> Unit)? = null,
-    onSelectAudio: ((File?) -> Unit)? = null
+    onAudiosChanged: () -> Unit
 ) {
     item {
         AudioSettingsHeader(

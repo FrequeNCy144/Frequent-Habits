@@ -3,7 +3,6 @@ package com.example.ui.screens.createhabit
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import com.example.data.HabitFolder
 
 @Composable
 fun CreateHabitStepBasis(
@@ -23,12 +22,14 @@ fun CreateHabitStepBasis(
     onIconSearchQueryChange: (String) -> Unit,
     activeColor: Color,
     filteredIcons: List<Pair<String, Int>>,
-    allFolders: List<HabitFolder>,
-    selectedFolderId: Int?,
-    onFolderSelected: (Int?) -> Unit,
-    onCreateFolder: ((name: String, icon: String, color: String) -> Int)?
+    isNegative: Boolean,
+    onNegativeChange: (Boolean) -> Unit,
+    isEditMode: Boolean,
+    hasDirectionChanged: Boolean,
+    onShowInfoDialog: (String, String) -> Unit
 ) {
-    HabitBasicInfoCard(
+    // Step 1: Pure, uncluttered Habit Idea & Look (Icon, Name, Note, Color, Direction)
+    HabitIdentityHeroCard(
         language = language,
         name = name,
         onNameChange = onNameChange,
@@ -36,11 +37,7 @@ fun CreateHabitStepBasis(
         onNameErrorChange = onNameErrorChange,
         description = description,
         onDescriptionChange = onDescriptionChange,
-        nameFocusRequester = nameFocusRequester
-    )
-
-    HabitAppearanceCard(
-        language = language,
+        nameFocusRequester = nameFocusRequester,
         selectedColor = selectedColor,
         onColorSelect = onColorSelect,
         selectedIcon = selectedIcon,
@@ -48,15 +45,11 @@ fun CreateHabitStepBasis(
         iconSearchQuery = iconSearchQuery,
         onIconSearchQueryChange = onIconSearchQueryChange,
         activeColor = activeColor,
-        filteredIcons = filteredIcons
-    )
-
-    HabitFolderSelectionCard(
-        allFolders = allFolders,
-        selectedFolderId = selectedFolderId,
-        onFolderSelected = onFolderSelected,
-        language = language,
-        accentColor = activeColor,
-        onCreateFolder = onCreateFolder
+        filteredIcons = filteredIcons,
+        isNegative = isNegative,
+        onNegativeChange = onNegativeChange,
+        isEditMode = isEditMode,
+        hasDirectionChanged = hasDirectionChanged,
+        onShowInfoDialog = onShowInfoDialog
     )
 }

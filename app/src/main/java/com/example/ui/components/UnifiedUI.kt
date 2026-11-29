@@ -56,43 +56,84 @@ fun AppTextField(
     unfocusedTextColor: Color = TextPrimary,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     fillMaxWidth: Boolean = true,
+    focusRequester: FocusRequester? = null,
     testTag: String? = null
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = placeholderText?.let { { Text(it, color = if (accentColor == Color(0xFFF59E0B)) Color.White.copy(alpha = 0.4f) else TextSecondary.copy(alpha = 0.6f)) } },
-        label = labelText?.let { { Text(it) } },
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        isError = isError,
-        supportingText = supportingText,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        singleLine = singleLine,
-        maxLines = maxLines,
-        minLines = minLines,
-        visualTransformation = visualTransformation,
-        modifier = modifier
-            .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = focusedTextColor,
-            unfocusedTextColor = unfocusedTextColor,
-            focusedBorderColor = accentColor,
-            unfocusedBorderColor = unfocusedBorderColor,
-            errorBorderColor = FailedRed,
-            errorCursorColor = FailedRed,
-            errorSupportingTextColor = FailedRed,
-            focusedContainerColor = containerColor,
-            unfocusedContainerColor = containerColor,
-            errorContainerColor = FailedRed.copy(alpha = 0.08f),
-            focusedLabelColor = accentColor,
-            unfocusedLabelColor = if (accentColor == Color(0xFFF59E0B)) Color.White.copy(alpha = 0.6f) else TextSecondary,
-            cursorColor = accentColor
-        ),
-        shape = RoundedCornerShape(12.dp)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = focusedTextColor,
+        unfocusedTextColor = unfocusedTextColor,
+        focusedBorderColor = accentColor,
+        unfocusedBorderColor = unfocusedBorderColor,
+        errorBorderColor = FailedRed,
+        errorCursorColor = FailedRed,
+        errorSupportingTextColor = FailedRed,
+        focusedContainerColor = containerColor,
+        unfocusedContainerColor = containerColor,
+        errorContainerColor = FailedRed.copy(alpha = 0.08f),
+        focusedLabelColor = accentColor,
+        unfocusedLabelColor = if (accentColor == Color(0xFFF59E0B)) Color.White.copy(alpha = 0.6f) else TextSecondary,
+        cursorColor = accentColor
     )
+
+    if (labelText != null) {
+        Column(
+            modifier = modifier.then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = labelText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isError) FailedRed else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 2.dp)
+            )
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                placeholder = placeholderText?.let { { Text(it, color = if (accentColor == Color(0xFFF59E0B)) Color.White.copy(alpha = 0.4f) else TextSecondary.copy(alpha = 0.6f)) } },
+                leadingIcon = leadingIcon,
+                trailingIcon = trailingIcon,
+                isError = isError,
+                supportingText = supportingText,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                singleLine = singleLine,
+                maxLines = maxLines,
+                minLines = minLines,
+                visualTransformation = visualTransformation,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+                colors = fieldColors,
+                shape = RoundedCornerShape(12.dp)
+            )
+        }
+    } else {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholderText?.let { { Text(it, color = if (accentColor == Color(0xFFF59E0B)) Color.White.copy(alpha = 0.4f) else TextSecondary.copy(alpha = 0.6f)) } },
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            isError = isError,
+            supportingText = supportingText,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            visualTransformation = visualTransformation,
+            modifier = modifier
+                .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+            colors = fieldColors,
+            shape = RoundedCornerShape(12.dp)
+        )
+    }
 }
 
 @Composable

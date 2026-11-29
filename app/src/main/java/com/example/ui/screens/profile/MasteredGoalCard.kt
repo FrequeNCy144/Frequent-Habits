@@ -39,9 +39,10 @@ fun MasteredGoalCard(
 ) {
     val habitColor = HabitIconMapping.getColor(habit.color)
 
-    val dateRangeStr = remember(habit.createdAt, habit.completedAt, habit.startDate) {
+    val dateRangeStr = remember(habit.createdAt, habit.completedAt, habit.startDate, language) {
         val sdf = SimpleDateFormat("dd. MMM yyyy", when (language) {
             "de" -> Locale.GERMAN
+            "fr" -> Locale.FRENCH
             else -> Locale.US
         })
         val startMs = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
@@ -56,18 +57,23 @@ fun MasteredGoalCard(
     }
 
     val (diffLabel, diffColor, diffIcon) = when (habit.difficulty) {
-        "EASY" -> Triple(tr(language, "Leicht", "იოლი", "简单", "Easy"), androidx.compose.ui.graphics.Color(0xFF2ECC71), "🥉")
-        "HARD" -> Triple(tr(language, "Schwer", "რთული", "困难", "Hard"), androidx.compose.ui.graphics.Color(0xFFFFB300), "🥇")
-        "ULTRA" -> Triple(tr(language, "Extrem", "ულტრა", "极难", "Ultra"), androidx.compose.ui.graphics.Color(0xFFE040FB), "👑")
-        else -> Triple(tr(language, "Mittel", "საშუალო", "中等", "Medium"), androidx.compose.ui.graphics.Color(0xFF00E5FF), "🥈")
+        "EASY" -> Triple(tr(language, "Leicht", "იოლი", "简单", "Easy", "Facile"), androidx.compose.ui.graphics.Color(0xFF2ECC71), "🥉")
+        "HARD" -> Triple(tr(language, "Schwer", "რთული", "困难", "Hard", "Difficile"), androidx.compose.ui.graphics.Color(0xFFFFB300), "🥇")
+        "ULTRA" -> Triple(tr(language, "Extrem", "ულტრა", "极难", "Ultra", "Extrême"), androidx.compose.ui.graphics.Color(0xFFE040FB), "👑")
+        else -> Triple(tr(language, "Mittel", "საშუალო", "中等", "Medium", "Moyen"), androidx.compose.ui.graphics.Color(0xFF00E5FF), "🥈")
     }
 
+    val isEInk = LocalEInkMode.current
     Card(
         colors = CardDefaults.cardColors(containerColor = AppCard),
         shape = RoundedCornerShape(16.dp),
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, AppBorder.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .border(
+                width = if (isEInk) 1.5.dp else 1.dp,
+                color = if (isEInk) androidx.compose.ui.graphics.Color(0xFF111115) else AppBorder.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(16.dp)
+            )
             .combinedClickable(
                 onClick = { onViewStats(habit) },
                 onLongClick = { onDelete(habit) }

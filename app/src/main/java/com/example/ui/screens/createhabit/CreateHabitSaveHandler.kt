@@ -7,6 +7,7 @@ object CreateHabitSaveHandler {
         name: String,
         targetValueStr: String,
         clickIncrementStr: String,
+        longPressIncrementStr: String,
         frequency: String,
         specificDaysSet: Set<Int>,
         timesWeekly: Int,
@@ -50,6 +51,7 @@ object CreateHabitSaveHandler {
             unit: String,
             targetValue: Float,
             clickIncrement: Float,
+            longPressIncrement: Float?,
             frequency: String,
             startDateMillis: Long,
             specificDays: String,
@@ -74,6 +76,7 @@ object CreateHabitSaveHandler {
     ) {
         val targetVal = targetValueStr.replace(',', '.').toFloatOrNull()?.coerceAtLeast(0.01f) ?: 1f
         val clickIncrementVal = clickIncrementStr.replace(',', '.').toFloatOrNull()?.coerceAtLeast(0.01f) ?: 1f
+        val longPressIncrementVal = longPressIncrementStr.replace(',', '.').toFloatOrNull()?.takeIf { it > 0f }
         val specDays = when (frequency) {
             "SPECIFIC" -> {
                 when (specificType) {
@@ -107,9 +110,10 @@ object CreateHabitSaveHandler {
         val finalUnit = if (type == "NUMBER") unit else ""
         val finalTargetVal = if (type == "NUMBER") targetVal else 1f
         val finalClickIncrement = if (type == "NUMBER") clickIncrementVal else 1f
+        val finalLongPressIncrement = if (type == "NUMBER") longPressIncrementVal else null
 
         onSave(
-            name, isNegative, category, selectedIcon, selectedColor, type, finalUnit, finalTargetVal, finalClickIncrement,
+            name, isNegative, category, selectedIcon, selectedColor, type, finalUnit, finalTargetVal, finalClickIncrement, finalLongPressIncrement,
             frequency, startDateMillis, specDays, reminderEnabled, firstHour, firstMin, customRemindersStr, description, milestoneRewards,
             minViableValue, minViableTextStr, placeholderWhy, stackedOnHabitId,
             isFinishable, totalTargetVal, if (isFinishable) difficulty else "MEDIUM",

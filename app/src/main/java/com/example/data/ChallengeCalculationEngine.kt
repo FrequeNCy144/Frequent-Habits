@@ -58,9 +58,9 @@ object ChallengeCalculationEngine {
             Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L))
                 .atZone(ZoneId.systemDefault()).toLocalDate()
         } catch (e: Exception) {
-            LocalDate.now()
+            EffectiveDateHelper.today()
         }
-        val today = LocalDate.now()
+        val today = EffectiveDateHelper.today()
         val target = habit.totalTargetValue?.toInt() ?: 0
 
         if (habitStartDate.isAfter(today)) {
@@ -83,18 +83,34 @@ object ChallengeCalculationEngine {
         var totalActiveDays = 0
         var cur = habitStartDate
 
+        val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
+        val todayStr = today.toString()
+
         while (!cur.isAfter(today)) {
             val dStr = cur.toString()
             val log = logByDate[dStr]
             val isPaused = log?.isPaused == true
-            if (isHabitActiveOnDate(habit, dStr) && !isPaused) {
-                totalActiveDays++
-                val isSuccessful = isDaySuccessful(habit, log)
-                if (isSuccessful) {
-                    successfulDays++
-                } else {
-                    failedDays++
+            val isScheduled = isHabitActiveOnDate(habit, dStr, habitLogs)
+            val isBonus = !isScheduled && HabitScheduleExceptionHelper.isBonusOnDate(habit, dStr)
+            if (isScheduled && !isPaused) {
+                val isBufferOptional = isPeriodic && PeriodicStreakCalculator.isPeriodicBufferDay(habit, dStr, habitLogs)
+                if (!isBufferOptional) {
+                    val isExplicitlyFailed = log != null && log.value == -1f
+                    val isPeriodicMet = isPeriodic && PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dStr, habitLogs)
+                    val isSuccessful = !isExplicitlyFailed && (isDaySuccessful(habit, log) || isPeriodicMet)
+                    val isPendingToday = dStr == todayStr && !isExplicitlyFailed && !isSuccessful
+                    if (!isPendingToday) {
+                        totalActiveDays++
+                        if (isSuccessful) {
+                            successfulDays++
+                        } else {
+                            failedDays++
+                        }
+                    }
                 }
+            } else if (isBonus && !isPaused && log != null && isDaySuccessful(habit, log)) {
+                totalActiveDays++
+                successfulDays++
             }
             cur = cur.plusDays(1)
         }
@@ -138,7 +154,7 @@ object ChallengeCalculationEngine {
         if (log == null) return false
         if (log.isPaused) return false
         return when (log.value) {
-            -1f -> false
+            -3f, -1f, 0f -> false
             -2f -> true
             else -> {
                 if (habit.type == "BINARY") {
@@ -151,14 +167,14 @@ object ChallengeCalculationEngine {
     }
 
     fun isNegativeDayClean(habit: Habit, log: HabitLog?): Boolean {
-        if (log == null) return true // Unlogged day for negative habit means clean/abstinent
+        if (log == null) return false
         if (log.isPaused) return false
         return when (log.value) {
-            -1f -> false
+            -3f, -1f, 0f -> false
             -2f -> true
             else -> {
                 if (habit.type == "BINARY") {
-                    log.value <= 0f
+                    false
                 } else {
                     log.value <= habit.targetValue
                 }

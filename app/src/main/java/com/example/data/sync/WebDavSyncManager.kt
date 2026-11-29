@@ -5,8 +5,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.example.data.BackupManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,6 +20,8 @@ object WebDavSyncManager {
     private val syncMutex = Mutex()
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+    private val _remoteSyncEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val remoteSyncEvents: SharedFlow<Unit> = _remoteSyncEvents.asSharedFlow()
 
     private fun isWifiConnected(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -31,6 +36,12 @@ object WebDavSyncManager {
         val network = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(network) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    fun hasRequiredNetworkForSync(context: Context, force: Boolean = false): Boolean {
+        if (!isNetworkAvailable(context)) return false
+        if (!force && WebDavSyncPreferences.isWifiOnly(context) && !isWifiConnected(context)) return false
+        return true
     }
 
     suspend fun sync(context: Context, force: Boolean = false): SyncResult = withContext(Dispatchers.IO) {
@@ -51,6 +62,7 @@ object WebDavSyncManager {
         // Concurrency lock
         syncMutex.withLock {
             _isSyncing.value = true
+            val revisionAtSyncStart = WebDavSyncPreferences.getLocalChangeRevision(context)
             try {
                 val rawUrl = WebDavSyncPreferences.getServerUrl(context).trim()
                 val user = WebDavSyncPreferences.getUsername(context)
@@ -121,8 +133,15 @@ object WebDavSyncManager {
                         WebDavSyncPreferences.setLastSyncTimestamp(context, now)
                         WebDavSyncPreferences.setLastSyncStatus(context, successNote)
                         WebDavSyncPreferences.setLastSyncErrorLog(context, "")
-                        WebDavSyncPreferences.setSyncPending(context, false)
-                        try { com.example.HabitWidgetProvider.triggerUpdate(context) } catch (_: Exception) {}
+                        val hasNewerLocalChanges = WebDavSyncPreferences.getLocalChangeRevision(context) != revisionAtSyncStart
+                        if (hasNewerLocalChanges) {
+                            WebDavSyncPreferences.setSyncPending(context, true)
+                            com.example.workers.WebDavOneShotSyncWorker.enqueueForPendingChange(context, delaySeconds = 1L)
+                        } else {
+                            WebDavSyncPreferences.setSyncPending(context, false)
+                        }
+                        try { com.example.HabitWidgetProvider.triggerUpdate(context, fullUpdate = true) } catch (_: Exception) {}
+                        _remoteSyncEvents.tryEmit(Unit)
                         SyncResult.Success("Synchronisation erfolgreich abgeschlossen!", now)
                     } else {
                         val errorMsg = uploadRes.error ?: "Upload fehlgeschlagen (HTTP ${uploadRes.code})"

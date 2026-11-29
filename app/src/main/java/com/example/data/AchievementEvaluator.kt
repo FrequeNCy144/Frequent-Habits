@@ -20,8 +20,8 @@ object AchievementEvaluator {
                 id = "COMP_10",
                 type = "COMPLETIONS",
                 tier = "COMP_10",
-                title = if (lang == "de") "Erster Schritt" else if (lang == "ka") "პირველი ნაბიჯი" else if (lang == "zh") "第一步" else "First Step",
-                description = if (lang == "de") "Trage insgesamt 10 Erledigungen ein." else if (lang == "ka") "ჩაწერეთ სულ 10 შესრულება." else if (lang == "zh") "记录累计 10 次完成。" else "Log a total of 10 completions across all habits."
+                title = com.example.tr(lang, "Erster Schritt", "პირველი ნაბიჯი", "第一步", "First Step", "Premier pas"),
+                description = com.example.tr(lang, "Trage insgesamt 10 Erledigungen ein.", "ჩაწერეთ სულ 10 შესრულება.", "记录累计 10 次完成。", "Log a total of 10 completions across all habits.", "Enregistrez un total de 10 réussites.")
             ))
         }
         if (totalGlobalCompletions >= 50) {
@@ -29,8 +29,8 @@ object AchievementEvaluator {
                 id = "COMP_50",
                 type = "COMPLETIONS",
                 tier = "COMP_50",
-                title = if (lang == "de") "Gewohnheits-Routine" else if (lang == "ka") "ჩვევის რუტინა" else if (lang == "zh") "习惯养成" else "Habit Routine",
-                description = if (lang == "de") "Trage insgesamt 50 Erledigungen ein." else if (lang == "ka") "ჩაწერეთ სულ 50 შესრულება." else if (lang == "zh") "记录累计 50 次完成。" else "Log a total of 50 completions across all habits."
+                title = com.example.tr(lang, "Gewohnheits-Routine", "ჩვევის რუტინა", "习惯养成", "Habit Routine", "Routine d'habitude"),
+                description = com.example.tr(lang, "Trage insgesamt 50 Erledigungen ein.", "ჩაწერეთ სულ 50 შესრულება.", "记录累计 50 次完成。", "Log a total of 50 completions across all habits.", "Enregistrez un total de 50 réussites.")
             ))
         }
         if (totalGlobalCompletions >= 200) {
@@ -38,8 +38,8 @@ object AchievementEvaluator {
                 id = "COMP_200",
                 type = "COMPLETIONS",
                 tier = "COMP_200",
-                title = if (lang == "de") "Eiserner Wille" else if (lang == "ka") "რკინის ნებისყოფა" else if (lang == "zh") "钢铁意志" else "Iron Will",
-                description = if (lang == "de") "Trage insgesamt 200 Erledigungen ein." else if (lang == "ka") "ჩაწერეთ სულ 200 შესრულება." else if (lang == "zh") "记录累计 200 次完成。" else "Log a total of 200 completions across all habits."
+                title = com.example.tr(lang, "Eiserner Wille", "რკინის ნებისყოფა", "钢铁意志", "Iron Will", "Volonté de fer"),
+                description = com.example.tr(lang, "Trage insgesamt 200 Erledigungen ein.", "ჩაწერეთ სულ 200 შესრულება.", "记录累计 200 次完成。", "Log a total of 200 completions across all habits.", "Enregistrez un total de 200 réussites.")
             ))
         }
         if (totalGlobalCompletions >= 500) {
@@ -47,8 +47,17 @@ object AchievementEvaluator {
                 id = "COMP_500",
                 type = "COMPLETIONS",
                 tier = "COMP_500",
-                title = if (lang == "de") "Lebensstil-Transformation" else if (lang == "ka") "ცხოვრების ტრანსფორმაცია" else if (lang == "zh") "生活蜕变" else "Lifestyle Transformation",
-                description = if (lang == "de") "Trage insgesamt 500 Erledigungen ein." else if (lang == "ka") "ჩაწერეთ სულ 500 შესრულება." else if (lang == "zh") "记录累计 500 次完成。" else "Log a total of 500 completions across all habits."
+                title = com.example.tr(lang, "Lebensstil-Transformation", "ცხოვრების ტრანსფორმაცია", "生活蜕变", "Lifestyle Transformation", "Transformation de vie"),
+                description = com.example.tr(lang, "Trage insgesamt 500 Erledigungen ein.", "ჩაწერეთ სულ 500 შესრულება.", "记录累计 500 次完成。", "Log a total of 500 completions across all habits.", "Enregistrez un total de 500 réussites.")
+            ))
+        }
+        if (totalGlobalCompletions >= 1000) {
+            list.add(com.example.data.UnlockedAchievementInfo(
+                id = "COMP_1000",
+                type = "COMPLETIONS",
+                tier = "COMP_1000",
+                title = com.example.tr(lang, "Meister der Beständigkeit", "მიმდევრულობის ოსტატი", "坚持大师", "Master of Consistency", "Maître de la constance"),
+                description = com.example.tr(lang, "Trage insgesamt 1000 Erledigungen ein.", "ჩაწერეთ სულ 1000 შესრულება.", "记录累计 1000 次完成。", "Log a total of 1000 completions across all habits.", "Enregistrez un total de 1000 réussites.")
             ))
         }
 
@@ -59,8 +68,8 @@ object AchievementEvaluator {
                 id = "PERF_7",
                 type = "PERFECT_DAYS",
                 tier = "PERF_7",
-                title = if (lang == "de") "Perfekte Woche" else if (lang == "ka") "სრულყოფილი კვირა" else if (lang == "zh") "完美周" else "Perfect Week",
-                description = if (lang == "de") "Erreiche eine Serie von 7 perfekten Tagen am Stück." else if (lang == "ka") "მიაღწიეთ 7 სრულყოფილი დღის სერიას." else if (lang == "zh") "连续达成 7 个完美天。" else "Achieve a streak of 7 consecutive perfect days."
+                title = com.example.tr(lang, "Perfekte Woche", "სრულყოფილი კვირა", "完美周", "Perfect Week", "Semaine parfaite"),
+                description = com.example.tr(lang, "Erreiche eine Serie von 7 perfekten Tagen am Stück.", "მიაღწიეთ 7 სრულყოფილი დღის სერიას.", "连续达成 7 个完美天。", "Achieve a streak of 7 consecutive perfect days.", "Atteignez 7 jours parfaits consécutifs.")
             ))
         }
         if (perfectDaysStreak >= 30) {
@@ -68,8 +77,8 @@ object AchievementEvaluator {
                 id = "PERF_30",
                 type = "PERFECT_DAYS",
                 tier = "PERF_30",
-                title = if (lang == "de") "Perfekter Monat" else if (lang == "ka") "სრულყოფილი თვე" else if (lang == "zh") "完美月" else "Perfect Month",
-                description = if (lang == "de") "Erreiche eine Serie von 30 perfekten Tagen am Stück." else if (lang == "ka") "მიაღწიეთ 30 სრულყოფილი დღის სერიას." else if (lang == "zh") "连续达成 30 个完美天。" else "Achieve a streak of 30 consecutive perfect days."
+                title = com.example.tr(lang, "Perfekter Monat", "სრულყოფილი თვე", "完美月", "Perfect Month", "Mois parfait"),
+                description = com.example.tr(lang, "Erreiche eine Serie von 30 perfekten Tagen am Stück.", "მიაღწიეთ 30 სრულყოფილი დღის სერიას.", "连续达成 30 个完美天。", "Achieve a streak of 30 consecutive perfect days.", "Atteignez 30 jours parfaits consécutifs.")
             ))
         }
         if (perfectDaysStreak >= 100) {
@@ -77,8 +86,26 @@ object AchievementEvaluator {
                 id = "PERF_100",
                 type = "PERFECT_DAYS",
                 tier = "PERF_100",
-                title = if (lang == "de") "Perfektion" else if (lang == "ka") "სრულყოფილება" else if (lang == "zh") "完美极致" else "Perfection",
-                description = if (lang == "de") "Erreiche eine Serie von 100 perfekten Tagen am Stück." else if (lang == "ka") "მიაღწიეთ 100 სრულყოფილი დღის სერიას." else if (lang == "zh") "连续达成 100 个完美天。" else "Achieve a streak of 100 consecutive perfect days."
+                title = com.example.tr(lang, "100 perfekte Tage", "100 სრულყოფილი დღე", "100完美天", "100 Perfect Days", "100 jours parfaits"),
+                description = com.example.tr(lang, "Erreiche eine Serie von 100 perfekten Tagen am Stück.", "მიაღწიეთ 100 სრულყოფილი დღის სერიას.", "连续达成 100 个完美天。", "Achieve a streak of 100 consecutive perfect days.", "Atteignez 100 jours parfaits consécutifs.")
+            ))
+        }
+        if (perfectDaysStreak >= 365) {
+            list.add(com.example.data.UnlockedAchievementInfo(
+                id = "PERF_365",
+                type = "PERFECT_DAYS",
+                tier = "PERF_365",
+                title = com.example.tr(lang, "Perfektes Jahr", "იდეალური წელი", "完美年", "Perfect Year", "Année parfaite"),
+                description = com.example.tr(lang, "Erreiche eine Serie von 365 perfekten Tagen am Stück.", "მიაღწიეთ 365 სრულყოფილი დღის სერიას.", "连续达成 365 个完美天。", "Achieve a streak of 365 consecutive perfect days.", "Atteignez 365 jours parfaits consécutifs.")
+            ))
+        }
+        if (perfectDaysStreak >= 1000) {
+            list.add(com.example.data.UnlockedAchievementInfo(
+                id = "PERF_1000",
+                type = "PERFECT_DAYS",
+                tier = "PERF_1000",
+                title = com.example.tr(lang, "Perfektion", "სრულყოფილება", "完美极致", "Perfection", "Perfection"),
+                description = com.example.tr(lang, "Erreiche eine Serie von 1000 perfekten Tagen am Stück.", "მიაღწიეთ 1000 სრულყოფილი დღის სერიას.", "连续达成 1000 个完美天。", "Achieve a streak of 1000 consecutive perfect days.", "Atteignez 1000 jours parfaits consécutifs.")
             ))
         }
 
@@ -91,8 +118,8 @@ object AchievementEvaluator {
                     id = "STREAK_${habit.id}_7",
                     type = "STREAK",
                     tier = "WOOD",
-                    title = if (lang == "de") "${habit.name}: Holz-Streak" else if (lang == "ka") "${habit.name}: ხის სერია" else if (lang == "zh") "${habit.name}：木质连续" else "${habit.name}: Wood Streak",
-                    description = if (lang == "de") "7 Tage Serie erreicht!" else if (lang == "ka") "7 დღის სერია მიღწეულია!" else if (lang == "zh") "达成 7 天连续！" else "Reached a 7-day streak!",
+                    title = com.example.tr(lang, "${habit.name}: Holz-Streak", "${habit.name}: ხის სერია", "${habit.name}：木质连续", "${habit.name}: Wood Streak", "${habit.name} : Série Bois"),
+                    description = com.example.tr(lang, "7 Tage Serie erreicht!", "7 დღის სერია მიღწეულია!", "达成 7 天连续！", "Reached a 7-day streak!", "Série de 7 jours atteinte !"),
                     habitName = habit.name,
                     habitColor = habit.color,
                     habitIcon = habit.icon
@@ -103,8 +130,8 @@ object AchievementEvaluator {
                     id = "STREAK_${habit.id}_14",
                     type = "STREAK",
                     tier = "BRONZE",
-                    title = if (lang == "de") "${habit.name}: Bronze-Streak" else if (lang == "ka") "${habit.name}: ბრინჯაოს სერია" else if (lang == "zh") "${habit.name}：青铜连续" else "${habit.name}: Bronze Streak",
-                    description = if (lang == "de") "14 Tage Serie erreicht!" else if (lang == "ka") "14 დღის სერია მიღწეულია!" else if (lang == "zh") "达成 14 天连续！" else "Reached a 14-day streak!",
+                    title = com.example.tr(lang, "${habit.name}: Bronze-Streak", "${habit.name}: ბრინჯაოს სერია", "${habit.name}：青铜连续", "${habit.name}: Bronze Streak", "${habit.name} : Série Bronze"),
+                    description = com.example.tr(lang, "14 Tage Serie erreicht!", "14 დღის სერია მიღწეულია!", "达成 14 天连续！", "Reached a 14-day streak!", "Série de 14 jours atteinte !"),
                     habitName = habit.name,
                     habitColor = habit.color,
                     habitIcon = habit.icon
@@ -115,8 +142,8 @@ object AchievementEvaluator {
                     id = "STREAK_${habit.id}_30",
                     type = "STREAK",
                     tier = "SILVER",
-                    title = if (lang == "de") "${habit.name}: Silber-Streak" else if (lang == "ka") "${habit.name}: ვერცხლის სერია" else if (lang == "zh") "${habit.name}：白银连续" else "${habit.name}: Silver Streak",
-                    description = if (lang == "de") "30 Tage Serie erreicht!" else if (lang == "ka") "30 დღის სერია მიღწეულია!" else if (lang == "zh") "达成 30 天连续！" else "Reached a 30-day streak!",
+                    title = com.example.tr(lang, "${habit.name}: Silber-Streak", "${habit.name}: ვერცხლის სერია", "${habit.name}：白银连续", "${habit.name}: Silver Streak", "${habit.name} : Série Argent"),
+                    description = com.example.tr(lang, "30 Tage Serie erreicht!", "30 დღის სერია მიღწეულია!", "达成 30 天连续！", "Reached a 30-day streak!", "Série de 30 jours atteinte !"),
                     habitName = habit.name,
                     habitColor = habit.color,
                     habitIcon = habit.icon
@@ -127,8 +154,20 @@ object AchievementEvaluator {
                     id = "STREAK_${habit.id}_100",
                     type = "STREAK",
                     tier = "GOLD",
-                    title = if (lang == "de") "${habit.name}: Gold-Streak" else if (lang == "ka") "${habit.name}: ოქროს სერია" else if (lang == "zh") "${habit.name}：黄金连续" else "${habit.name}: Gold Streak",
-                    description = if (lang == "de") "100 Tage Serie erreicht!" else if (lang == "ka") "100 დღის სერია მიღწეულია!" else if (lang == "zh") "达成 100 天连续！" else "Reached a 100-day streak!",
+                    title = com.example.tr(lang, "${habit.name}: Gold-Streak", "${habit.name}: ოქროს სერია", "${habit.name}：黄金连续", "${habit.name}: Gold Streak", "${habit.name} : Série Or"),
+                    description = com.example.tr(lang, "100 Tage Serie erreicht!", "100 დღის სერია მიღწეულია!", "达成 100 天连续！", "Reached a 100-day streak!", "Série de 100 jours atteinte !"),
+                    habitName = habit.name,
+                    habitColor = habit.color,
+                    habitIcon = habit.icon
+                ))
+            }
+            if (streak >= 365) {
+                list.add(com.example.data.UnlockedAchievementInfo(
+                    id = "STREAK_${habit.id}_365",
+                    type = "STREAK",
+                    tier = "DIAMOND",
+                    title = com.example.tr(lang, "${habit.name}: Diamant-Streak", "${habit.name}: ბრილიანტის სერია", "${habit.name}：钻石连续", "${habit.name}: Diamond Streak", "${habit.name} : Série Diamant"),
+                    description = com.example.tr(lang, "365 Tage Serie erreicht!", "365 დღის სერია მიღწეულია!", "达成 365 天连续！", "Reached a 365-day streak!", "Série de 365 jours atteinte !"),
                     habitName = habit.name,
                     habitColor = habit.color,
                     habitIcon = habit.icon
@@ -163,8 +202,8 @@ object AchievementEvaluator {
                         id = "CUSTOM_${reward.id}",
                         type = "CUSTOM_MILESTONE",
                         tier = "CUSTOM",
-                        title = if (lang == "de") "${habitStat.habit.name}: Meilenstein erreicht" else if (lang == "ka") "${habitStat.habit.name}: ეტაპი მიღწეულია" else if (lang == "zh") "${habitStat.habit.name}：达成里程碑" else "${habitStat.habit.name}: Milestone Reached",
-                        description = if (lang == "de") "Belohnung freigeschaltet!" else if (lang == "ka") "ჯილდო განბლოკილია!" else if (lang == "zh") "奖励已解锁！" else "Reward unlocked!",
+                        title = com.example.tr(lang, "${habitStat.habit.name}: Meilenstein erreicht", "${habitStat.habit.name}: ეტაპი მიღწეულია", "${habitStat.habit.name}：达成里程碑", "${habitStat.habit.name}: Milestone Reached", "${habitStat.habit.name} : Palier atteint"),
+                        description = com.example.tr(lang, "Belohnung freigeschaltet!", "ჯილდო განბლოკილია!", "奖励已解锁！", "Reward unlocked!", "Récompense débloquée !"),
                         habitName = habitStat.habit.name,
                         habitColor = habitStat.habit.color,
                         habitIcon = habitStat.habit.icon,

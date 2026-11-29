@@ -1,7 +1,8 @@
 package com.example.ui.screens.stats
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -12,25 +13,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.*
 import com.example.tr
-import com.example.ui.HabitIconMapping
 import com.example.ui.components.InfoIconButton
 import com.example.ui.components.TimeframeSelectorPills
 import com.example.ui.theme.*
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -47,7 +44,7 @@ fun calculateHabitSuccessStatsForPeriod(
     logs: List<HabitLog>,
     periodIndex: Int // 0 = Week, 1 = Month, 2 = Year, 3 = Total
 ): SuccessRateStats {
-    val today = java.time.LocalDate.now()
+    val today = EffectiveDateHelper.today()
     val todayStr = today.toString()
 
     val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
@@ -76,8 +73,9 @@ fun calculateHabitSuccessStatsForPeriod(
         return SuccessRateStats()
     }
 
-    val habitLogs = if (logs.isNotEmpty() && logs.first().habitId == habit.id && logs.last().habitId == habit.id) logs else logs.filter { it.habitId == habit.id }
+    val habitLogs = logs.filter { it.habitId == habit.id }
     val logsByDate = habitLogs.associateBy { it.date }
+    val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
 
     var done = 0
     var missed = 0
@@ -87,17 +85,20 @@ fun calculateHabitSuccessStatsForPeriod(
     var current = startDate
     while (!current.isAfter(today)) {
         val dateStr = current.toString()
-        if (isHabitActiveOnDate(habit, dateStr)) {
+        val isActive = isHabitActiveOnDate(habit, dateStr, habitLogs)
+        val isBonus = !isActive && HabitScheduleExceptionHelper.isBonusOnDate(habit, dateStr)
+        if (isActive || isBonus) {
             val log = logsByDate[dateStr]
-            val status = if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
-                if (dateStr < startSdfStr || dateStr > todayStr) "INACTIVE"
-                else if (log != null && log.isPaused) "PAUSED"
-                else if (log != null && log.value == -1f) "FAILED"
-                else if (com.example.data.isLogCompleted(habit, log)) "SUCCESS"
-                else if (dateStr == todayStr) "PENDING"
-                else "INACTIVE"
+            val status = if (isPeriodic && isActive) {
+                val isMet = PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, habitLogs)
+                val isOptional = PeriodicStreakCalculator.isPeriodicBufferDay(habit, dateStr, habitLogs)
+                if (dateStr == todayStr && (log == null || log.value == 0f || log.value == -3f) && !isMet && isOptional) {
+                    "INACTIVE"
+                } else {
+                    getLogStatus(habit, log, dateStr, startSdfStr, todayStr, isMet, habitLogs)
+                }
             } else {
-                getLogStatus(habit, log, dateStr, startSdfStr, todayStr)
+                getLogStatus(habit, log, dateStr, startSdfStr, todayStr, logs = habitLogs)
             }
             when (status) {
                 "SUCCESS" -> done++
@@ -161,6 +162,8 @@ fun SuccessRateCard(
     val pendingPct = if (totalCount > 0) ((pendingCount.toFloat() / totalCount.toFloat()) * 100f).roundToInt() else 0
 
     val isEInk = LocalEInkMode.current
+    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
+    val effectiveSuccessColor = if (isEInk) Color(0xFF111115) else SuccessGreen
     val animProgress = remember { Animatable(if (isEInk) 1f else 0f) }
     LaunchedEffect(doneCount, missedCount, skippedCount, pendingCount, selectedTimeframeIndex, isEInk) {
         if (isEInk) {
@@ -197,13 +200,13 @@ fun SuccessRateCard(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .background(accentColor.copy(alpha = 0.18f), CircleShape),
+                            .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "Success Rate",
-                            tint = accentColor,
+                            tint = effectiveAccent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -229,22 +232,34 @@ fun SuccessRateCard(
                 TimeframeSelectorPills(
                     selectedTimeframeIndex = selectedTimeframeIndex,
                     onTimeframeSelected = onTimeframeSelected,
-                    language = language
+                    language = language,
+                    accentColor = accentColor
                 )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
 
             // Ring Canvas + Center Content
+            val isLightMode = !isEInk && AppBg.red > 0.5f
+            val doneColor = if (isEInk) Color(0xFF111115) else SuccessGreen
+            val missedColor = if (isEInk) Color(0xFF3F3F46) else HabitRed
+            val skippedColor = if (isEInk) Color(0xFFA1A1AA) else Color(0xFFF97316)
+            val pendingColor = when {
+                isEInk -> Color(0xFFD4D4D8)
+                isLightMode -> Color(0xFFEAB308)
+                else -> Color(0xFFFACC15)
+            }
+            val pendingTextColor = when {
+                isEInk -> TextPrimary
+                isLightMode -> Color(0xFFB45309)
+                else -> Color(0xFFFACC15)
+            }
+
             Box(
                 modifier = Modifier.size(180.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val ringTrackColor = ProgressTrack
-                val doneColor = SuccessGreen
-                val missedColor = HabitRed
-                val skippedColor = Color(0xFFF97316)
-                val pendingColor = Color(0xFFFACC15)
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val animatedFactor = animProgress.value
@@ -304,13 +319,13 @@ fun SuccessRateCard(
                     Box(
                         modifier = Modifier
                             .size(24.dp)
-                            .background(SuccessGreen.copy(alpha = 0.18f), CircleShape),
+                            .background(effectiveSuccessColor.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Success",
-                            tint = SuccessGreen,
+                            tint = effectiveSuccessColor,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -324,7 +339,14 @@ fun SuccessRateCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = tr(language, "$doneCount von $totalCount", "$doneCount $totalCount -დან", "$doneCount / $totalCount", "$doneCount of $totalCount"),
+                        text = tr(
+                            language,
+                            "$doneCount von $totalCount",
+                            "$doneCount $totalCount -დან",
+                            "$doneCount / $totalCount",
+                            "$doneCount of $totalCount",
+                            "$doneCount sur $totalCount"
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = TextSecondary
@@ -334,54 +356,61 @@ fun SuccessRateCard(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 4 Summary Metrics Cards at the bottom
-            Row(
+            // Summary Metrics Cards at the bottom (symmetrical 2x2 grid)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // 1. Done
-                MetricPillBox(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.CheckCircle,
-                    iconTint = SuccessGreen,
-                    bgColor = SuccessGreen.copy(alpha = 0.12f),
-                    value = "$donePct%",
-                    count = doneCount,
-                    label = tr(language, "Erreicht", "შესრულებულია", "完成", "Done")
-                )
-
-                // 2. Missed
-                MetricPillBox(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Close,
-                    iconTint = HabitRed,
-                    bgColor = HabitRed.copy(alpha = 0.12f),
-                    value = "$missedPct%",
-                    count = missedCount,
-                    label = tr(language, "Gescheitert", "გაუშვა", "未达成", "Missed")
-                )
-
-                // 3. Skipped
-                MetricPillBox(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.FastForward,
-                    iconTint = Color(0xFFF97316),
-                    bgColor = Color(0xFFF97316).copy(alpha = 0.12f),
-                    value = "$skippedPct%",
-                    count = skippedCount,
-                    label = tr(language, "Skipped", "გამოტოვებული", "已跳过", "Skipped")
-                )
-
-                // 4. Pending
-                MetricPillBox(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Schedule,
-                    iconTint = Color(0xFFFACC15),
-                    bgColor = Color(0xFFFACC15).copy(alpha = 0.12f),
-                    value = "$pendingPct%",
-                    count = pendingCount,
-                    label = tr(language, "Ausstehend", "მომლოდინე", "待完成", "Pending")
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricPillBox(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.CheckCircle,
+                        iconTint = if (isEInk) Color.White else SuccessGreen,
+                        bgColor = if (isEInk) doneColor else SuccessGreen.copy(alpha = if (isLightMode) 0.14f else 0.18f),
+                        textColor = if (isEInk) TextPrimary else SuccessGreen,
+                        value = "$donePct%",
+                        count = doneCount,
+                        label = tr(language, "Erreicht", "შესრულებულია", "完成", "Done", "Terminé")
+                    )
+                    MetricPillBox(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.Close,
+                        iconTint = if (isEInk) Color.White else HabitRed,
+                        bgColor = if (isEInk) missedColor else HabitRed.copy(alpha = if (isLightMode) 0.14f else 0.18f),
+                        textColor = if (isEInk) TextPrimary else HabitRed,
+                        value = "$missedPct%",
+                        count = missedCount,
+                        label = tr(language, "Gescheitert", "გაუშვა", "未达成", "Missed", "Échoué")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricPillBox(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.FastForward,
+                        iconTint = if (isEInk) Color(0xFF111115) else Color(0xFFF97316),
+                        bgColor = if (isEInk) skippedColor else Color(0xFFF97316).copy(alpha = if (isLightMode) 0.14f else 0.18f),
+                        textColor = if (isEInk) TextPrimary else Color(0xFFF97316),
+                        value = "$skippedPct%",
+                        count = skippedCount,
+                        label = tr(language, "Skipped", "გამოტოვებული", "已跳过", "Skipped", "Ignoré")
+                    )
+                    MetricPillBox(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.Schedule,
+                        iconTint = if (isEInk) Color(0xFF111115) else pendingTextColor,
+                        bgColor = if (isEInk) pendingColor else pendingColor.copy(alpha = if (isLightMode) 0.16f else 0.18f),
+                        textColor = pendingTextColor,
+                        value = "$pendingPct%",
+                        count = pendingCount,
+                        label = tr(language, "Ausstehend", "მომლოდინე", "待完成", "Pending", "En attente")
+                    )
+                }
             }
         }
     }
@@ -395,30 +424,50 @@ fun MetricPillBox(
     bgColor: Color,
     value: String,
     count: Int,
-    label: String
+    label: String,
+    textColor: Color = iconTint
 ) {
+    val isEInk = LocalEInkMode.current
+    val isLightMode = !isEInk && AppBg.red > 0.5f
+    val accentForSurface = if (isEInk) Color(0xFF111115) else textColor
+    val tileSurfaceColor = when {
+        isEInk -> AppCard
+        isLightMode -> lerp(AppBg, accentForSurface, 0.06f)
+        else -> lerp(ProgressTrack, accentForSurface, 0.08f)
+    }
+    val tileBorderColor = when {
+        isEInk -> Color(0xFF111115)
+        isLightMode -> lerp(AppBorder, accentForSurface, 0.30f)
+        else -> lerp(AppBorder, accentForSurface, 0.32f)
+    }
+
     Surface(
         modifier = modifier,
-        color = Color.White.copy(alpha = 0.03f),
+        color = tileSurfaceColor,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, AppBorder.copy(alpha = 0.5f))
+        border = BorderStroke(if (isEInk) 1.2.dp else 1.dp, tileBorderColor)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(24.dp)
-                    .background(bgColor, CircleShape),
+                    .size(26.dp)
+                    .background(bgColor, CircleShape)
+                    .border(
+                        width = if (isEInk) 1.dp else 0.8.dp,
+                        color = if (isEInk) Color(0xFF111115) else accentForSurface.copy(alpha = 0.35f),
+                        shape = CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = iconTint,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -432,34 +481,18 @@ fun MetricPillBox(
                 text = value,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = iconTint
+                color = textColor
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
                 color = TextSecondary,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Composable
-fun AchievementCounterCol(label: String, count: Int) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.titleLarge,
-            color = TextPrimary,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextSecondary
-        )
     }
 }

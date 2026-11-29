@@ -25,7 +25,9 @@ fun Modifier.habitRowCardBackground(
     popProgress: Float,
     isPaused: Boolean,
     isCompleted: Boolean,
-    isFailed: Boolean
+    isFailed: Boolean,
+    isRest: Boolean = false,
+    isEInk: Boolean = false
 ): Modifier = this.drawBehind {
     // 1. Draw animated background
     drawRoundRect(
@@ -104,7 +106,7 @@ fun Modifier.habitRowCardBackground(
     }
 
     // 1b. Glowing ambient aura in accent color when anchor habit energy arrives
-    if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) {
+    if (!isEInk && isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) {
         drawRoundRect(
             color = PrimaryViolet.copy(alpha = 0.22f * (pulseAlpha + 0.3f) * stackTargetEffectProgress),
             size = Size(
@@ -117,7 +119,7 @@ fun Modifier.habitRowCardBackground(
     }
 
     // 1c. Glowing pulse & shine across the whole card on completion
-    if (popProgress > 0f && popProgress < 1f) {
+    if (!isEInk && popProgress > 0f && popProgress < 1f) {
         val glowAlpha = 0.38f * kotlin.math.sin(popProgress * Math.PI.toFloat())
         drawRoundRect(
             brush = Brush.horizontalGradient(
@@ -132,40 +134,51 @@ fun Modifier.habitRowCardBackground(
     }
 
     // 2. Draw animated or gradient border
-    val brush = when {
-        isPaused -> {
-            Brush.linearGradient(
-                colors = listOf(HabitOrange, HabitOrange.copy(alpha = 0.4f), HabitOrange)
-            )
-        }
-        isCompleted -> {
-            Brush.linearGradient(
-                colors = listOf(SuccessGreen, SuccessGreen.copy(alpha = 0.4f), SuccessGreen)
-            )
-        }
-        isFailed -> {
-            Brush.linearGradient(
-                colors = listOf(FailedRed, FailedRed.copy(alpha = 0.4f), FailedRed)
-            )
-        }
-        else -> {
-            if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) {
+    val brush = if (isEInk) {
+        SolidColor(Color(0xFF111115))
+    } else {
+        when {
+            isPaused -> {
                 Brush.linearGradient(
-                    colors = listOf(
-                        PrimaryViolet.copy(alpha = ((pulseAlpha + 0.3f) * stackTargetEffectProgress).coerceIn(0f, 1f)),
-                        PrimaryViolet.copy(alpha = stackTargetEffectProgress.coerceIn(0.3f, 1f)),
-                        PrimaryViolet.copy(alpha = ((pulseAlpha + 0.3f) * stackTargetEffectProgress).coerceIn(0f, 1f))
-                    )
+                    colors = listOf(HabitOrange, HabitOrange.copy(alpha = 0.4f), HabitOrange)
                 )
-            } else {
-                SolidColor(animatedBorderColor)
+            }
+            isCompleted -> {
+                Brush.linearGradient(
+                    colors = listOf(SuccessGreen, SuccessGreen.copy(alpha = 0.4f), SuccessGreen)
+                )
+            }
+            isRest -> {
+                Brush.linearGradient(
+                    colors = listOf(SuccessGreen, SuccessGreen.copy(alpha = 0.55f), SuccessGreen)
+                )
+            }
+            isFailed -> {
+                Brush.linearGradient(
+                    colors = listOf(FailedRed, FailedRed.copy(alpha = 0.4f), FailedRed)
+                )
+            }
+            else -> {
+                if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            PrimaryViolet.copy(alpha = ((pulseAlpha + 0.3f) * stackTargetEffectProgress).coerceIn(0f, 1f)),
+                            PrimaryViolet.copy(alpha = stackTargetEffectProgress.coerceIn(0.3f, 1f)),
+                            PrimaryViolet.copy(alpha = ((pulseAlpha + 0.3f) * stackTargetEffectProgress).coerceIn(0f, 1f))
+                        )
+                    )
+                } else {
+                    SolidColor(animatedBorderColor)
+                }
             }
         }
     }
 
-    val strokeWidth = if (popProgress > 0f && popProgress < 1f) {
+    val strokeWidth = if (isEInk) {
+        if (isCompleted || isFailed || isPaused || isRest) 1.8.dp.toPx() else 1.4.dp.toPx()
+    } else if (popProgress > 0f && popProgress < 1f) {
         (1.2.dp.toPx() + 2.dp.toPx() * kotlin.math.sin(popProgress * Math.PI.toFloat()))
-    } else if (isStackAuraActive && !isCompleted && !isFailed && !isPaused) {
+    } else if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) {
         1.5.dp.toPx() + (0.5.dp.toPx() * stackTargetEffectProgress)
     } else {
         1.2.dp.toPx()

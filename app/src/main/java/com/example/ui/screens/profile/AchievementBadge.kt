@@ -38,7 +38,8 @@ fun AchievementBadge(
             val ringCount = when (tier) {
                 "PERF_7" -> 1
                 "PERF_30" -> 2
-                "PERF_365" -> 3
+                "PERF_100" -> 3
+                "PERF_365" -> 4
                 "PERF_1000" -> 5
                 else -> 1
             }
@@ -264,7 +265,6 @@ fun MasteredGoalTrophyIcon(
             val goldColor = Color(0xFFFFD700)
             val deepGold = Color(0xFFC69200)
             val brightGold = Color(0xFFFFF176)
-            val laurelGreen = Color(0xFF81C784)
 
             onDrawBehind {
                 // Background golden glow

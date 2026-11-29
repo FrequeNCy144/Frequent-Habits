@@ -47,7 +47,6 @@ fun AchievementUnlockedOverlay(
     }
 
     val scaleAnim = remember { Animatable(0.3f) }
-    val rotationAnim = remember { Animatable(-25f) }
     val glowAnim = rememberInfiniteTransition(label = "achievement_glow")
     val glowScale by glowAnim.animateFloat(
         initialValue = 1f,
@@ -72,7 +71,7 @@ fun AchievementUnlockedOverlay(
     val saturationAnim = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        val job1 = launch {
+        launch {
             scaleAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
@@ -81,16 +80,7 @@ fun AchievementUnlockedOverlay(
                 )
             )
         }
-        val job2 = launch {
-            rotationAnim.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
-                )
-            )
-        }
-        val job3 = launch {
+        launch {
             delay(400)
             saturationAnim.animateTo(
                 targetValue = 1f,
@@ -101,6 +91,7 @@ fun AchievementUnlockedOverlay(
         }
     }
 
+    val isEInk = LocalEInkMode.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -108,15 +99,20 @@ fun AchievementUnlockedOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.75f)),
+                .background(if (isEInk) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.75f)),
             contentAlignment = Alignment.Center
         ) {
-            ConfettiCanvas(modifier = Modifier.fillMaxSize())
+            if (!isEInk) {
+                ConfettiCanvas(modifier = Modifier.fillMaxSize())
+            }
 
             Card(
                 colors = CardDefaults.cardColors(containerColor = AppCard),
                 shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(2.dp, PrimaryViolet.copy(alpha = 0.8f)),
+                border = BorderStroke(
+                    width = 2.dp,
+                    color = if (isEInk) Color(0xFF111115) else PrimaryViolet.copy(alpha = 0.8f)
+                ),
                 modifier = Modifier
                     .fillMaxWidth(0.9f)
                     .padding(16.dp)
@@ -128,9 +124,9 @@ fun AchievementUnlockedOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = tr(language, "ERFOLG FREIGESCHALTET!", "მიღწევა განბლოკილია!", "成就解锁！", "ACHIEVEMENT UNLOCKED!"),
+                        text = tr(language, "ERFOLG FREIGESCHALTET!", "მიღწევა განბლოკილია!", "成就解锁！", "ACHIEVEMENT UNLOCKED!", "SUCCÈS DÉBLOQUÉ !"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = PrimaryViolet,
+                        color = if (isEInk) TextPrimary else PrimaryViolet,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.5.sp
                     )
@@ -252,9 +248,9 @@ fun AchievementUnlockedOverlay(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = tr(language, "Deine persönliche Belohnung:", "თქვენი პირადი ჯილდო:", "你的专属奖励：", "Your Personal Reward:"),
+                                        text = tr(language, "Deine persönliche Belohnung:", "თქვენი პირადი ჯილდო:", "你的专属奖励：", "Your Personal Reward:", "Votre récompense personnelle :"),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = PrimaryViolet,
+                                        color = if (isEInk) TextPrimary else PrimaryViolet,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -271,14 +267,14 @@ fun AchievementUnlockedOverlay(
                                     Text(
                                         text = achievement.rewardDescription,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = PrimaryViolet,
+                                        color = if (isEInk) TextPrimary else PrimaryViolet,
                                         textAlign = TextAlign.Center,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = tr(language, "Du hast diese Belohnung freigeschaltet! Du kannst sie jederzeit in den Meilenstein-Belohnungen auf der Statistik-Seite einlösen.", "თქვენ განბლოკეთ ეს ჯილდო! შეგიძლიათ გამოისყიდოთ ის სტატისტიკის გვერდზე.", "你解锁了这项奖励！你可以在统计页面的里程碑奖励中查看与兑换。", "You unlocked this reward! You can view and redeem it anytime in Milestone Rewards on the Statistics page."),
+                                    text = tr(language, "Du hast diese Belohnung freigeschaltet! Du kannst sie jederzeit in den Meilenstein-Belohnungen auf der Statistik-Seite einlösen.", "თქვენ განბლოკეთ ეს ჯილდო! შეგიძლიათ გამოისყიდოთ ის სტატისტიკის გვერდზე.", "你解锁了这项奖励！你可以在统计页面的里程碑奖励中查看与兑换。", "You unlocked this reward! You can view and redeem it anytime in Milestone Rewards on the Statistics page.", "Vous avez débloqué cette récompense ! Retrouvez-la à tout moment dans les Récompenses sur la page Statistiques."),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                     textAlign = TextAlign.Center
@@ -310,7 +306,7 @@ fun AchievementUnlockedOverlay(
                                     .testTag("dismiss_achievement_button")
                             ) {
                                 Text(
-                                    text = tr(language, "Klasse! 🎉", "გასაოცარია! 🎉", "太棒了！🎉", "Awesome! 🎉"),
+                                    text = tr(language, "Klasse! 🎉", "გასაოცარია! 🎉", "太棒了！🎉", "Awesome! 🎉", "Super ! 🎉"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -322,7 +318,7 @@ fun AchievementUnlockedOverlay(
                                     onClaimReward?.invoke(achievement.milestoneRewardId) ?: onDismiss()
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = PrimaryViolet,
+                                    containerColor = if (isEInk) TextPrimary else PrimaryViolet,
                                     contentColor = Color.White
                                 ),
                                 shape = RoundedCornerShape(16.dp),
@@ -332,7 +328,7 @@ fun AchievementUnlockedOverlay(
                                     .testTag("claim_achievement_button")
                             ) {
                                 Text(
-                                    text = tr(language, "Einlösen 🎁", "გამოისყიდე 🎁", "兑换奖励 🎁", "Claim 🎁"),
+                                    text = tr(language, "Einlösen 🎁", "გამოისყიდე 🎁", "兑换奖励 🎁", "Claim 🎁", "Réclamer 🎁"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -343,7 +339,10 @@ fun AchievementUnlockedOverlay(
                     } else {
                         Button(
                             onClick = onDismiss,
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isEInk) TextPrimary else PrimaryViolet,
+                                contentColor = Color.White
+                            ),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -351,7 +350,7 @@ fun AchievementUnlockedOverlay(
                                 .testTag("dismiss_achievement_button")
                         ) {
                             Text(
-                                text = tr(language, "Klasse! 🎉", "გასაოცარია! 🎉", "太棒了！🎉", "Awesome! 🎉"),
+                                text = tr(language, "Klasse! 🎉", "გასაოცარია! 🎉", "太棒了！🎉", "Awesome! 🎉", "Super ! 🎉"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White

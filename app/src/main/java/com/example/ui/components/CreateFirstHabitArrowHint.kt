@@ -175,7 +175,14 @@ fun CreateFirstHabitArrowHint(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = if (language == "de") "Tippe oben rechts auf das '+'-Symbol" else if (language == "ka") "შეეხეთ \"+\" ხატულას ზედა მარჯვენა კუთხეში" else if (language == "zh") "点击右上角的“+”图标" else "Tap the '+' icon at the top right",
+                            text = tr(
+                                language,
+                                "Tippe oben rechts auf das '+'-Symbol",
+                                "შეეხეთ \"+\" ხატულას ზედა მარჯვენა კუთხეში",
+                                "点击右上角的“+”图标",
+                                "Tap the '+' icon at the top right",
+                                "Appuyez sur l'icône « + » en haut à droite"
+                            ),
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp

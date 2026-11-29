@@ -3,7 +3,6 @@ package com.example.ui
 import androidx.lifecycle.viewModelScope
 import com.example.HabitWidgetProvider
 import com.example.data.*
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 fun HabitsViewModel.addHabit(
@@ -24,6 +23,7 @@ fun HabitsViewModel.addHabit(
     customReminders: String = "",
     description: String = "",
     clickIncrement: Float = 1.0f,
+    longPressIncrement: Float? = null,
     milestoneRewards: List<com.example.data.MilestoneReward> = emptyList(),
     minimalViableValue: Float? = null,
     minimalViableText: String = "",
@@ -39,6 +39,7 @@ fun HabitsViewModel.addHabit(
 ) {
     viewModelScope.launch {
         try {
+            val isFirstHabit = repository.getAllHabitsRaw().isEmpty()
             var finalFolderId = folderId
             if (stackedOnHabitId != null) {
                 try {
@@ -66,6 +67,7 @@ fun HabitsViewModel.addHabit(
                 customReminders = customReminders,
                 description = description,
                 clickIncrement = clickIncrement,
+                longPressIncrement = longPressIncrement,
                 minimalViableValue = minimalViableValue,
                 minimalViableText = minimalViableText,
                 why = why,
@@ -98,6 +100,10 @@ fun HabitsViewModel.addHabit(
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            if (isFirstHabit) {
+                kotlinx.coroutines.delay(250L)
+                triggerFirstHabitSymbolLegendIfNeeded()
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -109,8 +115,13 @@ fun HabitsViewModel.updateHabit(
     milestoneRewards: List<com.example.data.MilestoneReward>? = null
 ) {
     viewModelScope.launch {
+        val oldHabit = try {
+            repository.getHabitByIdSuspend(habit.id)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
         try {
-            val oldHabit = repository.getHabitByIdSuspend(habit.id)
             if (oldHabit != null) {
                 com.example.NotificationHelper.cancelAllHabitReminders(getApplication(), oldHabit)
                 if (habit.startDate > oldHabit.startDate) {
@@ -130,6 +141,9 @@ fun HabitsViewModel.updateHabit(
                 if (parent != null && parent.folderId != habit.folderId) {
                     finalHabit = habit.copy(folderId = parent.folderId)
                 }
+            }
+            if (oldHabit != null && (oldHabit.type != finalHabit.type || oldHabit.isNegative != finalHabit.isNegative)) {
+                repository.migrateLogsOnHabitTypeOrDirectionChange(oldHabit, finalHabit)
             }
             repository.updateHabit(finalHabit)
             cascadeFolderIdToStack(finalHabit.id, finalHabit.folderId)
@@ -162,7 +176,7 @@ fun HabitsViewModel.updateHabit(
         try {
             com.example.NotificationHelper.scheduleAllHabitReminders(
                 getApplication(),
-                habit
+                finalHabit
             )
         } catch (e: Exception) {
             e.printStackTrace()
@@ -178,20 +192,6 @@ fun HabitsViewModel.updateHabit(
 fun HabitsViewModel.deleteHabit(habit: Habit) {
     viewModelScope.launch {
         repository.deleteHabit(habit)
-        
-        // Clean up notes with no active habits
-        try {
-            val remainingHabits = repository.allHabits.first()
-            val allNotes = repository.allDailyNotes.first()
-            allNotes.forEach { note ->
-                val hasActiveHabit = remainingHabits.any { isHabitActiveOnDate(it, note.date) }
-                if (!hasActiveHabit) {
-                    repository.saveDailyNote(note.date, "")
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
 
         // Adjust current selected date and week start if they became out-of-bounds
         adjustDateAndWeekIfOutOfRange()
@@ -231,48 +231,6 @@ fun HabitsViewModel.unarchiveHabit(habit: Habit) {
         )
         // Trigger widget update
         HabitWidgetProvider.triggerUpdate(getApplication())
-    }
-}
-
-fun HabitsViewModel.moveHabitUp(habitId: Int) {
-    viewModelScope.launch {
-        val list = allHabits.value
-        val index = list.indexOfFirst { it.id == habitId }
-        if (index > 0) {
-            val updatedHabits = list.mapIndexed { idx, h ->
-                h.copy(sortOrder = idx)
-            }.toMutableList()
-            
-            val temp = updatedHabits[index]
-            updatedHabits[index] = updatedHabits[index - 1].copy(sortOrder = index)
-            updatedHabits[index - 1] = temp.copy(sortOrder = index - 1)
-            
-            updatedHabits.forEach { h ->
-                repository.updateHabit(h)
-            }
-            HabitWidgetProvider.triggerUpdate(getApplication())
-        }
-    }
-}
-
-fun HabitsViewModel.moveHabitDown(habitId: Int) {
-    viewModelScope.launch {
-        val list = allHabits.value
-        val index = list.indexOfFirst { it.id == habitId }
-        if (index != -1 && index < list.size - 1) {
-            val updatedHabits = list.mapIndexed { idx, h ->
-                h.copy(sortOrder = idx)
-            }.toMutableList()
-            
-            val temp = updatedHabits[index]
-            updatedHabits[index] = updatedHabits[index + 1].copy(sortOrder = index)
-            updatedHabits[index + 1] = temp.copy(sortOrder = index + 1)
-            
-            updatedHabits.forEach { h ->
-                repository.updateHabit(h)
-            }
-            HabitWidgetProvider.triggerUpdate(getApplication())
-        }
     }
 }
 

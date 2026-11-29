@@ -51,6 +51,7 @@ fun WidgetTimerControlCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
@@ -69,6 +70,7 @@ fun WidgetTimerControlCard(
                 // Reset / Restart Button
                 IconButton(
                     onClick = {
+                        focusManager.clearFocus()
                         if (isCurrentHabitInTimer) {
                             FocusTimerManager.stopTimer(context, logProgress = false)
                         }
@@ -90,6 +92,7 @@ fun WidgetTimerControlCard(
                 // Center Play / Pause Button
                 IconButton(
                     onClick = {
+                        focusManager.clearFocus()
                         if (isCurrentHabitInTimer) {
                             if (globalIsRunning) {
                                 FocusTimerManager.pauseTimer(context)
@@ -148,6 +151,7 @@ fun WidgetTimerControlCard(
                 // Done / Complete Button
                 IconButton(
                     onClick = {
+                        focusManager.clearFocus()
                         val loggedMins = if (isCurrentHabitInTimer && initialTimerSeconds > timerSecondsRemaining) {
                             ((initialTimerSeconds - timerSecondsRemaining + 59) / 60).coerceAtLeast(1)
                         } else {

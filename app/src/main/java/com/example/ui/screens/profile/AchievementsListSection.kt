@@ -28,12 +28,17 @@ fun LazyListScope.achievementsTabSection(
 ) {
     if (displayedHabitStreaks.isEmpty() && displayedCompletions.isEmpty() && displayedPerfectDays.isEmpty()) {
         item {
+            val isEInk = LocalEInkMode.current
             Card(
                 colors = CardDefaults.cardColors(containerColor = AppCard),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, AppBorder, RoundedCornerShape(16.dp))
+                    .border(
+                        width = if (isEInk) 1.5.dp else 1.dp,
+                        color = if (isEInk) Color(0xFF111115) else AppBorder,
+                        shape = RoundedCornerShape(16.dp)
+                    )
             ) {
                 Column(
                     modifier = Modifier
@@ -44,19 +49,26 @@ fun LazyListScope.achievementsTabSection(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_trophy),
                         contentDescription = null,
-                        tint = HabitYellow.copy(alpha = 0.35f),
+                        tint = if (isEInk) TextPrimary else HabitYellow.copy(alpha = 0.35f),
                         modifier = Modifier.size(64.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = tr(language, "Noch keine Erfolge", "მიღწევები ჯერ არ არის", "暂无成就", "No Achievements Yet"),
+                        text = tr(language, "Noch keine Erfolge", "მიღწევები ჯერ არ არის", "暂无成就", "No Achievements Yet", "Aucun succès pour le moment"),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (language == "de") "Arbeite an deinen Gewohnheiten, um deinen ersten Meilenstein freizuschalten!" else if (language == "ka") "იმუშავეთ თქვენს ჩვევებზე, რათა გახსნათ თქვენი პირველი ეტაპი!" else "Work on your habits to unlock your first milestone!",
+                        text = tr(
+                            language,
+                            "Arbeite an deinen Gewohnheiten, um deinen ersten Meilenstein freizuschalten!",
+                            "იმუშავეთ თქვენს ჩვევებზე, რათა გახსნათ თქვენი პირველი ეტაპი!",
+                            "坚持你的习惯，解锁你的第一个成就里程碑吧！",
+                            "Work on your habits to unlock your first milestone!",
+                            "Travaillez sur vos habitudes pour débloquer votre premier palier !"
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         textAlign = TextAlign.Center
@@ -68,10 +80,10 @@ fun LazyListScope.achievementsTabSection(
         // CATEGORY 1: HABIT STREAKS
         if (displayedHabitStreaks.isNotEmpty()) {
             item {
-                val explanationTitle = tr(language, "Gewohnheiten-Serien", "ჩვევების ზოლები", "习惯连续记录", "Habit Streaks")
+                val explanationTitle = tr(language, "Gewohnheiten-Serien", "ჩვევების ზოლები", "习惯连续记录", "Habit Streaks", "Séries d'habitudes")
                 val explanationText = AchievementExplanations.habitStreaksText(language)
                 CategoryHeader(
-                    title = tr(language, "Gewohnheiten-Serien", "ჩვევების ზოლები", "习惯连续记录", "Habit Streaks"),
+                    title = explanationTitle,
                     icon = painterResource(id = R.drawable.ic_fire),
                     color = HabitStreakFlame,
                     explanationTitle = explanationTitle,
@@ -79,8 +91,9 @@ fun LazyListScope.achievementsTabSection(
                     onInfoClick = { t, e -> onShowExplanation(t, e) }
                 )
             }
-            items(displayedHabitStreaks) { (habit, longestStreak, style) ->
+            items(displayedHabitStreaks, key = { (habit, _, _) -> habit.id }) { (habit, longestStreak, style) ->
                 HabitStreakAchievementCard(
+                    habitId = habit.id,
                     habitName = habit.name,
                     habitColor = style.first,
                     habitIcon = style.second,
@@ -100,10 +113,10 @@ fun LazyListScope.achievementsTabSection(
                         thickness = 1.dp
                     )
                 }
-                val explanationTitle = tr(language, "Gesamt-Abschlüsse", "სულ დასრულებები", "累计完成次数", "Total Completions")
+                val explanationTitle = tr(language, "Gesamt-Abschlüsse", "სულ დასრულებები", "累计完成次数", "Total Completions", "Total des réussites")
                 val explanationText = AchievementExplanations.completionsText(language)
                 CategoryHeader(
-                    title = tr(language, "Gesamt-Abschlüsse", "სულ დასრულებები", "累计完成次数", "Total Completions"),
+                    title = explanationTitle,
                     icon = painterResource(id = R.drawable.ic_trophy),
                     color = HabitYellow,
                     explanationTitle = explanationTitle,
@@ -111,7 +124,7 @@ fun LazyListScope.achievementsTabSection(
                     onInfoClick = { t, e -> onShowExplanation(t, e) }
                 )
             }
-            items(displayedCompletions) { achievement ->
+            items(displayedCompletions, key = { it.tier }) { achievement ->
                 GlobalAchievementCard(
                     type = achievement.type,
                     tier = achievement.tier,
@@ -135,10 +148,10 @@ fun LazyListScope.achievementsTabSection(
                         thickness = 1.dp
                     )
                 }
-                val explanationTitle = tr(language, "Perfekte Tage", "იდეალური დღეები", "完美日", "Perfect Days")
+                val explanationTitle = tr(language, "Perfekte Tage", "იდეალური დღეები", "完美日", "Perfect Days", "Jours parfaits")
                 val explanationText = AchievementExplanations.perfectDaysText(language)
                 CategoryHeader(
-                    title = tr(language, "Perfekte Tage", "იდეალური დღეები", "完美日", "Perfect Days"),
+                    title = explanationTitle,
                     icon = painterResource(id = R.drawable.ic_fire),
                     color = PerfectStreakFlame,
                     explanationTitle = explanationTitle,
@@ -146,7 +159,7 @@ fun LazyListScope.achievementsTabSection(
                     onInfoClick = { t, e -> onShowExplanation(t, e) }
                 )
             }
-            items(displayedPerfectDays) { achievement ->
+            items(displayedPerfectDays, key = { it.tier }) { achievement ->
                 GlobalAchievementCard(
                     type = achievement.type,
                     tier = achievement.tier,

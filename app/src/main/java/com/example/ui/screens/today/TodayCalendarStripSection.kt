@@ -25,7 +25,7 @@ fun TodayCalendarStripSection(
     val coroutineScope = rememberCoroutineScope()
 
     val todayDate = remember(todayDateString) {
-        try { java.time.LocalDate.parse(todayDateString) } catch (e: Exception) { java.time.LocalDate.now() }
+        try { java.time.LocalDate.parse(todayDateString) } catch (e: Exception) { com.example.data.EffectiveDateHelper.today() }
     }
     val todayMonday = remember(todayDate) {
         todayDate.with(java.time.DayOfWeek.MONDAY)
@@ -81,8 +81,8 @@ fun TodayCalendarStripSection(
     }
 
     // Sync from pagerState to viewModel when settled page changes via swipe
-    LaunchedEffect(pagerState.settledPage) {
-        if (isUserSwiping) {
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress && isUserSwiping) {
             val pageMonday = minMonday.plusWeeks(pagerState.settledPage.toLong())
             if (pageMonday != currentWeekMonday) {
                 val selLocalDate = try { java.time.LocalDate.parse(selectedDate) } catch (e: Exception) { todayDate }

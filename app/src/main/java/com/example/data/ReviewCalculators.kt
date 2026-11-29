@@ -17,7 +17,7 @@ fun calculateMonthlyReviewData(
         isLogCompleted(log, allHabits.find { it.id == log.habitId })
     }
     val totalCompletions = validMonthLogs.size
-    val totalCheckIns = monthLogs.count { it.value != 0f && !it.isPaused }
+    val totalCheckIns = monthLogs.count { it.value != 0f && it.value != -3f && !it.isPaused }
     
     val prevYear = if (month == 1) year - 1 else year
     val prevMonth = if (month == 1) 12 else month - 1
@@ -80,32 +80,39 @@ fun calculateMonthlyReviewData(
         calculateHabitStrengthOnDate(mvpHabit, allLogs, thisMonthLastDay)
     } else 0
     
+    fun expectedCompletionsInMonth(h: Habit): Int {
+        return when (h.frequency) {
+            "TIMES_WEEKLY" -> (h.getPeriodicTargetCount(3) * (thisMaxDay / 7.0)).toInt().coerceAtLeast(1)
+            "TIMES_MONTHLY" -> h.getPeriodicTargetCount(15)
+            "TIMES_YEARLY" -> (h.getPeriodicTargetCount(50) / 12.0).toInt().coerceAtLeast(1)
+            else -> {
+                var scheduled = 0
+                val habitLogs = allLogs.filter { it.habitId == h.id }
+                for (d in 1..thisMaxDay) {
+                    val dStr = String.format(java.util.Locale.US, "%04d-%02d-%02d", year, month, d)
+                    if (isHabitActiveOnDate(h, dStr, habitLogs)) scheduled++
+                }
+                scheduled.coerceAtLeast(1)
+            }
+        }
+    }
+
     // Focus Habit: lowest completion rate in this month
     val focusHabit = activeHabits.filter { h ->
         val validStartStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(if (h.startDate > 946684800000L) h.startDate else h.createdAt))
         validStartStr <= thisMonthLastDay
     }.minByOrNull { h ->
         val comps = allLogs.count { it.habitId == h.id && it.date.startsWith(monthPrefix) && isLogCompleted(it, h) }
-        val expected = when (h.frequency) {
-            "TIMES_WEEKLY" -> h.getPeriodicTargetCount(3) * 4
-            "TIMES_MONTHLY" -> h.getPeriodicTargetCount(15)
-            "TIMES_YEARLY" -> (h.getPeriodicTargetCount(50) / 12).coerceAtLeast(1)
-            else -> 28
-        }
+        val expected = expectedCompletionsInMonth(h)
         comps.toFloat() / expected.coerceAtLeast(1).toFloat()
     }
-    
+
     val focusCompletions = if (focusHabit != null) {
         allLogs.count { it.habitId == focusHabit.id && it.date.startsWith(monthPrefix) && isLogCompleted(it, focusHabit) }
     } else 0
-    
+
     val focusExpected = if (focusHabit != null) {
-        when (focusHabit.frequency) {
-            "TIMES_WEEKLY" -> focusHabit.getPeriodicTargetCount(3) * 4
-            "TIMES_MONTHLY" -> focusHabit.getPeriodicTargetCount(15)
-            "TIMES_YEARLY" -> (focusHabit.getPeriodicTargetCount(50) / 12).coerceAtLeast(1)
-            else -> 28
-        }
+        expectedCompletionsInMonth(focusHabit)
     } else 0
     
     // Power day of week
@@ -161,7 +168,7 @@ fun calculateYearlyReviewData(
         isLogCompleted(log, allHabits.find { it.id == log.habitId })
     }
     val totalCompletions = validYearLogs.size
-    val totalCheckIns = yearLogs.count { it.value != 0f && !it.isPaused }
+    val totalCheckIns = yearLogs.count { it.value != 0f && it.value != -3f && !it.isPaused }
 
     val activeDates = validYearLogs.map { it.date }.distinct()
     val totalActiveDays = activeDates.size
@@ -236,29 +243,23 @@ fun calculateYearlyReviewData(
     }
     val bestDayOfWeekEntry = completionsByDayOfWeek.maxByOrNull { it.value.size }
     val bestDayOfWeekNum = bestDayOfWeekEntry?.key ?: Calendar.MONDAY
-    val bestDayOfWeekName = when (bestDayOfWeekNum) {
-        Calendar.SUNDAY -> com.example.tr(language, "Sonntag", "კვირა", "周日", "Sunday")
-        Calendar.MONDAY -> com.example.tr(language, "Montag", "ორშაბათი", "周一", "Monday")
-        Calendar.TUESDAY -> com.example.tr(language, "Dienstag", "სამშაბათი", "周二", "Tuesday")
-        Calendar.WEDNESDAY -> com.example.tr(language, "Mittwoch", "ოთხშაბათი", "周三", "Wednesday")
-        Calendar.THURSDAY -> com.example.tr(language, "Donnerstag", "ხუთშაბათი", "周四", "Thursday")
-        Calendar.FRIDAY -> com.example.tr(language, "Freitag", "პარასკევი", "周五", "Friday")
-        Calendar.SATURDAY -> com.example.tr(language, "Samstag", "შაბათი", "周六", "Saturday")
-        else -> com.example.tr(language, "Montag", "ორშაბათი", "周一", "Monday")
-    }
+    val bestDayOfWeekName = getDayOfWeekNameLocalized(bestDayOfWeekNum, language)
     val bestDayOfWeekLogs = bestDayOfWeekEntry?.value
     val bestDayOfWeekCompletions = bestDayOfWeekLogs?.size ?: 0
 
-    var perfectDaysCount = 0
-    val daysInYearWithLogs = validYearLogs.groupBy { it.date }
-    for ((_, logsOnDay) in daysInYearWithLogs) {
-        if (activeHabits.isNotEmpty() && logsOnDay.size >= activeHabits.size) {
-            perfectDaysCount++
-        }
-    }
+    val todayStr = EffectiveDateHelper.todayString()
+    val effectiveYearEndStr = minOf(thisYearLastDay, todayStr)
+    val perfectDaysCount = if ("$year-01-01" <= effectiveYearEndStr) {
+        StreakCalculator.calculate(
+            habits = activeHabits,
+            logs = allLogs,
+            targetDateStr = effectiveYearEndStr,
+            startDateOverrideStr = "$year-01-01"
+        ).totalPerfectDays
+    } else 0
 
     val streakPairs = activeHabits.map { h ->
-        h to calculateStreakFast(h, allLogs)
+        h to calculateStreakFast(h, allLogs, targetDateStr = effectiveYearEndStr)
     }
     val longestStreakPair = streakPairs.maxByOrNull { it.second.second }
     val longestStreakData = longestStreakPair?.second

@@ -1,39 +1,29 @@
 package com.example.ui.screens.createhabit
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.tr
-import com.example.ui.theme.AppBorder
-import com.example.ui.theme.AppCard
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.*
 
 @Composable
 fun HabitWizardStepper(
@@ -43,221 +33,131 @@ fun HabitWizardStepper(
     onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Animated connector line fractions between icons
-    val line1Progress by animateFloatAsState(
-        targetValue = if (currentStep >= 2) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "step_line_1"
-    )
-    val line2Progress by animateFloatAsState(
-        targetValue = if (currentStep >= 3) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "step_line_2"
+    val isEInk = LocalEInkMode.current
+    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
+    val inactiveTrack = if (isEInk) Color(0xFFDADAE0) else ProgressTrack
+
+    val steps = listOf(
+        Triple(1, tr(language, "Idee", "იდეა", "名称样式", "Basics", "Idée"), "wizard_step_1"),
+        Triple(2, tr(language, "Rhythmus", "რიტმი", "频率目标", "Rhythm", "Rythme"), "wizard_step_2"),
+        Triple(3, tr(language, "Extras", "დამატებითი", "进阶确认", "Extras", "Options"), "wizard_step_3")
     )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.Center
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Node 1: Basis (Icon in circle + Name underneath)
-        val isNode1Active = currentStep == 1
-        val isNode1Done = currentStep > 1
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onStepSelected(1) }
-                .testTag("wizard_step_1")
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = when {
-                    isNode1Done -> activeColor
-                    isNode1Active -> activeColor.copy(alpha = 0.22f)
-                    else -> AppCard
-                },
-                border = BorderStroke(
-                    width = if (isNode1Active || isNode1Done) 2.dp else 1.dp,
-                    color = if (isNode1Active || isNode1Done) activeColor else AppBorder
-                ),
-                shadowElevation = if (isNode1Active || isNode1Done) 4.dp else 0.dp,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isNode1Done) Icons.Default.Check else Icons.Default.Edit,
-                        contentDescription = null,
-                        tint = if (isNode1Done) Color.White else if (isNode1Active) activeColor else TextSecondary,
-                        modifier = Modifier.size(if (isNode1Done) 20.dp else 18.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = tr(language, "Basis", "საფუძველი", "基础", "Basics"),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isNode1Active || isNode1Done) FontWeight.Bold else FontWeight.Medium,
-                color = if (isNode1Active) TextPrimary else if (isNode1Done) activeColor else TextSecondary
+        steps.forEach { (stepNumber, title, tag) ->
+            val isSelected = currentStep == stepNumber
+            val isCompleted = stepNumber < currentStep
+            val barColor by animateColorAsState(
+                targetValue = if (stepNumber <= currentStep) effectiveAccent else inactiveTrack,
+                label = "wizard_bar_color_$stepNumber"
+            )
+
+            WizardStepColumn(
+                stepNumber = stepNumber,
+                label = title,
+                isSelected = isSelected,
+                isCompleted = isCompleted,
+                barColor = barColor,
+                activeColor = effectiveAccent,
+                isEInk = isEInk,
+                onClick = { onStepSelected(stepNumber) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(tag)
             )
         }
+    }
+}
 
-        // Connector Line 1 -> 2
+@Composable
+private fun WizardStepColumn(
+    stepNumber: Int,
+    label: String,
+    isSelected: Boolean,
+    isCompleted: Boolean,
+    barColor: Color,
+    activeColor: Color,
+    isEInk: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = when {
+        isSelected && isEInk -> Color(0xFF111115)
+        isSelected -> activeColor.copy(alpha = 0.14f)
+        isCompleted && !isEInk -> activeColor.copy(alpha = 0.06f)
+        else -> AppCard
+    }
+    val borderColor = when {
+        isSelected -> activeColor
+        isEInk -> Color(0xFF111115)
+        else -> AppBorder
+    }
+    val textColor = when {
+        isSelected && isEInk -> Color.White
+        isSelected -> activeColor
+        isCompleted -> TextPrimary
+        else -> TextSecondary
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         Box(
             modifier = Modifier
-                .weight(1f)
-                .padding(top = 18.dp, start = 8.dp, end = 8.dp)
-                .height(4.dp),
-            contentAlignment = Alignment.CenterStart
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(barColor)
+        )
+
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(11.dp),
+            color = bgColor,
+            border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 38.dp)
         ) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(AppBorder.copy(alpha = 0.6f))
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction = line1Progress)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                activeColor.copy(alpha = 0.8f),
-                                activeColor
-                            )
-                        )
-                    )
-            )
-        }
-
-        // Node 2: Ziel (Icon in circle + Name underneath)
-        val isNode2Active = currentStep == 2
-        val isNode2Done = currentStep > 2
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onStepSelected(2) }
-                .testTag("wizard_step_2")
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = when {
-                    isNode2Done -> activeColor
-                    isNode2Active -> activeColor.copy(alpha = 0.22f)
-                    else -> AppCard
-                },
-                border = BorderStroke(
-                    width = if (isNode2Active || isNode2Done) 2.dp else 1.dp,
-                    color = if (isNode2Active || isNode2Done) activeColor else AppBorder
-                ),
-                shadowElevation = if (isNode2Active || isNode2Done) 4.dp else 0.dp,
-                modifier = Modifier.size(40.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                if (isCompleted) {
                     Icon(
-                        imageVector = if (isNode2Done) Icons.Default.Check else Icons.Default.DateRange,
+                        imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = if (isNode2Done) Color.White else if (isNode2Active) activeColor else TextSecondary,
-                        modifier = Modifier.size(if (isNode2Done) 20.dp else 18.dp)
+                        tint = if (isEInk) TextPrimary else activeColor,
+                        modifier = Modifier.size(14.dp)
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
+                } else {
+                    Text(
+                        text = "$stepNumber.",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected || isCompleted) FontWeight.Bold else FontWeight.Medium,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = tr(language, "Ziel", "მიზანი", "目标", "Target"),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isNode2Active || isNode2Done) FontWeight.Bold else FontWeight.Medium,
-                color = if (isNode2Active) TextPrimary else if (isNode2Done) activeColor else TextSecondary
-            )
-        }
-
-        // Connector Line 2 -> 3
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(top = 18.dp, start = 8.dp, end = 8.dp)
-                .height(4.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(AppBorder.copy(alpha = 0.6f))
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction = line2Progress)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                activeColor.copy(alpha = 0.8f),
-                                activeColor
-                            )
-                        )
-                    )
-            )
-        }
-
-        // Node 3: Details (Icon in circle + Name underneath)
-        val isNode3Active = currentStep == 3
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onStepSelected(3) }
-                .testTag("wizard_step_3")
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = when {
-                    isNode3Active -> activeColor.copy(alpha = 0.22f)
-                    else -> AppCard
-                },
-                border = BorderStroke(
-                    width = if (isNode3Active) 2.dp else 1.dp,
-                    color = if (isNode3Active) activeColor else AppBorder
-                ),
-                shadowElevation = if (isNode3Active) 4.dp else 0.dp,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = if (isNode3Active) activeColor else TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = tr(language, "Details", "დეტალები", "详情", "Details"),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isNode3Active) FontWeight.Bold else FontWeight.Medium,
-                color = if (isNode3Active) TextPrimary else TextSecondary
-            )
         }
     }
 }

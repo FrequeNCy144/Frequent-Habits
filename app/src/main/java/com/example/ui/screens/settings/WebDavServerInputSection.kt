@@ -129,52 +129,42 @@ fun WebDavServerInputSection(
         )
     }
 
-    // Field 2 & 3: Username & Sync Folder Row with separate Info Buttons
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FieldLabelWithInfo(
-                label = tr(lang, "Benutzer / E-Mail", "მომხმარებელი / ელფოსტა", "用户名 / 邮箱", "User / Email", "Utilisateur / E-mail"),
-                onInfoClick = { activeHelpField = WebDavHelpField.USERNAME },
-                testTag = "info_button_username"
-            )
-            AppTextField(
-                value = username,
-                onValueChange = onUsernameChange,
-                placeholderText = "user@example.com",
-                singleLine = true,
-                leadingIcon = {
-                    Icon(Icons.Default.Person, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
-                },
-                testTag = "webdav_user_input"
-            )
-        }
+    // Field 2: Username / E-Mail (stacked vertically for full width)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FieldLabelWithInfo(
+            label = tr(lang, "Benutzer / E-Mail", "მომხმარებელი / ელფოსტა", "用户名 / 邮箱", "User / Email", "Utilisateur / E-mail"),
+            onInfoClick = { activeHelpField = WebDavHelpField.USERNAME },
+            testTag = "info_button_username"
+        )
+        AppTextField(
+            value = username,
+            onValueChange = onUsernameChange,
+            placeholderText = "user@example.com",
+            singleLine = true,
+            leadingIcon = {
+                Icon(Icons.Default.Person, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
+            },
+            testTag = "webdav_user_input"
+        )
+    }
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FieldLabelWithInfo(
-                label = tr(lang, "Sync-Ordner", "საქაღალდე", "同步目录", "Sync Folder", "Dossier de sync"),
-                onInfoClick = { activeHelpField = WebDavHelpField.SYNC_FOLDER },
-                testTag = "info_button_sync_folder"
-            )
-            AppTextField(
-                value = syncFolder,
-                onValueChange = onSyncFolderChange,
-                placeholderText = "Habits",
-                singleLine = true,
-                leadingIcon = {
-                    Icon(Icons.Default.Folder, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
-                },
-                testTag = "webdav_folder_input"
-            )
-        }
+    // Field 3: Sync Folder (stacked vertically for full width)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FieldLabelWithInfo(
+            label = tr(lang, "Sync-Ordner", "საქაღალდე", "同步目录", "Sync Folder", "Dossier de sync"),
+            onInfoClick = { activeHelpField = WebDavHelpField.SYNC_FOLDER },
+            testTag = "info_button_sync_folder"
+        )
+        AppTextField(
+            value = syncFolder,
+            onValueChange = onSyncFolderChange,
+            placeholderText = "Habits",
+            singleLine = true,
+            leadingIcon = {
+                Icon(Icons.Default.Folder, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
+            },
+            testTag = "webdav_folder_input"
+        )
     }
 
     // Field 4: Password / App-Token with Info Button (No redundant subtitle text)

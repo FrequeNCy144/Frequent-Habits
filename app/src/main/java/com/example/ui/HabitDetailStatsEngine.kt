@@ -25,7 +25,7 @@ object HabitDetailStatsEngine {
         val startDate = Instant.ofEpochMilli(validStartMillis).atZone(ZoneId.systemDefault()).toLocalDate()
         val startSdfStr = startDate.toString()
         val completedDateStr = habit.completedAt?.let {
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it))
+            EffectiveDateHelper.epochMillisToEffectiveDateString(it)
         }
         val completedLocalDate = completedDateStr?.let {
             try { LocalDate.parse(it) } catch (e: Exception) { null }
@@ -36,16 +36,17 @@ object HabitDetailStatsEngine {
         } else {
             logs
         }
-        val referenceToday = if (useCompletedTime) completedLocalDate!! else LocalDate.now()
+        val referenceToday = if (useCompletedTime) completedLocalDate!! else EffectiveDateHelper.today()
         val today = referenceToday
         val diffMonths = ChronoUnit.MONTHS.between(
             startDate.withDayOfMonth(1),
             today.withDayOfMonth(1)
-        )
-        val minMonthOffset = -diffMonths.toInt()
-        val actualOffset = monthOffset.coerceIn(minMonthOffset, 0)
+        ).toInt()
+        val minMonthOffset = (-diffMonths).coerceAtMost(0)
+        val maxMonthOffset = (-diffMonths).coerceAtLeast(0)
+        val actualOffset = monthOffset.coerceIn(minMonthOffset, maxMonthOffset)
         val canPrevMonth = actualOffset > minMonthOffset
-        val canNextMonth = actualOffset < 0
+        val canNextMonth = actualOffset < maxMonthOffset
         val (currentStreak, longestStreak) = HabitCalculationEngine.calculateStreak(habit, effectiveLogs, targetDateStr = if (useCompletedTime) completedDateStr else null)
         val strength = HabitCalculationEngine.calculateHabitStrength(habit, effectiveLogs, todayStr = if (useCompletedTime) completedDateStr else null)
         val completionRate = HabitCalculationEngine.calculateCompletionRate(habit, effectiveLogs, todayStr = if (useCompletedTime) completedDateStr else null)
@@ -55,12 +56,15 @@ object HabitDetailStatsEngine {
         val totalCount = HabitCalculationEngine.getCompletedLogsCount(habit, effectiveLogs, "ALL", referenceTimeMs = if (useCompletedTime) habit.completedAt else null)
         val habitLogs = effectiveLogs.filter { it.habitId == habitId }
         val logsByDate = habitLogs.associateBy { it.date }
+        val isPeriodicType = habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY"
         val targetMonthDate = today.withDayOfMonth(1).plusMonths(actualOffset.toLong())
         val monthNameFormatter = DateTimeFormatter.ofPattern(
             "MMMM yyyy",
             when (lang) {
                 "de" -> Locale.GERMANY
+                "ka" -> Locale.forLanguageTag("ka")
                 "zh" -> Locale.SIMPLIFIED_CHINESE
+                "fr" -> Locale.FRANCE
                 else -> Locale.US
             }
         )
@@ -76,25 +80,34 @@ object HabitDetailStatsEngine {
             val dateVal = targetMonthDate.withDayOfMonth(i)
             val dateStr = dateVal.toString()
             val log = logsByDate[dateStr]
-            val isCompleted = isLogCompleted(habit, log)
-            val status = getLogStatus(habit, log, dateStr, startSdfStr, todayStr)
+            val isExplicitlyFailed = log != null && log.value == -1f
+            val isPeriodicMet = isPeriodicType && PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, habitLogs)
+            val status = getLogStatus(habit, log, dateStr, startSdfStr, todayStr, isPeriodicMet, habitLogs)
+            val isCompleted = status == "SUCCESS" || (!isExplicitlyFailed && (isLogCompleted(habit, log) || isPeriodicMet))
 
             daysList.add(CalendarCellState(id = dateStr, dayNum = i.toString(), isCompleted = isCompleted, status = status))
         }
-        val targetStats = calculateTargetPeriodStats(habit, effectiveLogs)
+        val targetStats = calculateTargetPeriodStats(habit, effectiveLogs, referenceToday)
         val occurrences = IntArray(7)
         val completions = IntArray(7)
         var currentDay = startDate
         if (!currentDay.isAfter(today)) {
             while (!currentDay.isAfter(today)) {
                 val dateStr = currentDay.toString()
-                if (isHabitActiveOnDate(habit, dateStr)) {
+                val isActive = isHabitActiveOnDate(habit, dateStr, habitLogs)
+                val isBonus = !isActive && HabitScheduleExceptionHelper.isBonusOnDate(habit, dateStr)
+                if (isActive || isBonus) {
                     val log = logsByDate[dateStr]
                     val dayOfWeekIndex = currentDay.dayOfWeek.value - 1
                     if (dayOfWeekIndex in 0..6) {
-                        occurrences[dayOfWeekIndex]++
-                        if (getLogStatus(habit, log, dateStr, startSdfStr, todayStr) == "SUCCESS") {
-                            completions[dayOfWeekIndex]++
+                        val isPeriodicMet = isPeriodicType &&
+                            PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, habitLogs)
+                        val status = getLogStatus(habit, log, dateStr, startSdfStr, todayStr, isPeriodicMet, habitLogs)
+                        if (status != "PENDING" && status != "PAUSED" && status != "INACTIVE" && status != "REST") {
+                            occurrences[dayOfWeekIndex]++
+                            if (status == "SUCCESS") {
+                                completions[dayOfWeekIndex]++
+                            }
                         }
                     }
                 }
@@ -115,7 +128,9 @@ object HabitDetailStatsEngine {
                 val cellDate = weekStart.plusDays(dayOffset.toLong())
                 val dateStr = cellDate.toString()
                 val log = logsByDate[dateStr]
-                val status = getLogStatus(habit, log, dateStr, startSdfStr, todayStr)
+                val isPeriodicMet = isPeriodicType &&
+                    PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, habitLogs)
+                val status = getLogStatus(habit, log, dateStr, startSdfStr, todayStr, isPeriodicMet, habitLogs)
                 cellDate to status
             }
         }
@@ -130,7 +145,9 @@ object HabitDetailStatsEngine {
                     "MMM",
                     when (lang) {
                         "de" -> Locale.GERMANY
+                        "ka" -> Locale.forLanguageTag("ka")
                         "zh" -> Locale.SIMPLIFIED_CHINESE
+                        "fr" -> Locale.FRANCE
                         else -> Locale.US
                     }
                 )

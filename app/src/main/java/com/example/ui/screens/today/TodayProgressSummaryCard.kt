@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -44,9 +45,6 @@ fun TodayProgressSummaryCard(
     language: String,
     onClick: () -> Unit
 ) {
-    val isPastDay = remember(selectedDate, todayDateString) {
-        selectedDate < todayDateString
-    }
     val (completed, total) = todayProgressTuple
     val fraction = remember(todayProgressTuple) {
         if (total > 0) completed.toFloat() / total else 0f
@@ -101,7 +99,7 @@ fun TodayProgressSummaryCard(
                 energyAnim.snapTo(0f)
                 
                 // Animate energy bridge flow
-                val energyJob = launch {
+                launch {
                     energyAnim.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(durationMillis = 850, easing = LinearOutSlowInEasing)
@@ -109,7 +107,7 @@ fun TodayProgressSummaryCard(
                 }
 
                 // In parallel, wait 350ms, then update displayedStreak & pop the scale
-                val scaleJob = launch {
+                launch {
                     kotlinx.coroutines.delay(350)
                     displayedStreak = perfectDaysStats.currentStreak
                     hasAnimatedStreak = true
@@ -222,6 +220,7 @@ fun TodayProgressSummaryCard(
                                 color = progressTextColor
                             )
                         }
+
                     }
 
                     // Perfect Days Streak Counter Chip

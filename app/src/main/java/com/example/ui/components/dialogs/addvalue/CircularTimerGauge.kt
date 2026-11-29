@@ -46,13 +46,14 @@ fun formatDurationHMS(totalSeconds: Int): String {
 }
 
 fun parseDurationHMS(input: String): Int? {
-    val cleaned = input.trim()
+    val cleaned = input.trim().replace(',', '.')
+    if (cleaned.isEmpty()) return null
     val parts = cleaned.split(":").map { it.trim() }
     return try {
         when (parts.size) {
             1 -> {
-                val num = parts[0].toIntOrNull() ?: return null
-                num * 60
+                val mins = parts[0].toDoubleOrNull() ?: return null
+                kotlin.math.round(mins * 60.0).toInt()
             }
             2 -> {
                 val m = parts[0].toIntOrNull() ?: return null
@@ -129,7 +130,13 @@ fun CircularTimerGauge(
             .size(220.dp)
             .pointerInput(isTimerRunning, hasActiveSession) {
                 if (!isTimerRunning && !hasActiveSession) {
-                    detectDragGestures { change, _ ->
+                    detectDragGestures(
+                        onDragStart = {
+                            if (isInputFocused) {
+                                focusManager.clearFocus()
+                            }
+                        }
+                    ) { change, _ ->
                         change.consume()
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val touch = change.position
@@ -139,7 +146,8 @@ fun CircularTimerGauge(
                         angleDeg = (angleDeg + 90f + 360f) % 360f
                         val selectedMinutes = ((angleDeg / 360f) * 60f).toInt().coerceIn(1, 180)
                         val newSecs = selectedMinutes * 60
-                        textValue = TextFieldValue(text = formatDurationHMS(newSecs))
+                        val formatted = formatDurationHMS(newSecs)
+                        textValue = TextFieldValue(text = formatted, selection = TextRange(formatted.length))
                         onSecondsSelected(newSecs)
                     }
                 }
@@ -194,12 +202,25 @@ fun CircularTimerGauge(
                 handleColor = PrimaryViolet,
                 backgroundColor = PrimaryViolet.copy(alpha = 0.3f)
             )
+            val baseTextStyle = MaterialTheme.typography.headlineLarge.copy(
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                textAlign = TextAlign.Center,
+                color = TextPrimary
+            )
             CompositionLocalProvider(LocalTextSelectionColors provides customTextSelectionColors) {
                 BasicTextField(
                     value = textValue,
                     onValueChange = { newValue ->
-                        textValue = newValue
-                        val parsed = parseDurationHMS(newValue.text)
+                        val sanitizedText = newValue.text.filter { it.isDigit() || it == ':' || it == '.' || it == ',' }
+                        val updated = if (sanitizedText == newValue.text) {
+                            newValue
+                        } else {
+                            TextFieldValue(text = sanitizedText, selection = TextRange(sanitizedText.length))
+                        }
+                        textValue = updated
+                        val parsed = parseDurationHMS(updated.text)
                         if (parsed != null && parsed > 0) {
                             onSecondsSelected(parsed.coerceIn(5, 86400))
                         }
@@ -208,26 +229,25 @@ fun CircularTimerGauge(
                         .width(170.dp)
                         .focusRequester(focusRequester)
                         .onFocusChanged { state ->
+                            val wasFocused = isInputFocused
                             isInputFocused = state.isFocused
-                            if (!state.isFocused) {
+                            if (state.isFocused && !wasFocused) {
+                                textValue = TextFieldValue(text = "", selection = TextRange(0))
+                            } else if (!state.isFocused) {
                                 val parsed = parseDurationHMS(textValue.text)
                                 if (parsed != null && parsed > 0) {
                                     val clamped = parsed.coerceIn(5, 86400)
                                     onSecondsSelected(clamped)
-                                    textValue = TextFieldValue(text = formatDurationHMS(clamped))
+                                    val formatted = formatDurationHMS(clamped)
+                                    textValue = TextFieldValue(text = formatted, selection = TextRange(formatted.length))
                                 } else {
-                                    textValue = TextFieldValue(text = formatDurationHMS(secondsRemaining))
+                                    val formatted = formatDurationHMS(secondsRemaining)
+                                    textValue = TextFieldValue(text = formatted, selection = TextRange(formatted.length))
                                 }
                             }
                         },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        textAlign = TextAlign.Center,
-                        color = TextPrimary
-                    ),
+                    textStyle = baseTextStyle,
                     cursorBrush = SolidColor(PrimaryViolet),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -237,7 +257,23 @@ fun CircularTimerGauge(
                         onDone = {
                             focusManager.clearFocus()
                         }
-                    )
+                    ),
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isInputFocused && textValue.text.isEmpty()) {
+                                Text(
+                                    text = formatDurationHMS(secondsRemaining),
+                                    style = baseTextStyle.copy(color = TextPrimary.copy(alpha = 0.35f)),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
                 )
             }
         }

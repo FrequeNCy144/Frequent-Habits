@@ -3,7 +3,6 @@ package com.example.ui
 import androidx.lifecycle.viewModelScope
 import com.example.data.TimeCapsuleNote
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 fun HabitsViewModel.setDeepLinkReviewMonth(value: Pair<Int, Int>?) {
@@ -35,13 +34,4 @@ fun HabitsViewModel.saveTimeCapsuleNote(type: String, targetPeriod: String, cont
     viewModelScope.launch {
         repository.saveTimeCapsuleNote(type, targetPeriod, content)
     }
-}
-
-fun HabitsViewModel.setAnalyticsFilter(filter: String) {
-    _analyticsFilter.value = filter
-    _analyticsVerlaufOffset.value = 0
-}
-
-fun HabitsViewModel.navigateAnalyticsVerlauf(delta: Int) {
-    _analyticsVerlaufOffset.update { it + delta }
 }

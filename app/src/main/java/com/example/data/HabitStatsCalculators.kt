@@ -2,87 +2,114 @@ package com.example.data
 
 import java.util.Locale
 
-fun calculateTargetPeriodStats(habit: Habit, logs: List<HabitLog>): HabitTargetStats {
-    val today = java.time.LocalDate.now()
+fun calculateTargetPeriodStats(
+    habit: Habit,
+    logs: List<HabitLog>,
+    referenceDate: java.time.LocalDate = EffectiveDateHelper.today()
+): HabitTargetStats {
+    val today = referenceDate
     val todayStr = today.toString()
-    
+
     // Filter logs for this habit
     val habitLogs = logs.filter { it.habitId == habit.id }
     val logsByDate = habitLogs.associateBy { it.date }
-    
+
     // Get start of week (Monday) and end of week (Sunday)
     val startOfWeek = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
     val endOfWeek = startOfWeek.plusDays(6)
-    
+
     // Get start of month and end of month
     val startOfMonth = today.withDayOfMonth(1)
     val endOfMonth = today.withDayOfMonth(today.lengthOfMonth())
-    
+
     // Get start of quarter and end of quarter
     val currentMonthValue = today.monthValue
     val startMonthOfQuarter = ((currentMonthValue - 1) / 3) * 3 + 1
     val startOfQuarter = today.withMonth(startMonthOfQuarter).withDayOfMonth(1)
     val endOfQuarter = startOfQuarter.plusMonths(2).let { it.withDayOfMonth(it.lengthOfMonth()) }
-    
+
     // Get start of year and end of year
     val startOfYear = today.withDayOfYear(1)
     val endOfYear = today.withMonth(12).withDayOfMonth(31)
-    
-    // Helper to calculate target days for DAILY or SPECIFIC
+
     fun getScheduledDaysCount(start: java.time.LocalDate, end: java.time.LocalDate): Int {
         var count = 0
         var current = start
         while (!current.isAfter(end)) {
-            if (isHabitActiveOnDate(habit, current.toString())) {
+            if (isHabitActiveOnDate(habit, current.toString(), habitLogs)) {
                 count++
             }
             current = current.plusDays(1)
         }
         return count
     }
-    
-    // Helper to count days in period
+
     fun getDaysInPeriod(start: java.time.LocalDate, end: java.time.LocalDate): Int {
         return (java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1).toInt()
     }
-    
-    // Function to calculate Target Day/Value count based on frequency
+
+    val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
+    val isNumerical = habit.type == "NUMBER"
+    val isAggregatePeriodic = isNumerical && habit.isAggregateSum && isPeriodic
+
     fun getTargetCount(start: java.time.LocalDate, end: java.time.LocalDate): Float {
+        val daysInPeriod = getDaysInPeriod(start, end)
+        val isFullMonth = start.dayOfMonth == 1 && end.dayOfMonth == end.lengthOfMonth() && start.month == end.month && start.year == end.year
+        val isFullYear = start.dayOfYear == 1 && end.monthValue == 12 && end.dayOfMonth == 31 && start.year == end.year
         return when (habit.frequency) {
             "TIMES_WEEKLY" -> {
                 val timesWeekly = habit.getPeriodicTargetCount(3)
-                val daysInPeriod = getDaysInPeriod(start, end)
-                (timesWeekly * (daysInPeriod / 7f))
+                if (daysInPeriod == 7) timesWeekly.toFloat() else (timesWeekly * (daysInPeriod / 7f))
             }
             "TIMES_MONTHLY" -> {
                 val timesMonthly = habit.getPeriodicTargetCount(15)
-                val daysInPeriod = getDaysInPeriod(start, end)
-                (timesMonthly * (daysInPeriod / 30f))
+                if (isFullMonth) timesMonthly.toFloat()
+                else if (isFullYear) timesMonthly * 12f
+                else timesMonthly * (daysInPeriod / 30f)
             }
             "TIMES_YEARLY" -> {
                 val timesYearly = habit.getPeriodicTargetCount(50)
-                val daysInPeriod = getDaysInPeriod(start, end)
-                (timesYearly * (daysInPeriod / 365f))
+                if (isFullYear) timesYearly.toFloat()
+                else if (isFullMonth) timesYearly / 12f
+                else if (daysInPeriod == 7) timesYearly / 52f
+                else timesYearly * (daysInPeriod / 365f)
             }
-            else -> {
-                getScheduledDaysCount(start, end).toFloat()
+            else -> getScheduledDaysCount(start, end).toFloat()
+        }
+    }
+
+    fun getAggregatePeriodicTarget(start: java.time.LocalDate, end: java.time.LocalDate): Float {
+        val daysInPeriod = getDaysInPeriod(start, end)
+        val isFullMonth = start.dayOfMonth == 1 && end.dayOfMonth == end.lengthOfMonth() && start.month == end.month && start.year == end.year
+        val isFullYear = start.dayOfYear == 1 && end.monthValue == 12 && end.dayOfMonth == 31 && start.year == end.year
+        val base = habit.targetValue
+        return when (habit.frequency) {
+            "TIMES_WEEKLY" -> if (daysInPeriod == 7) base else base * (daysInPeriod / 7f)
+            "TIMES_MONTHLY" -> when {
+                isFullMonth -> base
+                isFullYear -> base * 12f
+                else -> base * (daysInPeriod / 30f)
+            }
+            else -> when {
+                isFullYear -> base
+                isFullMonth -> base / 12f
+                daysInPeriod == 7 -> base / 52f
+                else -> base * (daysInPeriod / 365f)
             }
         }
     }
-    
+
     val effectiveEndOfWeek = if (endOfWeek.isAfter(today)) today else endOfWeek
     val effectiveEndOfMonth = if (endOfMonth.isAfter(today)) today else endOfMonth
     val effectiveEndOfQuarter = if (endOfQuarter.isAfter(today)) today else endOfQuarter
     val effectiveEndOfYear = if (endOfYear.isAfter(today)) today else endOfYear
 
-    // Calculate period targets (full period goal)
-    val todayTargetCount = if (isHabitActiveOnDate(habit, todayStr)) 1f else 0f
-    val weekTargetCount = getTargetCount(startOfWeek, endOfWeek)
-    val monthTargetCount = getTargetCount(startOfMonth, endOfMonth)
-    val quarterTargetCount = getTargetCount(startOfQuarter, endOfQuarter)
-    val yearTargetCount = getTargetCount(startOfYear, endOfYear)
-    
-    // Helper to sum or count logs in a period
+    val todayTargetCount = when {
+        isPeriodic -> 0f
+        isHabitActiveOnDate(habit, todayStr, habitLogs) -> 1f
+        else -> 0f
+    }
+
     fun getActualStatsInPeriod(start: java.time.LocalDate, end: java.time.LocalDate): Float {
         var sum = 0f
         var count = 0f
@@ -90,47 +117,49 @@ fun calculateTargetPeriodStats(habit: Habit, logs: List<HabitLog>): HabitTargetS
         while (!current.isAfter(end)) {
             val log = logsByDate[current.toString()]
             if (log != null) {
-                if (habit.type == "NUMBER") {
-                    if (log.value > 0f) {
-                        sum += log.value
-                    }
-                } else {
-                    if (isLogCompleted(habit, log)) {
+                if (!log.isPaused) {
+                    if (isNumerical) {
+                        if (log.value > 0f) {
+                            sum += log.value
+                        }
+                    } else if (isLogCompleted(habit, log)) {
                         count += 1f
                     }
-                }
-            } else {
-                // For negative habits, a missing log counts as completed
-                if (habit.type == "BINARY" && habit.isNegative) {
-                    count += 1f
                 }
             }
             current = current.plusDays(1)
         }
-        return if (habit.type == "NUMBER") sum else count
+        return if (isNumerical) sum else count
     }
-    
-    val isNumerical = habit.type == "NUMBER"
-    
-    // Today actual
+
     val todayLog = logsByDate[todayStr]
-    val todayActual = if (isNumerical) {
-        todayLog?.value ?: 0f
+    val todayActual = if (todayLog?.isPaused == true) {
+        0f
+    } else if (isNumerical) {
+        todayLog?.value?.takeIf { it > 0f } ?: 0f
     } else {
-        if (todayLog != null && isLogCompleted(habit, todayLog)) 1f else if (todayLog == null && habit.isNegative) 1f else 0f
+        if (todayLog != null && isLogCompleted(habit, todayLog)) 1f else 0f
     }
-    
+
     val todayTarget = if (isNumerical) todayTargetCount * habit.targetValue else todayTargetCount
-    val weekTarget = if (isNumerical) weekTargetCount * habit.targetValue else weekTargetCount
-    val monthTarget = if (isNumerical) monthTargetCount * habit.targetValue else monthTargetCount
-    val quarterTarget = if (isNumerical) quarterTargetCount * habit.targetValue else quarterTargetCount
-    val yearTarget = if (isNumerical) yearTargetCount * habit.targetValue else yearTargetCount
-    
+    val weekTarget = if (isAggregatePeriodic) getAggregatePeriodicTarget(startOfWeek, endOfWeek)
+        else if (isNumerical) getTargetCount(startOfWeek, endOfWeek) * habit.targetValue
+        else getTargetCount(startOfWeek, endOfWeek)
+    val monthTarget = if (isAggregatePeriodic) getAggregatePeriodicTarget(startOfMonth, endOfMonth)
+        else if (isNumerical) getTargetCount(startOfMonth, endOfMonth) * habit.targetValue
+        else getTargetCount(startOfMonth, endOfMonth)
+    val quarterTarget = if (isAggregatePeriodic) getAggregatePeriodicTarget(startOfQuarter, endOfQuarter)
+        else if (isNumerical) getTargetCount(startOfQuarter, endOfQuarter) * habit.targetValue
+        else getTargetCount(startOfQuarter, endOfQuarter)
+    val yearTarget = if (isAggregatePeriodic) getAggregatePeriodicTarget(startOfYear, endOfYear)
+        else if (isNumerical) getTargetCount(startOfYear, endOfYear) * habit.targetValue
+        else getTargetCount(startOfYear, endOfYear)
+
     val weekActual = getActualStatsInPeriod(startOfWeek, effectiveEndOfWeek)
     val monthActual = getActualStatsInPeriod(startOfMonth, effectiveEndOfMonth)
     val quarterActual = getActualStatsInPeriod(startOfQuarter, effectiveEndOfQuarter)
     val yearActual = getActualStatsInPeriod(startOfYear, effectiveEndOfYear)
-    
+
     return HabitTargetStats(
         today = TargetPeriodStats(todayActual, todayTarget, isNumerical),
         week = TargetPeriodStats(weekActual, weekTarget, isNumerical),
@@ -141,25 +170,31 @@ fun calculateTargetPeriodStats(habit: Habit, logs: List<HabitLog>): HabitTargetS
 }
 
 object StreakCalculator {
-    fun calculate(habits: List<Habit>, logs: List<HabitLog>, targetDateStr: String? = null): PerfectDaysStats {
-        if (habits.isEmpty()) return PerfectDaysStats(0, 0, 0, 0)
+    fun calculate(
+        habits: List<Habit>,
+        logs: List<HabitLog>,
+        targetDateStr: String? = null,
+        startDateOverrideStr: String? = null
+    ): PerfectDaysStats {
+        val nonArchivedHabits = habits.filter { !it.isArchived }
+        if (nonArchivedHabits.isEmpty()) return PerfectDaysStats(0, 0, 0, 0)
 
-        val actualTodayDate = java.time.LocalDate.now(java.time.ZoneId.systemDefault())
+        val actualTodayDate = EffectiveDateHelper.today()
         val actualTodayEpoch = actualTodayDate.toEpochDay().toInt()
 
         val targetEpoch = if (targetDateStr != null) {
             try { java.time.LocalDate.parse(targetDateStr).toEpochDay().toInt() } catch (e: Exception) { actualTodayEpoch }
         } else actualTodayEpoch
         val todayEpoch = targetEpoch.coerceAtMost(actualTodayEpoch)
-        
+
         var oldestStartEpoch = todayEpoch
-        habits.forEach { habit ->
+        nonArchivedHabits.forEach { habit ->
             val validStartMillis = if (habit.startDate > 946684800000L) {
                 habit.startDate
             } else if (habit.createdAt > 946684800000L) {
                 habit.createdAt
             } else {
-                System.currentTimeMillis()
+                EffectiveDateHelper.todayEpochMillisNoon()
             }
             val startEpoch = java.time.Instant.ofEpochMilli(validStartMillis)
                 .atZone(java.time.ZoneId.systemDefault())
@@ -171,12 +206,23 @@ object StreakCalculator {
             }
         }
 
+        if (startDateOverrideStr != null) {
+            val overrideEpoch = try {
+                java.time.LocalDate.parse(startDateOverrideStr).toEpochDay().toInt()
+            } catch (_: Exception) {
+                oldestStartEpoch
+            }
+            if (overrideEpoch > oldestStartEpoch) {
+                oldestStartEpoch = overrideEpoch
+            }
+        }
 
         if (oldestStartEpoch > todayEpoch) return PerfectDaysStats(0, 0, 0, 0)
 
         val logsByDateAndHabit = logs.groupBy { it.date }.mapValues { entry ->
             entry.value.associateBy { it.habitId }
         }
+        val logsByHabitId = logs.groupBy { it.habitId }
 
         var totalPerfectDays = 0
         var perfectDaysStreak = 0
@@ -189,8 +235,15 @@ object StreakCalculator {
             val date = java.time.LocalDate.ofEpochDay(epochDay.toLong())
             val dateStr = String.format(Locale.US, "%04d-%02d-%02d", date.year, date.monthValue, date.dayOfMonth)
 
-            val activeHabits = habits.filter { habit ->
-                isHabitActiveOnDate(habit, dateStr)
+            val activeHabits = nonArchivedHabits.filter { habit ->
+                val isCompletedInFuture = if (habit.isFinishable && habit.isCompletedGoal && habit.completedAt != null) {
+                    val compDateStr = EffectiveDateHelper.epochMillisToEffectiveDateString(habit.completedAt)
+                    dateStr > compDateStr
+                } else false
+                !habit.isArchived && !isCompletedInFuture && (
+                    isHabitActiveOnDate(habit, dateStr, logsByHabitId[habit.id]) ||
+                        HabitScheduleExceptionHelper.isBonusOnDate(habit, dateStr)
+                )
             }
 
             if (activeHabits.isEmpty()) {
@@ -200,22 +253,50 @@ object StreakCalculator {
             val dayLogs = logsByDateAndHabit[dateStr] ?: emptyMap()
             var allCompletedThisDay = true
             var checkedAnyOnDay = false
+            var anyExplicitFailOnDay = false
 
             activeHabits.forEach { habit ->
-                if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
-                    return@forEach
-                }
+                val habitLogs = logsByHabitId[habit.id].orEmpty()
                 val log = dayLogs[habit.id]
                 val isPaused = log != null && log.isPaused
-                if (!isPaused) {
-                    checkedAnyOnDay = true
-                    totalPossibleCompletions++
-                    val successful = isLogCompleted(habit, log)
+                if (isPaused) return@forEach
 
-                    if (successful) {
+                val isScheduledRegular = isHabitActiveOnDate(habit, dateStr, habitLogs)
+                val isBonusOnly = !isScheduledRegular && !habit.isArchived && HabitScheduleExceptionHelper.isBonusOnDate(habit, dateStr)
+                if (isBonusOnly) {
+                    val isExplicitlyFailed = log != null && log.value == -1f
+                    val bonusSuccessful = !isExplicitlyFailed && log != null && isLogCompleted(habit, log)
+                    if (bonusSuccessful) {
+                        checkedAnyOnDay = true
+                        totalPossibleCompletions++
                         totalCompletedCompletions++
-                    } else {
-                        allCompletedThisDay = false
+                    }
+                    return@forEach
+                }
+
+                val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
+                val isBufferOptional = isPeriodic && PeriodicStreakCalculator.isPeriodicBufferDay(habit, dateStr, habitLogs)
+                if (isBufferOptional) return@forEach
+
+                checkedAnyOnDay = true
+                totalPossibleCompletions++
+                val isExplicitlyFailed = log != null && log.value == -1f
+                if (isExplicitlyFailed) anyExplicitFailOnDay = true
+                val isPeriodicMet = isPeriodic && PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, habitLogs)
+                val successful = if (isPeriodic && habit.type == "NUMBER" && habit.isAggregateSum) {
+                    !isExplicitlyFailed && isPeriodicMet
+                } else {
+                    !isExplicitlyFailed && (isLogCompleted(habit, log) || isPeriodicMet)
+                }
+
+                if (successful) {
+                    totalCompletedCompletions++
+                } else {
+                    allCompletedThisDay = false
+                    if (habit.isNegative && habit.type == "NUMBER" && log != null && log.value > 0f && !isPeriodic) {
+                        if (log.value > habit.targetValue) anyExplicitFailOnDay = true
+                    } else if (habit.isNegative && isPeriodic && habit.type == "NUMBER" && habit.isAggregateSum && !isPeriodicMet && log != null && log.value > 0f) {
+                        anyExplicitFailOnDay = true
                     }
                 }
             }
@@ -227,7 +308,7 @@ object StreakCalculator {
                     perfectDaysStreak = currentPerfectStreak
                 }
             } else if (checkedAnyOnDay) {
-                if (epochDay < actualTodayEpoch) {
+                if (epochDay < actualTodayEpoch || anyExplicitFailOnDay) {
                     currentPerfectStreak = 0
                 }
             }
@@ -252,90 +333,70 @@ object StreakCalculator {
 fun calculateHabitStrength(habit: Habit, logs: List<HabitLog>, todayStr: String? = null): Int {
     val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
     val today = if (todayStr != null) {
-        try { java.time.LocalDate.parse(todayStr) } catch (e: Exception) { java.time.LocalDate.now() }
+        try { java.time.LocalDate.parse(todayStr) } catch (e: Exception) { EffectiveDateHelper.today() }
     } else {
-        java.time.LocalDate.now()
+        EffectiveDateHelper.today()
     }
-    val startSdfStr = try {
-        java.time.Instant.ofEpochMilli(validStartMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
-    } catch (e: Exception) { "2024-01-01" }
+    val todayDateStr = today.toString()
+    val startLocal = try {
+        java.time.Instant.ofEpochMilli(validStartMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    } catch (e: Exception) { today }
+    val startSdfStr = startLocal.toString()
 
-    val habitLogs = logs.filter { it.habitId == habit.id && it.date >= startSdfStr }
-    
+    val habitLogs = logs.filter { it.habitId == habit.id && it.date >= startSdfStr && it.date <= todayDateStr }
+
     val completedEpochDays = habitLogs.filter { log ->
         isLogCompleted(habit, log)
-    }.map { 
+    }.map {
         try { java.time.LocalDate.parse(it.date).toEpochDay().toInt() } catch (e: Exception) { 0 }
     }.toSet()
-    
-    if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
-        val isWeekly = habit.frequency == "TIMES_WEEKLY"
-        val isMonthly = habit.frequency == "TIMES_MONTHLY"
-        val targetTimes = habit.getPeriodicTargetCount(if (isWeekly) 3 else if (isMonthly) 15 else 50)
-        val activeDays = ((System.currentTimeMillis() - validStartMillis) / (24 * 3600 * 1000) + 1).coerceAtLeast(1)
 
-        if (habit.isNegative) {
-            val limitMillis = System.currentTimeMillis() - 28L * 24 * 3600 * 1000
-            val limitEpoch = try {
-                java.time.Instant.ofEpochMilli(limitMillis.coerceAtLeast(validStartMillis)).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay().toInt()
-            } catch (e: Exception) { 0 }
-            val todayEpoch = today.toEpochDay().toInt()
-
-            val failedEpochDays = habitLogs.filter { it.value == -1f }.map {
-                try { java.time.LocalDate.parse(it.date).toEpochDay().toInt() } catch (e: Exception) { 0 }
-            }.toSet()
-            val pausedEpochDays = habitLogs.filter { it.isPaused }.map {
-                try { java.time.LocalDate.parse(it.date).toEpochDay().toInt() } catch (e: Exception) { 0 }
-            }.toSet()
-
-            var totalDays = 0
-            var cleanDays = 0
-            for (ep in limitEpoch..todayEpoch) {
-                if (!pausedEpochDays.contains(ep)) {
-                    totalDays++
-                    if (!failedEpochDays.contains(ep)) {
-                        cleanDays++
-                    }
-                }
-            }
-            return if (totalDays > 0) ((cleanDays.toFloat() / totalDays.toFloat()) * 100).toInt().coerceIn(0, 100) else 100
-        } else {
-            val limitMillis = System.currentTimeMillis() - 28L * 24 * 3600 * 1000
-            val limitSdfStr = try {
-                java.time.Instant.ofEpochMilli(limitMillis.coerceAtLeast(validStartMillis)).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
-            } catch (e: Exception) {
-                startSdfStr
-            }
-
-            if (habit.type == "NUMBER") {
-                val actualSum = habitLogs.filter { it.date >= limitSdfStr && !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
-                val targetPerPeriod = habit.targetValue
-                val expectedSum = if (isWeekly) targetPerPeriod * 4f else if (isMonthly) targetPerPeriod else (targetPerPeriod / 12f)
-                return if (expectedSum > 0f) ((actualSum / expectedSum) * 100).toInt().coerceIn(0, 100) else 100
-            } else {
-                val expectedCompletions = if (isWeekly) {
-                    val activeWeeks = (activeDays / 7.0).coerceAtMost(4.0).coerceAtLeast(1.0)
-                    (activeWeeks * targetTimes).toInt().coerceAtLeast(1)
-                } else if (isMonthly) {
-                    val activeMonths = (activeDays / 30.0).coerceAtMost(1.0).coerceAtLeast(1.0)
-                    (activeMonths * targetTimes).toInt().coerceAtLeast(1)
-                } else {
-                    val activePortionOfYear = (28.0 / 365.0)
-                    (activePortionOfYear * targetTimes).toInt().coerceAtLeast(1)
-                }
-
-                val completedInLastPeriod = habitLogs.filter { log ->
-                    isLogCompleted(habit, log) && log.date >= limitSdfStr
-                }.size
-
-                return (completedInLastPeriod.toFloat() / expectedCompletions.toFloat() * 100).toInt().coerceIn(0, 100)
-            }
+    if (PeriodicStreakCalculator.isPeriodicHabit(habit)) {
+        if (startLocal.isAfter(today)) return 0
+        val defaultTarget = when (habit.frequency) {
+            "TIMES_WEEKLY" -> 3
+            "TIMES_MONTHLY" -> 15
+            else -> 50
         }
+        val periodDays = when (habit.frequency) {
+            "TIMES_WEEKLY" -> 7.0
+            "TIMES_MONTHLY" -> 30.0
+            else -> 365.0
+        }
+        val targetTimes = habit.getPeriodicTargetCount(defaultTarget)
+        val limitDate = today.minusDays(29)
+        val effectiveLimitDate = if (limitDate.isBefore(startLocal)) startLocal else limitDate
+        val limitSdfStr = effectiveLimitDate.toString()
+
+        val logsInWindow = habitLogs.filter { it.date >= limitSdfStr && it.date <= todayDateStr }
+        val pausedDates = logsInWindow.filter { it.isPaused }.map { it.date }.toSet()
+        val windowTotalDays = (java.time.temporal.ChronoUnit.DAYS.between(effectiveLimitDate, today) + 1L).toInt().coerceAtLeast(1)
+        val activeWindowDays = (windowTotalDays - pausedDates.size).coerceAtLeast(0)
+        if (activeWindowDays == 0) return 100
+
+        if (habit.isNegative && habit.type == "NUMBER" && habit.isAggregateSum) {
+            val hasExplicitCheckIn = logsInWindow.any { !it.isPaused && (it.value > 0f || it.value == -2f) }
+            val explicitFailCount = logsInWindow.count { !it.isPaused && it.value == -1f }
+            if (!hasExplicitCheckIn && explicitFailCount == 0) return 0
+            val actualSum = logsInWindow.filter { !it.isPaused && it.value > 0f }.sumOf { it.value.toDouble() }
+            val allowedMax = habit.targetValue.toDouble() * kotlin.math.ceil(activeWindowDays / periodDays).coerceAtLeast(1.0)
+            val sumRatio = if (actualSum <= allowedMax || allowedMax <= 0.0) 1.0 else (allowedMax / actualSum)
+            val cleanRatio = (activeWindowDays - explicitFailCount).coerceAtLeast(0).toDouble() / activeWindowDays.toDouble()
+            return (kotlin.math.min(sumRatio, cleanRatio) * 100.0).toInt().coerceIn(0, 100)
+        }
+        if (habit.type == "NUMBER" && habit.isAggregateSum) {
+            val actualSum = logsInWindow.filter { !it.isPaused && it.value > 0f }.sumOf { it.value.toDouble() }
+            val expectedSum = (habit.targetValue.toDouble() * (activeWindowDays / periodDays)).coerceAtLeast(0.01)
+            return ((actualSum / expectedSum) * 100.0).toInt().coerceIn(0, 100)
+        }
+        val completedInLastPeriod = logsInWindow.count { log ->
+            !log.isPaused && isLogCompleted(habit, log)
+        }
+        val expectedCompletions = ((activeWindowDays / periodDays) * targetTimes.toDouble()).coerceAtLeast(1.0)
+        return ((completedInLastPeriod.toDouble() / expectedCompletions) * 100.0).toInt().coerceIn(0, 100)
     }
     
-    val loggedEpochDays = habitLogs.map { 
-        try { java.time.LocalDate.parse(it.date).toEpochDay().toInt() } catch (e: Exception) { 0 }
-    }.toSet()
+    val logsByDate = habitLogs.associateBy { it.date }
 
     val pausedEpochDays = habitLogs.filter { it.isPaused }.map {
         try { java.time.LocalDate.parse(it.date).toEpochDay().toInt() } catch (e: Exception) { 0 }
@@ -366,22 +427,30 @@ fun calculateHabitStrength(habit: Habit, logs: List<HabitLog>, todayStr: String?
         val currentEpoch = todayEpoch - i
         val currentLocalDate = java.time.LocalDate.ofEpochDay(currentEpoch.toLong())
         val currentEpochStr = currentLocalDate.toString()
-        if (!isHabitActiveOnDate(habit, currentEpochStr) || pausedEpochDays.contains(currentEpoch)) {
+        val isScheduled = isHabitActiveOnDate(habit, currentEpochStr, habitLogs)
+        val isBonus = !isScheduled && HabitScheduleExceptionHelper.isBonusOnDate(habit, currentEpochStr)
+        if ((!isScheduled && !isBonus) || pausedEpochDays.contains(currentEpoch)) {
             continue
         }
         val dayWeight = 20 + (totalDaysToCheck - i)
-        
-        val successful = if (habit.isNegative) {
-            !loggedEpochDays.contains(currentEpoch) || completedEpochDays.contains(currentEpoch)
-        } else {
-            completedEpochDays.contains(currentEpoch)
+
+        if (isBonus) {
+            val bonusSuccessful = completedEpochDays.contains(currentEpoch)
+            if (bonusSuccessful) {
+                weightedCompleted += dayWeight
+                totalPossibleWeight += dayWeight
+            }
+            continue
         }
-        
-        val isPendingRealToday = (currentEpoch == realTodayEpoch) && !habit.isNegative && !loggedEpochDays.contains(currentEpoch)
+
+        val successful = completedEpochDays.contains(currentEpoch)
+
+        val isPendingRealToday = (currentEpoch == realTodayEpoch) &&
+            getLogStatus(habit, logsByDate[currentEpochStr], currentEpochStr, startSdfStr, todayDateStr, false, habitLogs) == "PENDING"
         if (isPendingRealToday) {
             continue
         }
-        
+
         if (successful) {
             weightedCompleted += dayWeight
         }

@@ -2,7 +2,6 @@ package com.example.ui.screens.createhabit
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,8 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,8 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,262 +28,10 @@ import com.example.data.HabitFolder
 import com.example.tr
 import com.example.ui.HabitIconMapping
 import com.example.ui.components.AppTextField
-import com.example.ui.components.InfoIconButton
 import com.example.ui.theme.*
-import com.frequent.habits.R
 
 @Composable
-fun HabitStackingCard(
-    language: String,
-    selectedStackedHabit: Habit?,
-    onSelectStackedHabit: (Habit?) -> Unit,
-    activeHabits: List<Habit>,
-    allFolders: List<HabitFolder> = emptyList(),
-    accentColor: Color = PrimaryViolet,
-    onShowInfoDialog: (title: String, explanation: String) -> Unit = { _, _ -> }
-) {
-    var showSelectDialog by remember { mutableStateOf(false) }
-
-    // Dialog when clicking the selector
-    if (showSelectDialog) {
-        HabitStackingSelectionDialog(
-            language = language,
-            activeHabits = activeHabits,
-            allFolders = allFolders,
-            selectedStackedHabit = selectedStackedHabit,
-            accentColor = accentColor,
-            onSelectStackedHabit = { habit ->
-                onSelectStackedHabit(habit)
-                showSelectDialog = false
-            },
-            onDismiss = { showSelectDialog = false }
-        )
-    }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Header Row with Icon, Title & Info Button
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(accentColor.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Layers,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = tr(language, "Habit Stacking", "ჩვევების დაწყობა", "习惯叠加", "Habit Stacking"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr(
-                                language,
-                                "An eine bestehende Routine knüpfen",
-                                "მიაბით არსებულ რუტინას",
-                                "依附于已有日常习惯",
-                                "Anchor to an existing routine"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-                }
-
-                InfoIconButton(
-                    title = tr(language, "Habit Stacking (Wissenschaftlich fundiert)", "ჩვევების დაწყობა", "习惯叠加（科学验证）", "Habit Stacking (Scientifically Proven)"),
-                    explanation = tr(
-                        language,
-                        "🔬 Wissenschaftlich belegt (Dr. BJ Fogg, Stanford & James Clear):\n\nDein Gehirn besitzt für bereits feste Routinen (wie Zähneputzen, Kaffee kochen oder Schuhe anziehen) extrem stabile neuronale Bahnen.\n\nBeim Habit Stacking hängst du eine neue Gewohnheit direkt an eine bestehende Anker-Gewohnheit an:\n➜ „NACHDEM ich [Anker-Gewohnheit] erledigt habe, werde ich sofort [neue Gewohnheit] ausführen.“\n\n💡 Vorteil:\nKein Vertrauen auf Willenskraft nötig – der Anker erinnert dich ganz automatisch. Studien zeigen, dass neue Routinen dadurch bis zu 2-3x schneller automatisiert werden!",
-                        "🔬 Scientifically Proven (Dr. BJ Fogg, Stanford & James Clear):\n\nYour brain already has highly reinforced neural pathways for established routines.\n\nBy stacking a new behavior onto an existing anchor habit ('After I [Anchor], I will immediately [New Habit]'), you leverage automatic triggers. Habits automate up to 2-3x faster!"
-                    ),
-                    onClick = { t, e -> onShowInfoDialog(t, e) }
-                )
-            }
-
-            // If an anchor habit is selected: Show informative anchor card
-            if (selectedStackedHabit != null) {
-                val anchorColor = HabitIconMapping.getColor(selectedStackedHabit.color)
-                val anchorFolder = allFolders.find { it.id == selectedStackedHabit.folderId }
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = anchorColor.copy(alpha = 0.1f),
-                    border = BorderStroke(1.dp, anchorColor.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(anchorColor.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = HabitIconMapping.getIcon(selectedStackedHabit.icon),
-                                    contentDescription = null,
-                                    tint = anchorColor,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = tr(language, "Anker-Gewohnheit", "ანკერი", "锚点习惯", "Anchor Habit"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = anchorColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (anchorFolder != null) {
-                                        Text(
-                                            text = "• ${anchorFolder.name}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = selectedStackedHabit.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { onSelectStackedHabit(null) },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Remove stack",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Psychological commitment phrase
-                Surface(
-                    color = ProgressTrack,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, AppBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "„Nachdem ich „${selectedStackedHabit.name}“ erledigt habe, werde ich sofort diese neue Gewohnheit ausführen.“",
-                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                        color = accentColor,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                }
-            }
-
-            // Selector Button that opens the organized Dialog
-            Surface(
-                onClick = { showSelectDialog = true },
-                shape = RoundedCornerShape(12.dp),
-                color = ProgressTrack,
-                border = BorderStroke(1.dp, AppBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = selectedStackedHabit?.let {
-                                tr(language, "Anker wechseln: ${it.name}", "ანკერის შეცვლა: ${it.name}", "更改锚点: ${it.name}", "Change anchor: ${it.name}")
-                            } ?: tr(
-                                language,
-                                "Bestehende Gewohnheit als Anker wählen...",
-                                "აირჩიეთ ანკერი ჩვევა...",
-                                "选择现有习惯作为锚点...",
-                                "Choose existing habit as anchor..."
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (selectedStackedHabit != null) TextPrimary else TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HabitStackingSelectionDialog(
+internal fun HabitStackingSelectionDialog(
     language: String,
     activeHabits: List<Habit>,
     allFolders: List<HabitFolder>,
