@@ -58,19 +58,23 @@
 ### ✨ Key Features
 
 
-- 🎯 **Track at Your Frequency** — Build any habit imaginable with flexible targets, rolling time windows & color-coded folders.
+- 🎯 **Track at Your Frequency** — Build any habit imaginable with daily, fixed & flexible intervals, calendar or rolling time windows, aggregate weekly/monthly/yearly goals & color-coded folders.
 
-- 📊 **Unrivaled Statistics** — Yearly heatmaps, discipline scores, streak records, completion trends, and much more...
+- 🌙 **Rest Days & Schedule Flexibility** — Earn automatic rest days (moon) once your periodic targets are met, swap scheduled days, pause habits, or log bonus days without breaking streaks.
+
+- 🦉 **Night-Owl Day Start** — Set a custom day rollover hour (00:00–16:00) so late-night check-ins before sleep still count toward yesterday.
+
+- 📊 **Unrivaled Statistics** — Yearly heatmaps, discipline scores, streak records, completion volume & success rate breakdowns, and transparent streak rules.
 
 - 📝 **Seamless Obsidian Daily Notes** — Auto-export daily habit reviews, callouts & statistics directly into your Obsidian vault.
 
-- ☁️ **Self-Hosted WebDAV Sync** — Keep your devices in sync privately using your own Nextcloud, Synology, or WebDAV server.
+- ☁️ **Self-Hosted WebDAV Sync** — Keep your devices in sync privately using your own Nextcloud, Synology, or WebDAV server (with QR setup & scheduled sync).
 
-- 🏆 **Celebrate Your Milestones** — Stay motivated with streak badges and treat yourself to real-life personal rewards.
+- 🏆 **Celebrate Your Milestones** — Stay motivated with streak badges, finishable goal challenges, Story Mode vs. Free Play, and real-life personal rewards.
 
-- 📜 **Reflect Your Journey** — Look back on your greatest achievements, daily reflection notes, and write notes to your future self.
+- 📜 **Reflect Your Journey** — Look back on your greatest achievements, monthly & yearly reviews, daily reflection notes, and write notes to your future self.
 
-- 🎨 **Your App. Your Style.** — True black AMOLED, clean light mode, E-Ink paper theme & custom accent colors.
+- 🎨 **Your App. Your Style.** — True black AMOLED, clean light mode, E-Ink paper theme, custom accent colors & 5 languages (EN, DE, FR, KA, ZH).
 
 - 🧠 **Science-Based Habit Principles** — Master habit stacking, minimum viable mode, and structured routines.
 
@@ -78,11 +82,11 @@
 
 - 💡 **Algorithmic Smart Insights** — Discover meaningful patterns and trends in your daily routine.
 
-- 💾 **Local JSON Backup & Restore** — Full data ownership via Android's Storage Access Framework.
+- 💾 **Local Backups & Auto-Restore** — Daily automatic backups and full data ownership via Android's Storage Access Framework.
 
-- 📥 **1-Click Habit Import** — Switch seamlessly from other habit trackers without losing your history.
+- 📥 **1-Click Habit Import** — Switch seamlessly from Loop Habit Tracker, HabitBuilder, or CSV without losing your history.
 
-- ⚡ **Homescreen Widgets** — Check off habits right from your home screen with customizable scales.
+- ⚡ **Homescreen Widgets** — Check off habits right from your home screen with customizable opacity and scaling.
 
 - 🔒 **100% Private, No Ads, No Tracking** — Everything stays strictly under your control. Offline-first & local-first by default.
 
