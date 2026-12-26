@@ -209,12 +209,18 @@ class HabitStatusAndRestTest {
         assertEquals(0, thuStat.second) // Not counted as completion occurrence on Thursday
         assertEquals(0, thuStat.third)
 
-        val periodRateStats = calculateHabitSuccessStatsForPeriod(periodicHabit, restLogs, periodIndex = 3)
+        val weekSunStr = weekMon.plusDays(6).toString()
+        val periodRateStats = calculateHabitSuccessStatsForPeriod(periodicHabit, restLogs, periodIndex = 3, todayStr = weekSunStr)
         assertEquals(0, periodRateStats.missedCount)
         assertEquals(3, periodRateStats.doneCount) // Mon, Tue, Wed (SUCCESS)
         assertEquals(0, periodRateStats.skippedCount)
-        assertTrue(periodRateStats.restCount >= 1) // Thu..Sun (REST) counted cleanly instead of PENDING
+        assertTrue(periodRateStats.restCount >= 1) // Thu (REST) counted cleanly instead of PENDING
         assertEquals(3 + periodRateStats.restCount, periodRateStats.totalCount)
+
+        // Subsequent unlogged week whose pending window has expired counts as missed rather than silently INACTIVE
+        val periodRateAtToday = calculateHabitSuccessStatsForPeriod(periodicHabit, restLogs, periodIndex = 3)
+        assertEquals(3, periodRateAtToday.doneCount)
+        assertTrue(periodRateAtToday.missedCount > 0)
 
         val analyticsWeek = HabitAnalyticsEngine.calculateAnalyticsUiState(
             habitId = 20,
@@ -544,5 +550,76 @@ class HabitStatusAndRestTest {
         assertEquals("REST", computeNextStatus("PENDING"))
         assertEquals("SUCCESS", computeNextStatus("REST"))
         assertEquals("PENDING", computeNextStatus("SUCCESS"))
+    }
+
+    @Test
+    fun periodicRollingExpiredDays_returnFailedInLogStatusUiAndCalendar() {
+        val start = LocalDate.of(2026, 11, 5)
+        val today = LocalDate.of(2026, 12, 26)
+        val startStr = start.toString()
+        val todayStr = today.toString()
+        val startMs = millisFor(start)
+
+        val calisthenics = Habit(
+            id = 26,
+            name = "Calisthenics",
+            type = "BINARY",
+            isNegative = false,
+            frequency = "TIMES_WEEKLY",
+            specificDays = "2:rolling",
+            startDate = startMs,
+            createdAt = startMs
+        )
+        val logs = listOf(
+            HabitLog(habitId = 26, date = "2026-12-02", value = -2f),
+            HabitLog(habitId = 26, date = "2026-12-17", value = -2f),
+            HabitLog(habitId = 26, date = "2026-12-18", value = -2f),
+            HabitLog(habitId = 26, date = "2026-12-24", value = -2f),
+            HabitLog(habitId = 26, date = "2026-12-25", value = -2f)
+        )
+
+        val expiredDays = listOf("2026-11-05", "2026-12-07", "2026-12-08", "2026-12-11")
+        for (d in expiredDays) {
+            val met = PeriodicStreakCalculator.isPeriodicTargetSatisfied(calisthenics, d, logs, todayStr)
+            assertFalse("Expected unmet on $d", met)
+            assertEquals("FAILED", getLogStatus(calisthenics, null, d, startStr, todayStr, met, logs, pendingWindowDays = 14))
+            val ui = HabitUiEngine.calculateActiveHabitUiItems(listOf(calisthenics), logs, d, pendingWindowDays = 14, todayStr = todayStr).single()
+            assertTrue("Expected isFailed on $d", ui.isFailed)
+        }
+
+        // Inside 14-day catch-up window (Dec 13..16) -> PENDING
+        for (d in listOf("2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16")) {
+            val met = PeriodicStreakCalculator.isPeriodicTargetSatisfied(calisthenics, d, logs, todayStr)
+            assertEquals("PENDING", getLogStatus(calisthenics, null, d, startStr, todayStr, met, logs, pendingWindowDays = 14))
+        }
+        // Rest days where rolling 7d target was met (Dec 19..23) -> REST
+        for (d in listOf("2026-12-19", "2026-12-20", "2026-12-23")) {
+            val met = PeriodicStreakCalculator.isPeriodicTargetSatisfied(calisthenics, d, logs, todayStr)
+            assertTrue("Expected target met on $d", met)
+            assertEquals("REST", getLogStatus(calisthenics, null, d, startStr, todayStr, met, logs, pendingWindowDays = 14))
+        }
+        // Today -> PENDING, Future -> INACTIVE
+        assertEquals("PENDING", getLogStatus(calisthenics, null, todayStr, startStr, todayStr, false, logs, pendingWindowDays = 14))
+        assertEquals("INACTIVE", getLogStatus(calisthenics, null, "2026-12-27", startStr, todayStr, false, logs, pendingWindowDays = 14))
+
+        val overallCal = com.example.ui.HabitStatsEngine.calculateOverallCalendar(listOf(calisthenics), logs, pendingWindowDays = 14, todayStr = todayStr)
+        assertEquals("FAILED", overallCal.statusMap["2026-11-05"])
+        assertEquals("FAILED", overallCal.statusMap["2026-12-08"])
+        assertEquals("PENDING", overallCal.statusMap["2026-12-14"])
+
+        // Positive aggregate periodic habit: expired closed period returns FAILED
+        val runWeekly = Habit(
+            id = 27,
+            name = "Run 20km",
+            type = "NUMBER",
+            targetValue = 20f,
+            isNegative = false,
+            isAggregateSum = true,
+            frequency = "TIMES_WEEKLY",
+            specificDays = "1:calendar",
+            startDate = startMs,
+            createdAt = startMs
+        )
+        assertEquals("FAILED", getLogStatus(runWeekly, null, "2026-11-05", startStr, todayStr, false, emptyList(), pendingWindowDays = 14))
     }
 }

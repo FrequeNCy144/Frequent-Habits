@@ -295,7 +295,8 @@ object HabitUiEngine {
                         status = "FAILED"
                     }
                 } else if (isPastDate && !isPeriodicTargetReachedForRest && !inPendingWindow) {
-                    status = "INACTIVE"
+                    val isBufferDay = com.example.data.PeriodicStreakCalculator.isPeriodicBufferDay(habit, date, logs, actualTodayStr)
+                    status = if (isBufferDay) "INACTIVE" else "FAILED"
                 }
             }
 

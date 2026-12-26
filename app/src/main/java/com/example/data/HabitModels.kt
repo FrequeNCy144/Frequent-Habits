@@ -542,7 +542,10 @@ fun getLogStatus(
             return if (isWeeklyTargetReached && log?.value == -3f) "REST" else "PENDING"
         }
         if (isWeeklyTargetReached) return "REST"
-        return if (logs != null && inPendingWindow && !PeriodicStreakCalculator.isPeriodicBufferDay(habit, dateStr, logs, todayStr)) "PENDING" else "INACTIVE"
+        if (!inPendingWindow) {
+            return if (logs != null && PeriodicStreakCalculator.isPeriodicBufferDay(habit, dateStr, logs, todayStr)) "INACTIVE" else "FAILED"
+        }
+        return if (logs != null && !PeriodicStreakCalculator.isPeriodicBufferDay(habit, dateStr, logs, todayStr)) "PENDING" else "INACTIVE"
     }
     if (HabitSchedulePackageCHelper.isAutoDeferralDateCompleted(habit, dateStr, log, logs, todayStr)) {
         return "SUCCESS"

@@ -163,9 +163,13 @@ class MilestonesAndStatsTest {
             getLogStatus(runHabit, null, prevWeekSun.toString(), prevWeekMon.toString(), today.toString(), logs = logs)
         )
 
-        val rateStats = calculateHabitSuccessStatsForPeriod(runHabit, logs, periodIndex = 3)
+        val rateStats = calculateHabitSuccessStatsForPeriod(runHabit, logs, periodIndex = 3, todayStr = prevWeekSun.toString())
         assertEquals(3, rateStats.doneCount)
         assertEquals(0, rateStats.missedCount)
+
+        val rateStatsAtToday = calculateHabitSuccessStatsForPeriod(runHabit, logs, periodIndex = 3)
+        assertEquals(3, rateStatsAtToday.doneCount)
+        assertTrue(rateStatsAtToday.missedCount > 0)
 
         // Perfect Days at end of that fulfilled week succeeds cleanly
         val perfectAtSun = StreakCalculator.calculate(listOf(runHabit), logs, targetDateStr = prevWeekSun.toString())

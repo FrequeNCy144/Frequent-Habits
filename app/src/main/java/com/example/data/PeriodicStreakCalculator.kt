@@ -614,7 +614,11 @@ object PeriodicStreakCalculator {
             return if (periodMet && log?.value == -3f) "REST" else "PENDING"
         }
         if (periodMet) return "REST"
-        return if (!periodOpen && inPendingWindow) "PENDING" else "INACTIVE"
+        return when {
+            !periodOpen && inPendingWindow -> "PENDING"
+            !periodOpen && !inPendingWindow -> "FAILED"
+            else -> "INACTIVE"
+        }
     }
 
     private fun checkPositiveAggregatePeriodState(
