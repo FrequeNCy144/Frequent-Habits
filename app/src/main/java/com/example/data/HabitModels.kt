@@ -85,6 +85,11 @@ data class HabitLog(
     val isMinimalViable: Boolean = false
 )
 
+const val SICK_LOG_VALUE: Float = -4f
+
+val HabitLog.isSick: Boolean
+    get() = isPaused && value == SICK_LOG_VALUE
+
 @Entity(tableName = "daily_notes")
 @Immutable
 data class DailyNote(
@@ -197,7 +202,8 @@ data class HabitDetailUiState(
     val targetStats: HabitTargetStats? = null,
     val weekdayStats: List<Triple<Int, Int, Int>> = emptyList(),
     val weekdayGridData: List<List<Pair<java.time.LocalDate, String>>> = emptyList(),
-    val weeksWithMonthLabels: List<String> = emptyList()
+    val weeksWithMonthLabels: List<String> = emptyList(),
+    val hasPendingPastDays: Boolean = false
 )
 
 @Immutable
@@ -206,10 +212,16 @@ data class PerfectDaysStats(
     val perfectDaysStreak: Int = 0,
     val currentStreak: Int = 0,
     val totalCompletedHabits: Int = 0,
-    val totalCompletionRate: Int = 0
+    val totalCompletionRate: Int = 0,
+    val hasPendingPastDays: Boolean = false
 )
 
-fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = null): Boolean {
+fun isHabitActiveOnDate(
+    habit: Habit,
+    dateStr: String,
+    logs: List<HabitLog>? = null,
+    todayStr: String = EffectiveDateHelper.todayString()
+): Boolean {
     if (habit.isArchived) return false
     if (habit.isCompletedGoal) {
         val compDateStr = habit.completedAt?.let {
@@ -224,7 +236,12 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = n
     }
 
     val validStart = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
-    val startLocalDate = java.time.Instant.ofEpochMilli(validStart).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val startLocalDate = try {
+        java.time.Instant.ofEpochMilli(validStart.coerceIn(946684800000L, 4102444800000L))
+            .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    } catch (_: Throwable) {
+        EffectiveDateHelper.today()
+    }
 
     if (startLocalDate.isAfter(date)) {
         return false
@@ -232,10 +249,13 @@ fun isHabitActiveOnDate(habit: Habit, dateStr: String, logs: List<HabitLog>? = n
 
     if (habit.scheduleExceptions.isNotBlank()) {
         if (HabitScheduleExceptionHelper.isSwappedOutOnDate(habit, dateStr)) return false
-        if (HabitScheduleExceptionHelper.isSwappedInOnDate(habit, dateStr)) return true
+        if (HabitScheduleExceptionHelper.isSwappedInOnDate(habit, dateStr)) {
+            val deferToAutoEngine = logs != null && HabitSchedulePatternHelper.hasAutoDeferralBehavior(habit)
+            if (!deferToAutoEngine) return true
+        }
     }
 
-    return isHabitActiveOnBaseSchedule(habit, dateStr, logs, date, startLocalDate)
+    return isHabitActiveOnBaseSchedule(habit, dateStr, logs, date, startLocalDate, todayStr)
 }
 
 fun isHabitActiveOnBaseSchedule(
@@ -243,7 +263,8 @@ fun isHabitActiveOnBaseSchedule(
     dateStr: String,
     logs: List<HabitLog>? = null,
     parsedDate: java.time.LocalDate? = null,
-    parsedStartLocalDate: java.time.LocalDate? = null
+    parsedStartLocalDate: java.time.LocalDate? = null,
+    todayStr: String = EffectiveDateHelper.todayString()
 ): Boolean {
     val date = parsedDate ?: try {
         java.time.LocalDate.parse(dateStr)
@@ -252,91 +273,85 @@ fun isHabitActiveOnBaseSchedule(
     }
     val startLocalDate = parsedStartLocalDate ?: run {
         val validStart = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
-        java.time.Instant.ofEpochMilli(validStart).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        try {
+            java.time.Instant.ofEpochMilli(validStart.coerceIn(946684800000L, 4102444800000L))
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        } catch (_: Throwable) {
+            EffectiveDateHelper.today()
+        }
     }
     if (startLocalDate.isAfter(date)) return false
 
     return when (habit.frequency) {
-        "DAILY", "TIMES_WEEKLY", "TIMES_MONTHLY", "TIMES_YEARLY" -> true
+        "DAILY", "TIMES_WEEKLY", "TIMES_MONTHLY", "TIMES_YEARLY",
+        HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> true
         "INTERVAL" -> {
-            val raw = habit.specificDays
-            val isAlternate = raw.contains(":alternate")
-            val daysPart = if (raw.contains(":")) raw.substringBefore(":") else raw
-            val n = (daysPart.toIntOrNull() ?: 2).coerceAtLeast(1)
-
-            if (isAlternate) {
-                // Starr / Alternate: Exakt alle N Tage ab Startdatum
-                val daysBetween = java.time.temporal.ChronoUnit.DAYS.between(startLocalDate, date)
-                daysBetween >= 0 && daysBetween % n == 0L
-            } else {
-                // Flexibel: Fällig nach N Tagen seit letztem Abschluss, bleibt danach täglich aktiv bis erledigt
-                if (logs != null) {
-                    var maxCompletedStr: String? = null
-                    for (l in logs) {
-                        if (l.habitId == habit.id && l.date < dateStr && isLogCompleted(habit, l)) {
-                            if (maxCompletedStr == null || l.date > maxCompletedStr) {
-                                maxCompletedStr = l.date
-                            }
+            if (HabitSchedulePackageCHelper.isCarryOverHabit(habit) && logs != null) {
+                val todayDate = try {
+                    java.time.LocalDate.parse(todayStr)
+                } catch (_: Exception) {
+                    EffectiveDateHelper.today()
+                }
+                return HabitCarryOverHelper.evaluateDate(
+                    habit = habit,
+                    targetDate = date,
+                    logs = logs,
+                    startLocalDate = startLocalDate,
+                    todayDate = todayDate
+                ).isActive
+            }
+            when (val spec = HabitSchedulePatternHelper.parseIntervalSpec(habit.specificDays)) {
+                is IntervalSpec.ActiveRest -> {
+                    HabitSchedulePatternHelper.matchesActiveRest(startLocalDate, date, spec.activeDays, spec.restDays)
+                }
+                is IntervalSpec.Every -> {
+                    if (!spec.isFlexible) {
+                        HabitSchedulePatternHelper.matchesFixedInterval(startLocalDate, date, spec)
+                    } else if (logs != null) {
+                        val todayDate = try {
+                            java.time.LocalDate.parse(todayStr)
+                        } catch (_: Exception) {
+                            EffectiveDateHelper.today()
                         }
-                    }
-                    val lastCompleted = maxCompletedStr?.let {
-                        try { java.time.LocalDate.parse(it) } catch (_: Exception) { null }
-                    }
-                    val anchorDate = if (lastCompleted != null && lastCompleted.isAfter(startLocalDate)) {
-                        lastCompleted
+                        HabitFlexibleIntervalHelper.evaluateDate(
+                            habit = habit,
+                            targetDate = date,
+                            logs = logs,
+                            startLocalDate = startLocalDate,
+                            todayDate = todayDate
+                        ).isActive
                     } else {
-                        startLocalDate
+                        HabitSchedulePatternHelper.matchesFixedInterval(startLocalDate, date, spec)
                     }
-                    val daysSinceAnchor = java.time.temporal.ChronoUnit.DAYS.between(anchorDate, date)
-                    if (lastCompleted == null) {
-                        daysSinceAnchor >= 0
-                    } else {
-                        daysSinceAnchor >= n
-                    }
-                } else {
-                    // Fallback wenn keine Logs übergeben wurden (z. B. einfache Datumsprüfung)
-                    val daysBetween = java.time.temporal.ChronoUnit.DAYS.between(startLocalDate, date)
-                    daysBetween >= 0 && daysBetween % n == 0L
                 }
             }
         }
-        "SPECIFIC" -> {
-            val spec = habit.specificDays
+        "SPECIFIC", "SPECIFIC_DAYS" -> {
+            if (HabitSchedulePackageCHelper.isCarryOverHabit(habit) && logs != null) {
+                val todayDate = try {
+                    java.time.LocalDate.parse(todayStr)
+                } catch (_: Exception) {
+                    EffectiveDateHelper.today()
+                }
+                return HabitCarryOverHelper.evaluateDate(
+                    habit = habit,
+                    targetDate = date,
+                    logs = logs,
+                    startLocalDate = startLocalDate,
+                    todayDate = todayDate
+                ).isActive
+            }
+            val spec = HabitSchedulePackageCHelper.stripCarryOver(habit.specificDays)
             when {
                 spec.startsWith("month:") -> {
-                    val daysStr = spec.removePrefix("month:")
-                    val dayOfMonth = date.dayOfMonth
-                    val lastDayOfMonth = date.lengthOfMonth()
-                    val targetDays = daysStr.split(",").map { it.trim() }
-                    targetDays.any { t ->
-                        if (t == "L" || t == "last" || t == "32") {
-                            dayOfMonth == lastDayOfMonth
-                        } else {
-                            val num = t.toIntOrNull()
-                            if (num != null) {
-                                dayOfMonth == num
-                            } else false
-                        }
-                    }
+                    HabitSchedulePatternHelper.parseMonthSpecificSpec(spec).matches(startLocalDate, date)
                 }
                 spec.startsWith("year:") -> {
-                    val datesStr = spec.removePrefix("year:")
-                    val month = date.monthValue
-                    val day = date.dayOfMonth
-                    val isLeap = date.isLeapYear
-                    val currentMonthDayStr = String.format(java.util.Locale.US, "%02d-%02d", month, day)
-                    val targetDates = datesStr.split(",").map { it.trim() }
-                    targetDates.any { t ->
-                        if (t == currentMonthDayStr) true
-                        else if (t == "02-29" && !isLeap && month == 2 && day == 28) true
-                        else false
-                    }
+                    HabitSchedulePackageBHelper.parseYearSpecificSpec(spec).matches(date)
                 }
                 else -> {
-                    val rawDays = spec.removePrefix("week:")
-                    val isoDayNum = date.dayOfWeek.value // Monday = 1, ..., Sunday = 7
-                    val specList = rawDays.split(",").mapNotNull { it.trim().toIntOrNull() }
-                    specList.contains(isoDayNum)
+                    val weekSpec = HabitSchedulePackageBHelper.parseWeekSpecificSpec(spec)
+                    HabitSchedulePackageBHelper.matchesWeekSpecific(startLocalDate, date, weekSpec)
                 }
             }
         }
@@ -375,14 +390,82 @@ fun isLogCompleted(habit: Habit, log: HabitLog?): Boolean {
     }
 }
 
+fun isLogFailedOrRelapsed(habit: Habit, log: HabitLog?): Boolean {
+    if (log == null || log.isPaused) return false
+    if (log.value == -1f) return true
+    if (log.value == -2f || log.value == -3f || log.value == 0f) return false
+    val targetVal = if (log.isMinimalViable && habit.type == "NUMBER" && habit.minimalViableValue != null) {
+        habit.minimalViableValue
+    } else {
+        habit.targetValue
+    }
+    return if (habit.type == "BINARY") {
+        habit.isNegative && log.value > 0f
+    } else {
+        habit.isNegative && log.value > targetVal
+    }
+}
+
+fun Habit.isPeriodicFrequency(): Boolean {
+    return this.frequency == "TIMES_WEEKLY" ||
+        this.frequency == "TIMES_MONTHLY" ||
+        this.frequency == "TIMES_YEARLY" ||
+        this.frequency == HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM
+}
+
 fun Habit.getPeriodicTargetCount(defaultTarget: Int = 3): Int {
-    val raw = this.specificDays
-    val numStr = if (raw.contains(":")) raw.substringBefore(":") else raw
-    return numStr.toIntOrNull() ?: defaultTarget
+    if (this.frequency == HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM) {
+        return HabitSchedulePackageCHelper.parseCustomPeriodicSpec(this.specificDays, defaultTarget).targetCount
+    }
+    return HabitSchedulePackageBHelper.parsePeriodicSpec(this.specificDays, defaultTarget).targetCount
+}
+
+fun Habit.getPeriodicMultiplier(): Int {
+    if (this.frequency == HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM) {
+        return HabitSchedulePackageCHelper.parseCustomPeriodicSpec(this.specificDays).periodAmount
+    }
+    return HabitSchedulePackageBHelper.parsePeriodicSpec(this.specificDays).periodMultiplier
 }
 
 fun Habit.isCalendarPeriodicMode(): Boolean {
-    return this.specificDays.contains(":calendar")
+    if (this.frequency == HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM) {
+        return HabitSchedulePackageCHelper.parseCustomPeriodicSpec(this.specificDays).isCalendar
+    }
+    return HabitSchedulePackageBHelper.parsePeriodicSpec(this.specificDays).isCalendar
+}
+
+fun Habit.getApproxPeriodicWindowDays(): Double {
+    if (this.frequency == HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM) {
+        return HabitSchedulePackageCHelper.approxPeriodDays(
+            HabitSchedulePackageCHelper.parseCustomPeriodicSpec(this.specificDays)
+        )
+    }
+    val mult = getPeriodicMultiplier().toDouble()
+    return when (this.frequency) {
+        "TIMES_WEEKLY" -> 7.0 * mult
+        "TIMES_MONTHLY" -> 30.0 * mult
+        else -> 365.0 * mult
+    }
+}
+
+fun Habit.resolvePeriodicWindow(
+    curDate: java.time.LocalDate,
+    habitStartDate: java.time.LocalDate,
+    isCalendar: Boolean,
+    todayDate: java.time.LocalDate
+): PeriodicWindow {
+    if (this.frequency == HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM) {
+        val spec = HabitSchedulePackageCHelper.parseCustomPeriodicSpec(this.specificDays).copy(isCalendar = isCalendar)
+        return HabitSchedulePackageCHelper.calculateCustomWindow(spec, curDate, habitStartDate, todayDate)
+    }
+    return HabitSchedulePackageBHelper.calculatePeriodicWindow(
+        frequency = this.frequency,
+        periodMultiplier = getPeriodicMultiplier(),
+        curDate = curDate,
+        habitStartDate = habitStartDate,
+        isCalendar = isCalendar,
+        todayDate = todayDate
+    )
 }
 
 fun getLogStatus(
@@ -392,10 +475,11 @@ fun getLogStatus(
     startSdfStr: String,
     todayStr: String,
     isWeeklyTargetReached: Boolean = false,
-    logs: List<HabitLog>? = null
+    logs: List<HabitLog>? = null,
+    pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
 ): String {
     val startOk = dateStr >= startSdfStr && dateStr <= todayStr
-    val isActive = if (startOk) isHabitActiveOnDate(habit, dateStr, logs) else false
+    val isActive = if (startOk) isHabitActiveOnDate(habit, dateStr, logs, todayStr) else false
     val isBonus = if (startOk && !isActive && !habit.isArchived) {
         HabitScheduleExceptionHelper.isBonusOnDate(habit, dateStr)
     } else false
@@ -406,7 +490,7 @@ fun getLogStatus(
     if (log != null && log.isPaused) {
         return "PAUSED"
     }
-    if (log != null && log.value == -1f) {
+    if (log != null && isLogFailedOrRelapsed(habit, log)) {
         return "FAILED"
     }
     if (isBonus) {
@@ -415,7 +499,8 @@ fun getLogStatus(
         }
         return if (dateStr == todayStr) "PENDING" else "INACTIVE"
     }
-    if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
+    val inPendingWindow = isHabitDateInPendingWindow(habit, dateStr, todayStr, pendingWindowDays)
+    if (habit.isPeriodicFrequency()) {
         val targetVal = if (log != null && log.isMinimalViable && habit.type == "NUMBER" && habit.minimalViableValue != null) {
             habit.minimalViableValue
         } else {
@@ -431,7 +516,8 @@ fun getLogStatus(
             if (dateStr == todayStr) {
                 return if (isWeeklyTargetReached && log?.value == -3f) "REST" else "PENDING"
             }
-            return if (isWeeklyTargetReached) "REST" else "INACTIVE"
+            if (isWeeklyTargetReached) return "REST"
+            return if (logs != null && inPendingWindow && !PeriodicStreakCalculator.isPeriodicBufferDay(habit, dateStr, logs, todayStr)) "PENDING" else "INACTIVE"
         }
         if (!habit.isNegative && habit.type == "NUMBER" && habit.isAggregateSum) {
             return PeriodicStreakCalculator.evaluatePositiveAggregatePeriodStatus(
@@ -439,14 +525,15 @@ fun getLogStatus(
                 log = log,
                 dateStr = dateStr,
                 todayStr = todayStr,
-                logs = logs
+                logs = logs,
+                pendingWindowDays = pendingWindowDays
             )
         }
         if (log != null && isLogCompleted(habit, log)) {
             return "SUCCESS"
         }
         if (log != null && log.value != -3f && log.value != 0f) {
-            if (dateStr == todayStr && !habit.isNegative && habit.type == "NUMBER" && log.value > 0f && log.value < targetVal) {
+            if (inPendingWindow && !habit.isNegative && habit.type == "NUMBER" && log.value > 0f && log.value < targetVal) {
                 return "PENDING"
             }
             return "FAILED"
@@ -454,12 +541,13 @@ fun getLogStatus(
         if (dateStr == todayStr) {
             return if (isWeeklyTargetReached && log?.value == -3f) "REST" else "PENDING"
         }
-        return if (isWeeklyTargetReached) "REST" else "INACTIVE"
+        if (isWeeklyTargetReached) return "REST"
+        return if (logs != null && inPendingWindow && !PeriodicStreakCalculator.isPeriodicBufferDay(habit, dateStr, logs, todayStr)) "PENDING" else "INACTIVE"
     }
-    if (isLogCompleted(habit, log)) {
+    if (HabitSchedulePackageCHelper.isAutoDeferralDateCompleted(habit, dateStr, log, logs, todayStr)) {
         return "SUCCESS"
     }
-    if (dateStr == todayStr && (log == null || log.value == 0f || log.value == -3f || (!habit.isNegative && habit.type == "NUMBER" && log.value >= 0f && log.value < habit.targetValue))) {
+    if (inPendingWindow && (log == null || log.value == 0f || log.value == -3f || (!habit.isNegative && habit.type == "NUMBER" && log.value >= 0f))) {
         return "PENDING"
     }
     return "FAILED"
@@ -499,9 +587,20 @@ data class UnlockedAchievementInfo(
 )
 
 @Immutable
+data class DayRingBreakdown(
+    val completedCount: Int = 0,
+    val pendingCount: Int = 0,
+    val failedCount: Int = 0,
+    val pausedCount: Int = 0,
+    val partialCreditSum: Float = 0f,
+    val totalActiveCount: Int = 0
+)
+
+@Immutable
 data class OverallCalendarData(
     val statusMap: Map<String, String> = emptyMap(),
-    val progressMap: Map<String, Pair<Int, Int>> = emptyMap()
+    val progressMap: Map<String, Pair<Int, Int>> = emptyMap(),
+    val breakdownMap: Map<String, DayRingBreakdown> = emptyMap()
 )
 
 @Immutable
@@ -531,11 +630,23 @@ data class HabitUiItem(
     val yearlyTargetCount: Int = 0,
     val isYearlyNumeric: Boolean = false,
     val yearlySum: Float = 0f,
+    val isCustomTargetReached: Boolean = false,
+    val customLoggedCount: Int = 0,
+    val customTargetCount: Int = 0,
+    val isCustomNumeric: Boolean = false,
+    val customSum: Float = 0f,
     val isPeriodicBufferOptional: Boolean = false,
     val isSwappedDay: Boolean = false,
     val swapReplacedDate: String? = null,
+    val isSwappedOutDay: Boolean = false,
+    val swappedToDate: String? = null,
+    val isAutoDeferred: Boolean = false,
     val isBonusDay: Boolean = false,
-    val isRest: Boolean = false
+    val isRest: Boolean = false,
+    val isSick: Boolean = false,
+    val hasPendingPastDays: Boolean = false,
+    val isPendingHighlight: Boolean = true,
+    val carriedProgressOffset: Float = 0f
 )
 
 @Immutable

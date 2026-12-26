@@ -13,6 +13,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.CalendarDayItem
@@ -36,16 +42,24 @@ fun TodayWeekHeader(
     canSwipeNext: Boolean,
     coroutineScope: CoroutineScope,
     onSelectDay: (String) -> Unit,
-    accentColor: androidx.compose.ui.graphics.Color = PrimaryViolet
+    pendingPastDates: Set<String> = emptySet(),
+    statusMap: Map<String, String> = emptyMap(),
+    breakdownMap: Map<String, com.example.data.DayRingBreakdown> = emptyMap(),
+    accentColor: Color = PrimaryViolet
 ) {
+    val palette = rememberTodayFrequencyPalette(accentColor)
+    val isEInk = LocalEInkMode.current
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val prevInteractionSource = remember { MutableInteractionSource() }
         val prevIsPressed by prevInteractionSource.collectIsPressedAsState()
         val prevOffsetX by animateDpAsState(
-            targetValue = if (prevIsPressed) (-6).dp else 0.dp,
+            targetValue = if (prevIsPressed) (-5).dp else 0.dp,
             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
             label = "prev_week_offset"
         )
@@ -59,23 +73,55 @@ fun TodayWeekHeader(
             },
             enabled = canSwipePrev,
             interactionSource = prevInteractionSource,
-            modifier = Modifier.size(36.dp).testTag("prev_week_button")
+            modifier = Modifier
+                .size(30.dp)
+                .testTag("prev_week_button")
         ) {
             Icon(
                 imageVector = Icons.Default.ChevronLeft,
                 contentDescription = "Previous Week",
-                tint = if (canSwipePrev) (if (prevIsPressed) accentColor else TextPrimary) else TextPrimary.copy(alpha = 0.3f),
+                tint = when {
+                    !canSwipePrev -> TextSecondary.copy(alpha = 0.25f)
+                    prevIsPressed -> palette.accentLuminous
+                    else -> palette.mutedMeta
+                },
                 modifier = Modifier
                     .offset(x = prevOffsetX)
-                    .size(24.dp)
+                    .size(21.dp)
             )
         }
 
+        // Borderless week strip with soft side fade directly into the ambient Frequency backdrop
         HorizontalPager(
             state = pagerState,
+            contentPadding = PaddingValues(horizontal = 6.dp),
             modifier = Modifier
                 .weight(1f)
-                .padding(bottom = 8.dp),
+                .then(
+                    if (isEInk) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                if (size.width > 16f) {
+                                    val fadeFraction = (12.dp.toPx() / size.width).coerceIn(0.02f, 0.14f)
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            colorStops = arrayOf(
+                                                0f to Color.Transparent,
+                                                fadeFraction to Color.Black,
+                                                (1f - fadeFraction) to Color.Black,
+                                                1f to Color.Transparent
+                                            )
+                                        ),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                }
+                            }
+                    }
+                ),
             key = { page -> page }
         ) { page ->
             val pageMonday = remember(page, minMonday) { minMonday.plusWeeks(page.toLong()) }
@@ -84,7 +130,10 @@ fun TodayWeekHeader(
                 val numFmt = DateTimeFormatter.ofPattern("d", Locale.US)
                 val loc = when (language) {
                     "de" -> Locale.GERMANY
+                    "fr" -> Locale.FRANCE
+                    "zh" -> Locale.SIMPLIFIED_CHINESE
                     "ka" -> Locale.forLanguageTag("ka")
+                    "ru" -> Locale.forLanguageTag("ru")
                     else -> Locale.US
                 }
                 val nameFmt = DateTimeFormatter.ofPattern("E", loc)
@@ -93,19 +142,22 @@ fun TodayWeekHeader(
                     Triple(
                         d.format(dbFmt),
                         d.format(numFmt),
-                        if (language == "ka") d.format(nameFmt).take(3) else d.format(nameFmt).uppercase(loc).take(2)
+                        if (language == "ka") d.format(nameFmt).take(3) else d.format(nameFmt).uppercase(loc).replace(".", "").take(2)
                     )
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 pageDays.forEach { (dayStr, dayNum, dayName) ->
                     val isSelected = dayStr == selectedDate
-                    val isDayEnabled = dayStr >= minDateStr && dayStr >= earliestHabitDateStr
+                    val effectiveMinDate = minOf(minDateStr, earliestHabitDateStr, selectedDate)
+                    val isDayEnabled = dayStr >= effectiveMinDate && dayStr <= todayDateString
                     key(dayStr) {
                         CalendarDayItem(
                             dayStr = dayStr,
@@ -117,6 +169,9 @@ fun TodayWeekHeader(
                             isFuture = dayStr > todayDateString,
                             modifier = Modifier.weight(1f),
                             isEnabled = isDayEnabled,
+                            dayStatus = statusMap[dayStr] ?: "INACTIVE",
+                            dayBreakdown = breakdownMap[dayStr],
+                            hasPastPending = dayStr < todayDateString && dayStr in pendingPastDates,
                             accentColor = accentColor
                         )
                     }
@@ -127,7 +182,7 @@ fun TodayWeekHeader(
         val nextInteractionSource = remember { MutableInteractionSource() }
         val nextIsPressed by nextInteractionSource.collectIsPressedAsState()
         val nextOffsetX by animateDpAsState(
-            targetValue = if (nextIsPressed) 6.dp else 0.dp,
+            targetValue = if (nextIsPressed) 5.dp else 0.dp,
             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
             label = "next_week_offset"
         )
@@ -141,15 +196,21 @@ fun TodayWeekHeader(
             },
             enabled = canSwipeNext,
             interactionSource = nextInteractionSource,
-            modifier = Modifier.size(36.dp).testTag("next_week_button")
+            modifier = Modifier
+                .size(30.dp)
+                .testTag("next_week_button")
         ) {
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "Next Week",
-                tint = if (canSwipeNext) (if (nextIsPressed) accentColor else TextPrimary) else TextPrimary.copy(alpha = 0.3f),
+                tint = when {
+                    !canSwipeNext -> TextSecondary.copy(alpha = 0.25f)
+                    nextIsPressed -> palette.accentLuminous
+                    else -> palette.mutedMeta
+                },
                 modifier = Modifier
                     .offset(x = nextOffsetX)
-                    .size(24.dp)
+                    .size(21.dp)
             )
         }
     }

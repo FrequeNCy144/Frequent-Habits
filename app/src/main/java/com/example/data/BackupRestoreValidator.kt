@@ -41,6 +41,7 @@ object BackupRestoreValidator {
                 "ka" -> "არჩეული ფაილი ცარიელია (0 ბაიტი)."
                 "zh" -> "所选文件为空（0 字节）。"
                 "fr" -> "Le fichier sélectionné est vide (0 octet)."
+                "ru" -> "Выбранный файл пуст (0 байт)."
                 else -> "The selected file is empty (0 bytes)."
             }
             "SQLITE_DB" -> when (lang) {
@@ -48,6 +49,7 @@ object BackupRestoreValidator {
                 "ka" -> "ეს არის SQLite მონაცემთა ბაზა (.db). გთხოვთ გამოიყენოთ 'მონაცემები -> იმპორტი'."
                 "zh" -> "这是一个 SQLite 数据库文件（如 Loop Habit Tracker）。请改用“数据 -> 导入”功能。"
                 "fr" -> "Ceci est une base SQLite (.db, ex. Loop Habit Tracker). Utilisez plutôt l'option d'importation."
+                "ru" -> "Это база данных SQLite (.db, напр. Loop Habit Tracker). Используйте «Данные -> Импорт Loop Habit Tracker»."
                 else -> "This is a SQLite database (.db, e.g. Loop Habit Tracker). Please use 'Data -> Loop Habit Tracker Import' instead."
             }
             "LOOP_ZIP_IMPORT" -> when (lang) {
@@ -55,6 +57,7 @@ object BackupRestoreValidator {
                 "ka" -> "ეს არის Loop Habit Tracker-ის CSV არქივი (.zip). გთხოვთ გამოიყენოთ 'მონაცემები -> Loop Habit Tracker იმპორტი'."
                 "zh" -> "这是一个 Loop Habit Tracker CSV 导出压缩包（.zip）。请改用“数据 -> Loop Habit Tracker 导入”功能。"
                 "fr" -> "Ceci est un export CSV Loop Habit Tracker (.zip). Veuillez plutôt utiliser 'Données -> Import Loop Habit Tracker'."
+                "ru" -> "Это CSV-архив Loop Habit Tracker (.zip). Используйте «Данные -> Импорт Loop Habit Tracker»."
                 else -> "This is a Loop Habit Tracker CSV export (.zip). Please use 'Data -> Loop Habit Tracker Import' instead."
             }
             "NOT_A_BACKUP" -> when (lang) {
@@ -62,6 +65,7 @@ object BackupRestoreValidator {
                 "ka" -> "არასწორი სარეზერვო ფორმატი: სარეზერვო მონაცემები ვერ მოიძებნა."
                 "zh" -> "无效的备份格式：未找到有效的习惯备份数据。"
                 "fr" -> "Format de sauvegarde invalide : aucune donnée de sauvegarde valide trouvée."
+                "ru" -> "Неверный формат резервной копии: допустимые данные Frequent Habits не найдены."
                 else -> "Invalid backup format: No valid Frequent Habits backup data was found."
             }
             "OUT_OF_MEMORY" -> when (lang) {
@@ -69,6 +73,7 @@ object BackupRestoreValidator {
                 "ka" -> "არასაკმარისი ოპერატიული მეხსიერება სარეზერვო ფაილის დასამუშავებლად."
                 "zh" -> "内存不足，无法处理此备份文件。建议在备份中关闭音频文件或重启应用后重试。"
                 "fr" -> "Mémoire insuffisante pour traiter ce fichier de sauvegarde. Essayez sans les fichiers audio ou redémarrez l'application."
+                "ru" -> "Недостаточно памяти для обработки файла копии. Исключите аудиофайлы из резервной копии или перезапустите приложение."
                 else -> "Not enough memory to process this backup file. Try excluding audio files from backups or restart the app."
             }
             "JSON_TOO_LARGE" -> when (lang) {
@@ -76,6 +81,7 @@ object BackupRestoreValidator {
                 "ka" -> "სარეზერვო ფაილი ძალიან დიდია (32 MB-ზე მეტი JSON) და არ ჩაიტვირთა."
                 "zh" -> "备份文件过大（JSON 超过 32 MB），未进行加载。"
                 "fr" -> "Le fichier de sauvegarde est trop volumineux (JSON > 32 Mo) et n'a pas été chargé."
+                "ru" -> "Файл резервной копии слишком велик (более 32 МБ чистого JSON) и не загружен."
                 else -> "The backup file is too large (over 32 MB of raw JSON) and was not loaded."
             }
             "CORRUPTED_DATA" -> {
@@ -85,6 +91,7 @@ object BackupRestoreValidator {
                     "ka" -> "სარეზერვო ფაილი დაზიანებულია და არ ჩაიტვირთა$suffix."
                     "zh" -> "备份文件已损坏，未进行任何更改$suffix。"
                     "fr" -> "Le fichier de sauvegarde est corrompu et n'a pas été chargé$suffix."
+                    "ru" -> "Файл резервной копии повреждён и не был загружен$suffix."
                     else -> "The backup file is corrupted and was not loaded$suffix."
                 }
             }
@@ -93,6 +100,7 @@ object BackupRestoreValidator {
                 "ka" -> "არასწორი სარეზერვო ფაილი${if (detail.isNotBlank()) ": $detail" else "."}"
                 "zh" -> "无效的备份文件${if (detail.isNotBlank()) "：$detail" else "。"}"
                 "fr" -> "Fichier de sauvegarde invalide${if (detail.isNotBlank()) " : $detail" else "."}"
+                "ru" -> "Неверный файл резервной копии${if (detail.isNotBlank()) ": $detail" else "."}"
                 else -> "Invalid backup file${if (detail.isNotBlank()) ": $detail" else "."}"
             }
         }

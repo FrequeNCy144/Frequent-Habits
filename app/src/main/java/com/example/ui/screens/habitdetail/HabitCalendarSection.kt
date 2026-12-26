@@ -5,6 +5,7 @@ import androidx.compose.ui.res.painterResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CalendarCellState
+import com.example.data.EffectiveDateHelper
 import com.example.data.Habit
 import com.example.tr
 import com.example.ui.components.InfoIconButton
@@ -44,32 +46,36 @@ fun HabitCalendarCard(
     canNextMonth: Boolean,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onDayClick: (String) -> Unit,
-    onInfoClick: (String, String) -> Unit
+    onInfoClick: (String, String) -> Unit,
+    todayDateString: String = EffectiveDateHelper.todayString()
 ) {
-    val isEInk = LocalEInkMode.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val isLightMode = !palette.isDark && !isEInk
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                if (isEInk) 1.5.dp else 1.dp,
-                if (isEInk) Color(0xFF111115) else AppBorder,
-                RoundedCornerShape(20.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
             )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             // Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
+                val effectiveAccent = accentColor
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
+                        .size(30.dp)
+                        .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.16f), CircleShape)
+                        .border(
+                            1.dp,
+                            effectiveAccent.copy(alpha = if (isEInk) 0.65f else 0.30f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -79,11 +85,13 @@ fun HabitCalendarCard(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = tr(language, "KALENDER-VERLAUF", "კალენდრის ისტორია", "日历历史记录", "CALENDAR HISTORY", "HISTORIQUE DU CALENDRIER"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.85.sp,
+                    color = palette.mutedMeta,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -91,33 +99,14 @@ fun HabitCalendarCard(
                     title = tr(language, "Monatskalender", "თვის კალენდარი", "月历", "Monthly Calendar", "Calendrier mensuel"),
                     explanation = tr(
                         language,
-                        if (habit.isNegative) "Zeigt deinen Monatsverlauf. Tippe auf einen Tag, um den Status direkt zu ändern (Ausstehend -> Erfolgreich (Clean) -> Rückfall)." else "Zeigt deinen Monatsverlauf. Tippe auf einen Tag, um den Status direkt zu ändern (Ausstehend -> Erreicht -> Gescheitert).",
-                        "აჩვენებს თქვენი თვის ისტორიას. შეეხეთ დღეს სტატუსის შესაცვლელად.",
-                        "显示您的月度记录。轻触某一天可直接切换状态。",
-                        if (habit.isNegative) "Shows your monthly history. Tap any day to cycle status (Pending -> Clean -> Relapse)." else "Shows your monthly history. Tap any day to cycle status (Pending -> Completed -> Failed).",
-                        if (habit.isNegative) "Affiche votre historique mensuel. Touchez un jour pour changer son statut (En attente -> Réussi -> Rechute)." else "Affiche votre historique mensuel. Touchez un jour pour changer son statut (En attente -> Terminé -> Échoué)."
+                        "Zeigt deinen Monatsverlauf auf einen Blick. Statusänderungen kannst du direkt auf der Heute-Seite vornehmen.",
+                        "აჩვენებს თქვენი თვის ისტორიას ერთი შეხედვით. სტატუსის შეცვლა შეგიძლიათ მთავარ (დღეს) გვერდზე.",
+                        "一目了然地展示您的月度记录。您可以在“今日”页面直接修改打卡状态。",
+                        "Shows your monthly history at a glance. To change a day's status, use the Today screen.",
+                        "Affiche votre historique mensuel en un coup d'œil. Pour modifier le statut d'un jour, utilisez la page Aujourd'hui."
                     ),
                     onClick = onInfoClick
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_touch_app),
-                        contentDescription = null,
-                        tint = TextSecondary.copy(alpha = 0.7f),
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = tr(language, "Interaktiv", "ინტერაქტიული", "交互式", "Interactive", "Interactif"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary.copy(alpha = 0.7f),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -130,30 +119,57 @@ fun HabitCalendarCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onPrevMonth,
-                    enabled = canPrevMonth
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(FrequencyShapes.ControlShape)
+                        .background(palette.elevatedBg, FrequencyShapes.ControlShape)
+                        .border(
+                            width = if (isEInk) 1.2.dp else 1.dp,
+                            color = if (isEInk) palette.border else palette.borderSubtle,
+                            shape = FrequencyShapes.ControlShape
+                        )
+                        .then(
+                            if (canPrevMonth) Modifier.clickable(onClick = onPrevMonth)
+                            else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_chevron_left),
                         contentDescription = "Previous Month",
-                        tint = if (canPrevMonth) TextSecondary else TextSecondary.copy(alpha = 0.3f)
+                        tint = if (canPrevMonth) TextPrimary else palette.mutedMeta.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Text(
                     text = monthName,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 16.sp,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
-                IconButton(
-                    onClick = onNextMonth,
-                    enabled = canNextMonth
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(FrequencyShapes.ControlShape)
+                        .background(palette.elevatedBg, FrequencyShapes.ControlShape)
+                        .border(
+                            width = if (isEInk) 1.2.dp else 1.dp,
+                            color = if (isEInk) palette.border else palette.borderSubtle,
+                            shape = FrequencyShapes.ControlShape
+                        )
+                        .then(
+                            if (canNextMonth) Modifier.clickable(onClick = onNextMonth)
+                            else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_chevron_right),
                         contentDescription = "Next Month",
-                        tint = if (canNextMonth) TextSecondary else TextSecondary.copy(alpha = 0.3f)
+                        tint = if (canNextMonth) TextPrimary else palette.mutedMeta.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -168,14 +184,16 @@ fun HabitCalendarCard(
                     "fr" -> listOf("LU", "MA", "ME", "JE", "VE", "SA", "DI")
                     "ka" -> listOf("ორშ", "სამ", "ოთხ", "ხუთ", "პარ", "შაბ", "კვი")
                     "zh" -> listOf("一", "二", "三", "四", "五", "六", "日")
+                    "ru" -> listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС")
                     else -> listOf("MO", "TU", "WE", "TH", "FR", "SA", "SU")
                 }
                 shortDayNames.forEach {
                     key(it) {
                         Text(
                             text = it,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 11.sp,
+                            color = palette.mutedMeta,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
                             fontWeight = FontWeight.Bold
@@ -186,7 +204,8 @@ fun HabitCalendarCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Grid Rows
+            // Grid Rows (read-only)
+            val todayStr = todayDateString
             gridRows.forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -200,7 +219,8 @@ fun HabitCalendarCard(
                                     dayNum = cell.dayNum,
                                     status = cell.status,
                                     habitColor = habitColor,
-                                    onCellClick = if (cell.id.isNotBlank()) { { onDayClick(cell.id) } } else null,
+                                    isPastDate = cell.id.isNotBlank() && cell.id < todayStr,
+                                    onCellClick = null,
                                     modifier = Modifier.weight(1f).aspectRatio(1f)
                                 )
                             }
@@ -227,27 +247,29 @@ fun HabitCalendarCard(
                 ) {
                     CalendarLegendItem(
                         modifier = Modifier.weight(1f),
-                        badgeBg = if (isEInk) Color(0xFF111115) else SuccessGreen,
-                        badgeBorder = null,
+                        badgeBg = SuccessGreen,
+                        badgeBorder = if (isEInk) Color(0xFF047857) else null,
                         iconVector = Icons.Default.Check,
                         iconTint = Color.White,
                         label = if (habit.isNegative) {
                             tr(language, "Erfolgreich (Clean)", "წარმატებული", "成功戒除", "Clean", "Réussi")
                         } else {
                             tr(language, "Erreicht", "დასრულებული", "已完成", "Completed", "Terminé")
-                        }
+                        },
+                        mutedColor = palette.mutedMeta
                     )
                     CalendarLegendItem(
                         modifier = Modifier.weight(1f),
-                        badgeBg = if (isEInk) Color(0xFF3F3F46) else ErrorRed,
-                        badgeBorder = if (isEInk) Color(0xFF111115) else null,
+                        badgeBg = ErrorRed,
+                        badgeBorder = if (isEInk) Color(0xFFB91C1C) else null,
                         iconVector = Icons.Default.Close,
                         iconTint = Color.White,
                         label = if (habit.isNegative) {
                             tr(language, "Rückfall", "ჩავარდნა", "破戒", "Relapse", "Rechute")
                         } else {
                             tr(language, "Gescheitert", "ვერ მოხერხდა", "未达成", "Failed", "Échoué")
-                        }
+                        },
+                        mutedColor = palette.mutedMeta
                     )
                 }
 
@@ -256,36 +278,41 @@ fun HabitCalendarCard(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val pastPendingAmber = if (isLightMode || isEInk) Color(0xFFD97706) else Color(0xFFFACC15)
                     CalendarLegendItem(
                         modifier = Modifier.weight(1f),
-                        badgeBg = if (isEInk) Color(0xFFE4E4E7) else HabitYellow,
-                        badgeBorder = if (isEInk) Color(0xFF111115) else null,
+                        badgeBg = pastPendingAmber.copy(alpha = if (isEInk) 0.16f else 0.22f),
+                        badgeBorder = pastPendingAmber,
                         iconVector = Icons.Default.Schedule,
-                        iconTint = Color(0xFF111115),
-                        label = tr(language, "Ausstehend", "მომლოდინე", "待完成", "Pending", "En attente")
+                        iconTint = pastPendingAmber,
+                        label = tr(language, "Offen (Nachtragen)", "ღია (შევსება)", "待补录", "Open (Catch up)", "Ouvert (Rattrapage)"),
+                        mutedColor = palette.mutedMeta
                     )
                     CalendarLegendItem(
                         modifier = Modifier.weight(1f),
-                        badgeBg = if (isEInk) Color(0xFFA1A1AA) else HabitOrange,
-                        badgeBorder = if (isEInk) Color(0xFF111115) else null,
+                        badgeBg = HabitOrange,
+                        badgeBorder = if (isEInk) Color(0xFFC2410C) else null,
                         iconVector = Icons.Default.FastForward,
-                        iconTint = if (isEInk) Color(0xFF111115) else Color.White,
-                        label = tr(language, "Pausiert / Skipped", "გამოტოვებული", "已暂停/跳过", "Paused / Skipped", "En pause / Ignoré")
+                        iconTint = Color.White,
+                        label = tr(language, "Pausiert / Skipped", "გამოტოვებული", "已暂停/跳过", "Paused / Skipped", "En pause / Ignoré"),
+                        mutedColor = palette.mutedMeta
                     )
                 }
 
                 if (com.example.data.PeriodicStreakCalculator.isPeriodicHabit(habit)) {
+                    val restBlue = if (isLightMode || isEInk) RestBlueLight else RestBlue
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CalendarLegendItem(
-                            badgeBg = if (isEInk) AppCard else SuccessGreen.copy(alpha = 0.14f),
-                            badgeBorder = if (isEInk) Color(0xFF111115) else SuccessGreen,
+                            badgeBg = if (isEInk) palette.cardBg else restBlue.copy(alpha = 0.18f),
+                            badgeBorder = restBlue,
                             iconRes = R.drawable.ic_moon,
-                            iconTint = if (isEInk) Color(0xFF111115) else SuccessGreen,
-                            label = tr(language, "Ruhetag", "დასვენების დღე", "休息日", "Rest day", "Jour de repos")
+                            iconTint = restBlue,
+                            label = tr(language, "Ruhetag", "დასვენების დღე", "休息日", "Rest day", "Jour de repos"),
+                            mutedColor = palette.mutedMeta
                         )
                     }
                 }
@@ -302,7 +329,8 @@ private fun CalendarLegendItem(
     label: String,
     modifier: Modifier = Modifier,
     iconVector: ImageVector? = null,
-    iconRes: Int? = null
+    iconRes: Int? = null,
+    mutedColor: Color = TextSecondary
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -338,8 +366,9 @@ private fun CalendarLegendItem(
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary
+            fontFamily = FrequencyBodyFontFamily,
+            fontSize = 11.sp,
+            color = mutedColor
         )
     }
 }

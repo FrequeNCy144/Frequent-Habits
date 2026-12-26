@@ -70,6 +70,9 @@ fun TodayFolderDialog(
     var selectedCategoryId by remember { mutableStateOf("all") }
 
     val activeColor = remember(selectedColor) { HabitIconMapping.getColor(selectedColor) }
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = palette.accentLuminous
     val scrollState = rememberScrollState()
 
     val filteredIcons = remember(iconSearchQuery) {
@@ -134,7 +137,7 @@ fun TodayFolderDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(AppBg)
+                .frequencyAmbientBackdrop(palette)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
@@ -146,7 +149,6 @@ fun TodayFolderDialog(
                     .padding(start = 16.dp, end = 16.dp, top = 88.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Top Sub-Header & Quick-Save Chip (matching CreateHabitScreen style)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -158,17 +160,18 @@ fun TodayFolderDialog(
                         } else {
                             tr(language, "Neuen Bereich für Gewohnheiten erstellen", "ახალი საქაღალდის შექმნა", "创建新的习惯分组", "Create new area for habits")
                         },
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = palette.mutedMeta,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f, fill = false)
                     )
 
                     if (folderName.isNotBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = activeColor.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, activeColor.copy(alpha = 0.4f)),
+                            shape = FrequencyShapes.ChipShape,
+                            color = activeColor.copy(alpha = if (isEInk) 0.12f else 0.14f),
+                            border = BorderStroke(1.dp, activeColor.copy(alpha = if (isEInk) 0.65f else 0.45f)),
                             modifier = Modifier
                                 .clickable { performSave() }
                                 .testTag("quick_save_folder_chip")
@@ -176,18 +179,19 @@ fun TodayFolderDialog(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = activeColor,
+                                    tint = effectiveAccent,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = tr(language, "Sofort fertig", "შენახვა", "直接完成", "Quick Save"),
+                                    fontFamily = FrequencyDisplayFontFamily,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = activeColor,
+                                    color = effectiveAccent,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -195,89 +199,90 @@ fun TodayFolderDialog(
                     }
                 }
 
-                HorizontalDivider(color = AppBorder, thickness = 1.dp)
+                HorizontalDivider(color = palette.borderSubtle, thickness = 1.dp)
 
-                // 1. CARD: Basis-Informationen (identical structure to HabitBasicInfoCard)
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = AppCard),
-                    shape = RoundedCornerShape(20.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, if (folderNameError) FailedRed else AppBorder, RoundedCornerShape(20.dp))
+                        .frequencyCardSurface(
+                            palette = palette,
+                            shape = FrequencyShapes.HeroCardShape,
+                            borderColor = if (folderNameError) FailedRed else null
+                        )
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Surface(
+                            shape = FrequencyShapes.ChipShape,
+                            color = activeColor.copy(alpha = if (isEInk) 0.12f else 0.15f),
+                            modifier = Modifier.size(30.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = activeColor.copy(alpha = 0.15f),
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_folder),
-                                        contentDescription = null,
-                                        tint = activeColor,
-                                        modifier = Modifier.size(16.dp)
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_folder),
+                                    contentDescription = null,
+                                    tint = effectiveAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = tr(language, "Basis-Informationen", "ძირითადი ინფორმაცია", "基本信息", "Basic Information"),
+                            fontFamily = FrequencyDisplayFontFamily,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (folderNameError) FailedRed else TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Folder Name field
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = tr(language, "Name des Ordners", "საქაღალდის სახელი", "文件夹名称", "Folder Name"),
+                            fontFamily = FrequencyDisplayFontFamily,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (folderNameError) FailedRed else palette.mutedMeta,
+                            fontWeight = FontWeight.Medium
+                        )
+                        AppTextField(
+                            value = folderName,
+                            onValueChange = {
+                                folderName = it
+                                if (it.isNotBlank()) folderNameError = false
+                            },
+                            placeholderText = tr(
+                                language,
+                                "z.B. Morgenroutine, Gesundheit, Finanzen, Sport...",
+                                "მაგ. სპორტი, ჯანმრთელობა",
+                                "例如: 晨间日常、健康、运动...",
+                                "e.g. Morning Routine, Health, Sports..."
+                            ),
+                            isError = folderNameError,
+                            accentColor = activeColor,
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_folder),
+                                    contentDescription = null,
+                                    tint = if (folderNameError) FailedRed else if (folderName.isNotBlank()) effectiveAccent else palette.mutedMeta,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            supportingText = {
+                                if (folderNameError) {
+                                    Text(
+                                        text = tr(language, "Bitte gib einen Ordnernamen ein", "გთხოვთ შეიყვანოთ სახელი", "请输入文件夹名称", "Please enter a folder name"),
+                                        fontFamily = FrequencyBodyFontFamily,
+                                        color = FailedRed,
+                                        style = MaterialTheme.typography.labelSmall
                                     )
                                 }
-                            }
-                            Text(
-                                text = tr(language, "Basis-Informationen", "ძირითადი ინფორმაცია", "基本信息", "Basic Information"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (folderNameError) FailedRed else TextPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        // Folder Name field
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = tr(language, "Name des Ordners", "საქაღალდის სახელი", "文件夹名称", "Folder Name"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (folderNameError) FailedRed else TextSecondary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            AppTextField(
-                                value = folderName,
-                                onValueChange = {
-                                    folderName = it
-                                    if (it.isNotBlank()) folderNameError = false
-                                },
-                                placeholderText = tr(
-                                    language,
-                                    "z.B. Morgenroutine, Gesundheit, Finanzen, Sport...",
-                                    "მაგ. სპორტი, ჯანმრთელობა",
-                                    "例如: 晨间日常、健康、运动...",
-                                    "e.g. Morning Routine, Health, Sports..."
-                                ),
-                                isError = folderNameError,
-                                accentColor = activeColor,
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_folder),
-                                        contentDescription = null,
-                                        tint = if (folderNameError) FailedRed else if (folderName.isNotBlank()) activeColor else TextSecondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                supportingText = {
-                                    if (folderNameError) {
-                                        Text(
-                                            text = tr(language, "Bitte gib einen Ordnernamen ein", "გთხოვთ შეიყვანოთ სახელი", "请输入文件夹名称", "Please enter a folder name"),
-                                            color = FailedRed,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                },
-                                testTag = "input_folder_name"
-                            )
-                        }
+                            },
+                            testTag = "input_folder_name"
+                        )
                     }
                 }
 
@@ -299,84 +304,82 @@ fun TodayFolderDialog(
 
 
                 // 3. CARD: Vorschau (Live Preview Card)
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = AppCard),
-                    shape = RoundedCornerShape(20.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, AppBorder, RoundedCornerShape(20.dp))
+                        .frequencyCardSurface(palette = palette, shape = FrequencyShapes.HeroCardShape)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = FrequencyShapes.ChipShape,
+                            color = activeColor.copy(alpha = if (isEInk) 0.12f else 0.15f),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_check_circle),
+                                    contentDescription = null,
+                                    tint = effectiveAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = tr(language, "Vorschau", "გადახედვა", "预览", "Preview"),
+                            fontFamily = FrequencyDisplayFontFamily,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Surface(
+                        color = activeColor.copy(alpha = if (isEInk) 0.10f else 0.12f),
+                        shape = FrequencyShapes.CardShape,
+                        border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, activeColor.copy(alpha = if (isEInk) 0.72f else 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = activeColor.copy(alpha = 0.15f),
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_check_circle),
-                                        contentDescription = null,
-                                        tint = activeColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = tr(language, "Vorschau", "გადახედვა", "预览", "Preview"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Surface(
-                            color = activeColor.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, activeColor.copy(alpha = 0.4f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .size(42.dp)
+                                    .background(activeColor.copy(alpha = if (isEInk) 0.18f else 0.25f), CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .background(activeColor.copy(alpha = 0.25f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = HabitIconMapping.getIcon(selectedIcon),
-                                        contentDescription = null,
-                                        tint = activeColor,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (folderName.isNotBlank()) folderName else tr(language, "Neuer Ordner", "ახალი საქაღალდე", "新文件夹", "New Folder"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = tr(language, "Gruppiert deine Gewohnheiten übersichtlich", "აჯგუფებს ჩვევებს", "习惯分组卡片", "Groups your habits"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                }
+                                Icon(
+                                    imageVector = HabitIconMapping.getIcon(selectedIcon),
+                                    contentDescription = null,
+                                    tint = effectiveAccent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (folderName.isNotBlank()) folderName else tr(language, "Neuer Ordner", "ახალი საქაღალდე", "新文件夹", "New Folder"),
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = tr(language, "Gruppiert deine Gewohnheiten übersichtlich", "აჯგუფებს ჩვევებს", "习惯分组卡片", "Groups your habits"),
+                                    fontFamily = FrequencyBodyFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedMeta
+                                )
                             }
                         }
                     }
@@ -384,108 +387,84 @@ fun TodayFolderDialog(
 
                 // 4. CARD: Gefahrzone (Delete Action if editing existing folder)
                 if (folder != null && onDelete != null) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = AppCard),
-                        shape = RoundedCornerShape(20.dp),
+                    val dangerFg = FailedRed
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, FailedRed.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
+                            .frequencyCardSurface(
+                                palette = palette,
+                                shape = FrequencyShapes.HeroCardShape,
+                                borderColor = FailedRed.copy(alpha = if (isEInk) 0.72f else 0.35f)
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = tr(language, "Gefahrzone", "საფრთხის ზონა", "危险区域", "Danger Zone"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = FailedRed,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Der Ordner wird gelöscht. Enthaltene Gewohnheiten bleiben vollständig erhalten und werden nicht gelöscht.",
-                                    "საქაღალდე წაიშლება. მასში არსებული ჩვევები შენარჩუნდება.",
-                                    "删除文件夹不会删除其中的习惯，习惯将移出文件夹。",
-                                    "Deleting the folder will keep all its habits intact."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            OutlinedButton(
-                                onClick = onDelete,
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = FailedRed),
-                                border = BorderStroke(1.dp, FailedRed.copy(alpha = 0.6f)),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("btn_delete_folder_sheet")
-                            ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = FailedRed)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = tr(language, "Ordner löschen", "საქაღალდის წაშლა", "删除文件夹", "Delete Folder"),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                        Text(
+                            text = tr(language, "Gefahrzone", "საფრთხის ზონა", "危险区域", "Danger Zone"),
+                            fontFamily = FrequencyDisplayFontFamily,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = dangerFg,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = tr(
+                                language,
+                                "Der Ordner wird gelöscht. Enthaltene Gewohnheiten bleiben vollständig erhalten und werden nicht gelöscht.",
+                                "საქაღალდე წაიშლება. მასში არსებული ჩვევები შენარჩუნდება.",
+                                "删除文件夹不会删除其中的习惯，习惯将移出文件夹。",
+                                "Deleting the folder will keep all its habits intact."
+                            ),
+                            fontFamily = FrequencyBodyFontFamily,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedMeta
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FrequencySecondaryButton(
+                            text = tr(language, "Ordner löschen", "საქაღალდის წაშლა", "删除文件夹", "Delete Folder"),
+                            onClick = onDelete,
+                            accentColor = activeColor,
+                            iconVector = Icons.Default.DeleteOutline,
+                            iconTint = dangerFg,
+                            textColor = dangerFg,
+                            containerColor = palette.failedBg,
+                            borderColor = FailedRed.copy(alpha = if (isEInk) 0.80f else 0.55f),
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "btn_delete_folder_sheet"
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Unified Bottom Bar (Abbrechen / Speichern - matching CreateHabitScreen style)
+                // Unified Bottom Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp, bottom = 40.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel"),
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("btn_cancel_folder"),
-                        border = BorderStroke(1.dp, AppBorder),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
-                    ) {
-                        Text(
-                            text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel"),
-                            fontWeight = FontWeight.Medium,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
+                        accentColor = activeColor,
+                        minHeight = 50.dp,
+                        modifier = Modifier.weight(1f),
+                        testTag = "btn_cancel_folder"
+                    )
 
-                    Button(
+                    FrequencyPrimaryButton(
+                        text = if (folder == null) {
+                            tr(language, "Ordner erstellen", "შექმნა", "创建文件夹", "Create Folder")
+                        } else {
+                            tr(language, "Änderungen speichern", "შენახვა", "保存修改", "Save Changes")
+                        },
                         onClick = { performSave() },
-                        colors = ButtonDefaults.buttonColors(containerColor = activeColor),
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .height(50.dp)
-                            .testTag("btn_save_folder"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (folder == null) {
-                                tr(language, "Ordner erstellen", "შექმნა", "创建文件夹", "Create Folder")
-                            } else {
-                                tr(language, "Änderungen speichern", "შენახვა", "保存修改", "Save Changes")
-                            },
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
-                        )
-                    }
+                        accentColor = activeColor,
+                        iconVector = Icons.Default.Check,
+                        minHeight = 50.dp,
+                        modifier = Modifier.weight(1.5f),
+                        testTag = "btn_save_folder"
+                    )
                 }
             }
 

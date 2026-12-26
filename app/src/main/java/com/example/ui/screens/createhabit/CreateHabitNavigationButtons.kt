@@ -12,11 +12,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.tr
+import com.example.ui.components.AutoResizeText
 import com.example.ui.theme.*
 
 @Composable
@@ -32,18 +35,17 @@ fun CreateHabitNavigationButtons(
     onPerformSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isEInk = LocalEInkMode.current
-    val buttonContainer = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
     val isLastStep = currentStep >= totalSteps
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(AppBg)
+            .background(if (isEInk) palette.canvasBg else palette.canvasBg.copy(alpha = 0.94f))
     ) {
         HorizontalDivider(
-            color = if (isEInk) Color(0xFF111115) else AppBorder.copy(alpha = 0.6f),
+            color = if (isEInk) Color(0xFF111115) else palette.borderSubtle,
             thickness = 1.dp
         )
 
@@ -54,119 +56,62 @@ fun CreateHabitNavigationButtons(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (currentStep <= 1) {
-                OutlinedButton(
+                FrequencySecondaryButton(
+                    text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .height(50.dp)
-                        .testTag("step_cancel_button"),
-                    border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, borderColor),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = AppCard,
-                        contentColor = TextPrimary
-                    )
-                ) {
-                    Text(
-                        text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                    accentColor = activeColor,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    minHeight = 50.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.85f),
+                    testTag = "step_cancel_button"
+                )
             } else {
-                OutlinedButton(
+                FrequencySecondaryButton(
+                    text = tr(language, "Zurück", "უკან", "上一步", "Back", "Retour"),
                     onClick = onBackStep,
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .height(50.dp)
-                        .testTag("step_back_button"),
-                    border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, borderColor),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = AppCard,
-                        contentColor = TextPrimary
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = tr(language, "Zurück", "უკან", "上一步", "Back", "Retour"),
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                    accentColor = activeColor,
+                    iconVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    minHeight = 50.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.85f),
+                    testTag = "step_back_button"
+                )
             }
 
             if (!isLastStep) {
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(language, "Weiter", "შემდეგი", "下一步", "Next", "Suivant"),
                     onClick = onNextStep,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = buttonContainer,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .weight(1.15f)
-                        .height(50.dp)
-                        .testTag(if (currentStep == 1) "next_step_rhythm_button" else "next_step_extras_button"),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(
-                        text = tr(language, "Weiter", "შემდეგი", "下一步", "Next", "Suivant"),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                    accentColor = activeColor,
+                    trailingIconVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    minHeight = 50.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.15f),
+                    testTag = if (currentStep == 1) "next_step_rhythm_button" else "next_step_extras_button"
+                )
             } else {
-                Button(
+                FrequencyPrimaryButton(
+                    text = if (isEditing) {
+                        tr(language, "Speichern", "შენახვა", "保存", "Save", "Enregistrer")
+                    } else {
+                        tr(language, "Gewohnheit erstellen", "შექმნა", "创建习惯", "Create Habit", "Créer l'habitude")
+                    },
                     onClick = onPerformSave,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = buttonContainer,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .weight(1.15f)
-                        .height(50.dp)
-                        .testTag("step_create_habit_button"),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isEditing) {
-                            tr(language, "Speichern", "შენახვა", "保存", "Save", "Enregistrer")
-                        } else {
-                            tr(language, "Gewohnheit erstellen", "შექმნა", "创建习惯", "Create Habit", "Créer l'habitude")
-                        },
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                    accentColor = activeColor,
+                    iconVector = Icons.Default.Check,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    minHeight = 50.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.15f),
+                    testTag = "step_create_habit_button"
+                )
             }
         }
     }

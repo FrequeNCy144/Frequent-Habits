@@ -1,5 +1,6 @@
 package com.example.ui.screens.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,9 +20,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.tr
 import com.example.ui.theme.*
@@ -30,77 +33,71 @@ import com.example.ui.theme.*
 fun ProfileTopBar(
     language: String,
     accentColor: Color,
-    onShareClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onModeStatusClick: (() -> Unit)? = null,
+    onOverviewClick: (() -> Unit)? = null
 ) {
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val effectiveAccent = palette.accentLuminous
+
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp)
-    ) {
-        // Top Left: Share Profile Button
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .border(
-                    width = if (isEInk) 1.5.dp else 1.dp,
-                    color = if (isEInk) Color(0xFF111115) else accentColor.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(12.dp)
+        modifier = modifier.then(
+            if (onOverviewClick != null) {
+                Modifier.clickable(
+                    interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                    onClick = onOverviewClick
                 )
-                .background(
-                    if (isEInk) AppCard else accentColor.copy(alpha = 0.12f),
-                    RoundedCornerShape(12.dp)
-                )
-                .clickable { onShareClick() }
-                .align(Alignment.CenterStart)
-                .testTag("profile_share_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Share,
-                contentDescription = "Share Profile",
-                tint = if (isEInk) TextPrimary else accentColor,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        // Center Title
-        Text(
-            text = tr(language, "Profil", "პროფილი", "我的", "Profile", "Profil"),
-            style = MaterialTheme.typography.displayLarge,
-            color = TextPrimary,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.Center)
+            } else {
+                Modifier
+            }
         )
-
-        // Top Right: Settings Gear Button
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .border(
-                    width = if (isEInk) 1.5.dp else 1.dp,
-                    color = if (isEInk) Color(0xFF111115) else accentColor.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                .background(
-                    if (isEInk) AppCard else accentColor.copy(alpha = 0.12f),
-                    RoundedCornerShape(12.dp)
-                )
-                .clickable { onSettingsClick() }
-                .align(Alignment.CenterEnd)
-                .testTag("profile_settings_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = "Settings",
-                tint = if (isEInk) TextPrimary else accentColor,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+    ) {
+        FrequencySubpageHeader(
+            title = tr(language, "Erfolge", "მიღწევები", "成就", "Achievements", "Succès"),
+            subtitle = subtitle,
+            accentColor = accentColor,
+            isMainTabTitle = true,
+            leadingContent = if (onModeStatusClick != null) {
+                {
+                    FrequencyIconButton(
+                        onClick = onModeStatusClick,
+                        accentColor = accentColor,
+                        testTag = "profile_mode_status_button"
+                    ) { _ ->
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = tr(
+                                language,
+                                "Modus & Regeln",
+                                "რეჟიმი და წესები",
+                                "模式与规则",
+                                "Mode & Rules",
+                                "Mode & Règles"
+                            ),
+                            tint = effectiveAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            } else null,
+            trailingContent = {
+                FrequencyIconButton(
+                    onClick = onSettingsClick,
+                    accentColor = accentColor,
+                    testTag = "profile_settings_button"
+                ) { _ ->
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = tr(language, "Einstellungen", "პარამეტრები", "设置", "Settings", "Paramètres"),
+                        tint = effectiveAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        )
     }
 }
 
@@ -114,7 +111,9 @@ fun ProfileAvatarAndProgressCard(
     language: String,
     onEditNameClick: () -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -129,10 +128,10 @@ fun ProfileAvatarAndProgressCard(
             Box(
                 modifier = Modifier
                     .size(92.dp)
-                    .border(2.dp, if (isEInk) Color(0xFF111115) else accentColor, CircleShape)
+                    .border(2.dp, accentColor, CircleShape)
                     .padding(4.dp)
                     .clip(CircleShape)
-                    .background(AppCard)
+                    .background(palette.cardBg)
                     .clickable { onEditNameClick() },
                 contentAlignment = Alignment.Center
             ) {
@@ -149,7 +148,7 @@ fun ProfileAvatarAndProgressCard(
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = "Profile Picture Placeholder",
-                        tint = TextSecondary,
+                        tint = palette.mutedMeta,
                         modifier = Modifier.size(48.dp)
                     )
                 }
@@ -168,8 +167,9 @@ fun ProfileAvatarAndProgressCard(
                 if (userName.isBlank()) {
                     Text(
                         text = tr(language, "Name festlegen", "სახელის მითითება", "设置昵称", "Set Name", "Définir un nom"),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextSecondary,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 20.sp,
+                        color = palette.mutedMeta,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
@@ -177,13 +177,14 @@ fun ProfileAvatarAndProgressCard(
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = "Edit Name",
-                        tint = TextSecondary,
+                        tint = palette.mutedMeta,
                         modifier = Modifier.size(16.dp)
                     )
                 } else {
                     Text(
                         text = userName,
-                        style = MaterialTheme.typography.titleLarge,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 20.sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -193,15 +194,12 @@ fun ProfileAvatarAndProgressCard(
         }
 
         // Unlocked Count Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(16.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = if (isEInk) 1.5.dp else 1.dp,
-                    color = if (isEInk) Color(0xFF111115) else AppBorder,
-                    shape = RoundedCornerShape(16.dp)
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.CardShape
                 )
         ) {
             Column(
@@ -217,15 +215,17 @@ fun ProfileAvatarAndProgressCard(
                 ) {
                     Text(
                         text = tr(language, "Erfolge freigeschaltet", "მიღწევები განბლოკილია", "已解锁成就", "Achievements Unlocked", "Succès débloqués"),
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Text(
                         text = "$totalUnlockedCount / $totalPossibleCount",
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isEInk) TextPrimary else HabitYellow
+                        color = if (isEInk) Color(0xFFD97706) else HabitYellow
                     )
                 }
                 val progressFraction = if (totalPossibleCount > 0) totalUnlockedCount.toFloat() / totalPossibleCount.toFloat() else 0f
@@ -235,8 +235,8 @@ fun ProfileAvatarAndProgressCard(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = if (isEInk) TextPrimary else HabitYellow,
-                    trackColor = ProgressTrack
+                    color = if (isEInk) Color(0xFFD97706) else HabitYellow,
+                    trackColor = palette.elevatedBg
                 )
             }
         }

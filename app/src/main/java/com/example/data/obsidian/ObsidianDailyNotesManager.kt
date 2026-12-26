@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.*
 import com.example.data.AppDatabase
+import com.example.tr
 import com.example.workers.ObsidianEveningSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,6 +171,7 @@ object ObsidianDailyNotesManager {
             "de" -> java.util.Locale.GERMAN
             "fr" -> java.util.Locale.FRENCH
             "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
+            "ru" -> java.util.Locale.forLanguageTag("ru")
             else -> java.util.Locale.getDefault()
         }
     }
@@ -198,18 +200,24 @@ object ObsidianDailyNotesManager {
     ): ObsidianSyncResult = withContext(Dispatchers.IO) {
         val folderUriStr = getFolderUri(context)
         if (folderUriStr.isNullOrBlank()) {
-            return@withContext ObsidianSyncResult.Error("Kein Obsidian-Ordner ausgewählt.")
+            return@withContext ObsidianSyncResult.Error(
+                tr(lang, "Kein Obsidian-Ordner ausgewählt.", "Obsidian-ის საქაღალდე არ არის არჩეული.", "未选择 Obsidian 文件夹。", "No Obsidian folder selected.", "Aucun dossier Obsidian sélectionné.")
+            )
         }
 
         val folderUri = try {
             Uri.parse(folderUriStr)
         } catch (e: Exception) {
-            return@withContext ObsidianSyncResult.Error("Ungültiger Ordnerpfad: ${e.message}")
+            return@withContext ObsidianSyncResult.Error(
+                tr(lang, "Ungültiger Ordnerpfad: ${e.message}", "არასწორი საქაღალდის მისამართი: ${e.message}", "无效的文件夹路径：${e.message}", "Invalid folder path: ${e.message}", "Chemin de dossier invalide : ${e.message}")
+            )
         }
 
         val pickedDir = DocumentFile.fromTreeUri(context, folderUri)
         if (pickedDir == null || !pickedDir.canWrite()) {
-            return@withContext ObsidianSyncResult.Error("Keine Schreibberechtigung für den Obsidian-Ordner.")
+            return@withContext ObsidianSyncResult.Error(
+                tr(lang, "Keine Schreibberechtigung für den Obsidian-Ordner.", "Obsidian-ის საქაღალდეში ჩაწერის უფლება არ არის.", "没有 Obsidian 文件夹的写入权限。", "No write permission for the Obsidian folder.", "Aucune permission d'écriture pour le dossier Obsidian.")
+            )
         }
 
         val targetFileName = resolveTargetFileName(context, date)
@@ -219,10 +227,20 @@ object ObsidianDailyNotesManager {
             val allHabits = db.habitDao().getAllHabitsRaw()
             val allLogs = db.habitDao().getAllLogsRaw()
             val dateStr = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
-            val logs = db.habitDao().getLogsForDateRaw(dateStr)
+            val todayStr = com.example.data.EffectiveDateHelper.todayString(context)
+            val pendingWindowDays = com.example.data.PendingWindowPreferences.getWindowDays(context)
 
-            val totalStrength = com.example.data.HabitCalculationEngine.calculateTotalStrength(allHabits, allLogs)
-            val perfectStats = com.example.data.StreakCalculator.calculate(allHabits, allLogs, targetDateStr = dateStr)
+            val totalStrength = com.example.data.HabitCalculationEngine.calculateTotalStrength(
+                allHabits,
+                allLogs,
+                pendingWindowDays = pendingWindowDays
+            )
+            val perfectStats = com.example.data.StreakCalculator.calculate(
+                allHabits,
+                allLogs,
+                targetDateStr = dateStr,
+                pendingWindowDays = pendingWindowDays
+            )
             val options = getSyncOptions(
                 context,
                 totalStrengthScore = totalStrength,
@@ -239,7 +257,13 @@ object ObsidianDailyNotesManager {
 
             // If not found, also check fallback locales (e.g. English vs German) if the pattern includes weekday/month
             if (file == null) {
-                val candidateLocales = listOf(java.util.Locale.ENGLISH, java.util.Locale.GERMAN, java.util.Locale.getDefault())
+                val candidateLocales = listOf(
+                    java.util.Locale.ENGLISH,
+                    java.util.Locale.GERMAN,
+                    java.util.Locale.FRENCH,
+                    java.util.Locale.forLanguageTag("ru"),
+                    java.util.Locale.getDefault()
+                )
                 for (candLocale in candidateLocales) {
                     val altName = resolveTargetFileName(context, date, candLocale)
                     if (altName != targetFileName) {
@@ -264,9 +288,10 @@ object ObsidianDailyNotesManager {
                 existingContent = existingContent,
                 date = date,
                 habits = allHabits,
-                logs = logs,
+                logs = allLogs,
                 options = options,
-                lang = lang
+                lang = lang,
+                todayStr = todayStr
             )
 
             // Diff-Check: Do not overwrite storage if content is identical (prevents Syncthing conflicts)
@@ -281,7 +306,14 @@ object ObsidianDailyNotesManager {
 
                 return@withContext ObsidianSyncResult.Success(
                     fileName = targetFileName,
-                    message = "Notiz '$targetFileName' ist bereits auf dem neuesten Stand. (Syncthing-Schutz)"
+                    message = tr(
+                        lang,
+                        "Notiz '$targetFileName' ist bereits auf dem neuesten Stand. (Syncthing-Schutz)",
+                        "ჩანაწერი '$targetFileName' უკვე განახლებულია.",
+                        "笔记 '$targetFileName' 已是最新。（Syncthing 保护）",
+                        "Note '$targetFileName' is already up to date. (Syncthing protection)",
+                        "La note '$targetFileName' est déjà à jour. (Protection Syncthing)"
+                    )
                 )
             }
 
@@ -290,14 +322,32 @@ object ObsidianDailyNotesManager {
             }
 
             if (file == null) {
-                return@withContext ObsidianSyncResult.Error("Datei '$targetFileName' konnte nicht im Obsidian-Ordner erstellt werden.")
+                return@withContext ObsidianSyncResult.Error(
+                    tr(
+                        lang,
+                        "Datei '$targetFileName' konnte nicht im Obsidian-Ordner erstellt werden.",
+                        "ფაილი '$targetFileName' ვერ შეიქმნა Obsidian-ის საქაღალდეში.",
+                        "无法在 Obsidian 文件夹中创建文件 '$targetFileName'。",
+                        "Could not create file '$targetFileName' in the Obsidian folder.",
+                        "Impossible de créer le fichier '$targetFileName' dans le dossier Obsidian."
+                    )
+                )
             }
 
             context.contentResolver.openOutputStream(file.uri, "wt")?.use { stream ->
                 stream.bufferedWriter(Charsets.UTF_8).use { writer ->
                     writer.write(mergedContent)
                 }
-            } ?: return@withContext ObsidianSyncResult.Error("Konnte nicht in '$targetFileName' schreiben.")
+            } ?: return@withContext ObsidianSyncResult.Error(
+                tr(
+                    lang,
+                    "Konnte nicht in '$targetFileName' schreiben.",
+                    "ფაილში '$targetFileName' ჩაწერა ვერ მოხერხდა.",
+                    "无法写入 '$targetFileName'。",
+                    "Could not write to '$targetFileName'.",
+                    "Impossible d'écrire dans '$targetFileName'."
+                )
+            )
 
             // Record success
             getPrefs(context).edit()
@@ -308,13 +358,29 @@ object ObsidianDailyNotesManager {
 
             ObsidianSyncResult.Success(
                 fileName = targetFileName,
-                message = "Notiz '$targetFileName' erfolgreich aktualisiert."
+                message = tr(
+                    lang,
+                    "Notiz '$targetFileName' erfolgreich aktualisiert.",
+                    "ჩანაწერი '$targetFileName' წარმატებით განახლდა.",
+                    "笔记 '$targetFileName' 更新成功。",
+                    "Note '$targetFileName' updated successfully.",
+                    "Note '$targetFileName' mise à jour avec succès."
+                )
             )
         } catch (e: Exception) {
             getPrefs(context).edit()
                 .putString(KEY_LAST_SYNC_STATUS, "ERROR: ${e.message}")
                 .apply()
-            ObsidianSyncResult.Error("Fehler beim Synchronisieren: ${e.message}")
+            ObsidianSyncResult.Error(
+                tr(
+                    lang,
+                    "Fehler beim Synchronisieren: ${e.message}",
+                    "სინქრონიზაციის შეცდომა: ${e.message}",
+                    "同步出错：${e.message}",
+                    "Sync error: ${e.message}",
+                    "Erreur de synchronisation : ${e.message}"
+                )
+            )
         }
     }
 

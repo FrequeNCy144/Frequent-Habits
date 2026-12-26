@@ -1,23 +1,24 @@
 package com.example.ui.screens.createhabit
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.IntervalUnit
+import com.example.data.MonthWeekdayRule
 import com.example.tr
 import com.example.ui.components.AppSegmentedButton
+import com.example.ui.components.InfoIconButton
 import com.example.ui.theme.*
 
 @Composable
@@ -57,8 +58,32 @@ internal fun HabitBasicsFrequencySection(
     isFlexibleInterval: Boolean?,
     onIsFlexibleIntervalChange: (Boolean) -> Unit,
     startDateMillis: Long,
-    onShowInfoDialog: (String, String) -> Unit
+    onShowInfoDialog: (String, String) -> Unit,
+    monthSubMode: String = "CALENDAR",
+    onMonthSubModeChange: (String) -> Unit = {},
+    selectedMonthWeekdayRules: List<MonthWeekdayRule> = emptyList(),
+    onToggleMonthWeekdayRule: (MonthWeekdayRule) -> Unit = {},
+    intervalSubMode: String = "EVERY",
+    onIntervalSubModeChange: (String) -> Unit = {},
+    intervalUnit: IntervalUnit = IntervalUnit.DAY,
+    onIntervalUnitChange: (IntervalUnit) -> Unit = {},
+    cycleActiveDays: Int = 5,
+    onCycleActiveDaysChange: (Int) -> Unit = {},
+    cycleRestDays: Int = 2,
+    onCycleRestDaysChange: (Int) -> Unit = {},
+    weekInterval: Int = 1,
+    onWeekIntervalChange: (Int) -> Unit = {},
+    periodMultiplier: Int = 1,
+    onPeriodMultiplierChange: (Int) -> Unit = {},
+    yearSubMode: String = "FIXED",
+    onYearSubModeChange: (String) -> Unit = {},
+    selectedYearRelativeRules: List<com.example.data.YearRelativeRule> = emptyList(),
+    onAddYearRelativeRule: (com.example.data.YearRelativeRule) -> Unit = {},
+    onRemoveYearRelativeRule: (com.example.data.YearRelativeRule) -> Unit = {},
+    packageCState: SchedulePackageCState? = null
 ) {
+    val palette = rememberFrequencyPalette(activeColor)
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -67,14 +92,29 @@ internal fun HabitBasicsFrequencySection(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Schedule,
-                    contentDescription = null,
-                    tint = effectiveAccent,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .background(
+                            effectiveAccent.copy(alpha = 0.16f),
+                            CircleShape
+                        )
+                        .border(
+                            1.dp,
+                            effectiveAccent.copy(alpha = if (isEInk) 0.70f else 0.30f),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = palette.accentLuminous,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Text(
                     text = tr(
                         language,
@@ -84,95 +124,71 @@ internal fun HabitBasicsFrequencySection(
                         "How often?",
                         "À quelle fréquence ?"
                     ),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            IconButton(
-                onClick = {
-                    onShowInfoDialog(
-                        tr(language, "Häufigkeit & Rhythmus", "სიხშირე და რიტმი", "频率与节奏", "Frequency & Rhythm", "Fréquence et rythme"),
-                        tr(
-                            language,
-                            "• Täglich: Jeden Tag aktiv bleiben.\n• Tage: Bestimmte Wochentage (Mo–So), Monatstage oder Jahrestage.\n• X-mal: Flexibles Ziel pro Woche, Monat oder Jahr.\n• Intervall: Alle N Tage wiederholen.",
-                            "• ყოველდღე: ყოველდღიური შესრულება.\n• დღეები: არჩეული კვირის, თვის ან წლის დღეები.\n• X-ჯერ: მიზანი კვირაში, თვეში ან წელიწადში.\n• ინტერვალი: ყოველ N დღეში.",
-                            "• 每天：每日打卡。\n• 指定日期：选择固定星期几、每月日期或年度日期。\n• X次：按周/月/年的灵活次数目标。\n• 间隔：每 N 天循环一次。",
-                            "• Daily: Active every single day.\n• Days: Selected weekdays, days of month, or yearly dates.\n• X times: Flexible target per week, month, or year.\n• Interval: Repeat every N days.",
-                            "• Quotidien : chaque jour.\n• Jours : certains jours de la semaine, du mois ou de l'année.\n• X fois : objectif flexible par semaine, mois ou an.\n• Intervalle : tous les N jours."
-                        )
-                    )
-                },
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = tr(language, "Info", "ინფო", "说明", "Info", "Info"),
-                    tint = TextSecondary.copy(alpha = 0.7f),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            InfoIconButton(
+                title = tr(language, "Häufigkeit & Rhythmus", "სიხშირე და რიტმი", "频率与节奏", "Frequency & Rhythm", "Fréquence et rythme"),
+                explanation = tr(
+                    language,
+                    "• Täglich: Jeden Tag aktiv bleiben.\n• Tage: Wochentage (Mo–So), Kalendertage/Wochentage im Monat (z. B. 1. Mo) oder Jahrestage.\n• X-mal: Flexibles Ziel pro Woche, Monat oder Jahr.\n• Intervall: Alle X Tage/Wochen/Monate/Jahre oder Aktiv/Pause-Zyklus.",
+                    "• ყოველდღე: ყოველდღიური შესრულება.\n• დღეები: არჩეული კვირის, თვის (მაგ. 1-ლი ორშ) ან წლის დღეები.\n• X-ჯერ: მიზანი კვირაში, თვეში ან წელიწადში.\n• ინტერვალი: ყოველ X დღე/კვირა/თვე/წელიწადში ან აქტიური/პაუზა ციკლი.",
+                    "• 每天：每日打卡。\n• 指定日期：每周固定日、每月具体日或第几个星期几，或年度日期。\n• X次：按周/月/年的灵活次数目标。\n• 间隔：每 X 天/周/月/年，或连续/休息循环。",
+                    "• Daily: Active every single day.\n• Days: Selected weekdays, month calendar/weekdays (e.g. 1st Mon), or year dates.\n• X times: Flexible target per week, month, or year.\n• Interval: Every X days/weeks/months/years or Active/Rest cycle.",
+                    "• Quotidien : chaque jour.\n• Jours : jours de semaine, dates/jours relatifs du mois (ex. 1er lun.) ou de l'année.\n• X fois : objectif flexible par semaine, mois ou an.\n• Intervalle : tous les X j/sem/mois/ans ou cycle Actif/Repos."
+                ),
+                onClick = onShowInfoDialog,
+                accentColor = effectiveAccent
+            )
         }
 
-        // 4 Equal-Width Symmetrical Pills
+        // Unified 4-Mode Frequency Segmented Control
         val isDaily = frequency == "DAILY"
         val isSpecific = frequency == "SPECIFIC"
-        val isPeriodic = frequency in listOf("TIMES_WEEKLY", "TIMES_MONTHLY", "TIMES_YEARLY")
+        val isPeriodic = frequency in listOf(
+            "TIMES_WEEKLY",
+            "TIMES_MONTHLY",
+            "TIMES_YEARLY",
+            com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM
+        )
         val isInterval = frequency == "INTERVAL"
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            FrequencyPill(
-                label = tr(language, "Täglich", "ყოველდღე", "每天", "Daily", "Quotidien"),
-                isSelected = isDaily,
-                activeColor = activeColor,
-                effectiveAccent = effectiveAccent,
-                borderColor = borderColor,
-                isEInk = isEInk,
-                onClick = { onFrequencyChange("DAILY") },
-                modifier = Modifier.weight(1f).testTag("freq_quick_daily")
-            )
-            FrequencyPill(
-                label = tr(language, "Tage", "დღეები", "指定日期", "Days", "Jours"),
-                isSelected = isSpecific,
-                activeColor = activeColor,
-                effectiveAccent = effectiveAccent,
-                borderColor = borderColor,
-                isEInk = isEInk,
-                onClick = { onFrequencyChange("SPECIFIC") },
-                modifier = Modifier.weight(1f).testTag("freq_quick_weekdays")
-            )
-            FrequencyPill(
-                label = tr(language, "X-mal", "X-ჯერ", "X次", "X times", "X fois"),
-                isSelected = isPeriodic,
-                activeColor = activeColor,
-                effectiveAccent = effectiveAccent,
-                borderColor = borderColor,
-                isEInk = isEInk,
-                onClick = {
-                    val freq = when (periodType) {
-                        "MONTH" -> "TIMES_MONTHLY"
-                        "YEAR" -> "TIMES_YEARLY"
-                        else -> "TIMES_WEEKLY"
+        AppSegmentedButton(
+            options = listOf(
+                tr(language, "Täglich", "ყოველდღე", "每天", "Daily", "Quotidien"),
+                tr(language, "Tage", "დღეები", "指定日期", "Days", "Jours"),
+                tr(language, "X-mal", "X-ჯერ", "X次", "X times", "X fois"),
+                tr(language, "Intervall", "ინტერვალი", "间隔", "Interval", "Intervalle")
+            ),
+            selectedIndex = when {
+                isSpecific -> 1
+                isPeriodic -> 2
+                isInterval -> 3
+                else -> 0
+            },
+            onOptionSelected = { idx ->
+                when (idx) {
+                    0 -> onFrequencyChange("DAILY")
+                    1 -> onFrequencyChange("SPECIFIC")
+                    2 -> {
+                        val freq = when (periodType) {
+                            "MONTH" -> "TIMES_MONTHLY"
+                            "YEAR" -> "TIMES_YEARLY"
+                            "CUSTOM" -> com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM
+                            else -> "TIMES_WEEKLY"
+                        }
+                        onFrequencyChange(freq)
                     }
-                    onFrequencyChange(freq)
-                },
-                modifier = Modifier.weight(1f).testTag("freq_quick_3x")
-            )
-            FrequencyPill(
-                label = tr(language, "Intervall", "ინტერვალი", "间隔", "Interval", "Intervalle"),
-                isSelected = isInterval,
-                activeColor = activeColor,
-                effectiveAccent = effectiveAccent,
-                borderColor = borderColor,
-                isEInk = isEInk,
-                onClick = { onFrequencyChange("INTERVAL") },
-                modifier = Modifier.weight(1f).testTag("freq_quick_interval")
-            )
-        }
+                    3 -> onFrequencyChange("INTERVAL")
+                }
+            },
+            accentColor = effectiveAccent,
+            testTagPrefix = "freq_mode"
+        )
 
         // Unified Specific Days controls (Week | Month | Year always accessible without dropdown)
         AnimatedVisibility(visible = isSpecific) {
@@ -212,29 +228,48 @@ internal fun HabitBasicsFrequencySection(
                     onAddYearDay = onAddYearDay,
                     onRemoveYearDay = onRemoveYearDay,
                     activeColor = effectiveAccent,
-                    showPeriodSwitcher = false
+                    showPeriodSwitcher = false,
+                    monthSubMode = monthSubMode,
+                    onMonthSubModeChange = onMonthSubModeChange,
+                    selectedMonthWeekdayRules = selectedMonthWeekdayRules,
+                    onToggleMonthWeekdayRule = onToggleMonthWeekdayRule,
+                    weekInterval = weekInterval,
+                    onWeekIntervalChange = onWeekIntervalChange,
+                    yearSubMode = yearSubMode,
+                    onYearSubModeChange = onYearSubModeChange,
+                    selectedYearRelativeRules = selectedYearRelativeRules,
+                    onAddYearRelativeRule = onAddYearRelativeRule,
+                    onRemoveYearRelativeRule = onRemoveYearRelativeRule,
+                    monthInterval = packageCState?.monthInterval ?: 1,
+                    onMonthIntervalChange = { packageCState?.monthInterval = it.coerceIn(1, 24) },
+                    carryOverEnabled = packageCState?.carryOverEnabled ?: false,
+                    onCarryOverEnabledChange = { packageCState?.carryOverEnabled = it },
+                    onShowInfoDialog = onShowInfoDialog
                 )
             }
         }
 
-        // Unified Periodic controls (Week | Month | Year + Slider + Calculation Rhythm directly visible)
+        // Unified Periodic controls (Week | Month | Year | Custom + Target + Calculation Rhythm)
         AnimatedVisibility(visible = isPeriodic) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppSegmentedButton(
                     options = listOf(
                         tr(language, "Woche", "კვირა", "周", "Week", "Semaine"),
                         tr(language, "Monat", "თვე", "月", "Month", "Mois"),
-                        tr(language, "Jahr", "წელი", "年", "Year", "Année")
+                        tr(language, "Jahr", "წელი", "年", "Year", "Année"),
+                        com.example.data.HabitSchedulePackageCHelper.formatCustomTimesTitle(language)
                     ),
                     selectedIndex = when (periodType) {
                         "MONTH" -> 1
                         "YEAR" -> 2
+                        "CUSTOM" -> 3
                         else -> 0
                     },
                     onOptionSelected = { idx ->
                         val chosen = when (idx) {
                             1 -> "MONTH"
                             2 -> "YEAR"
+                            3 -> "CUSTOM"
                             else -> "WEEK"
                         }
                         onPeriodTypeChange(chosen)
@@ -242,6 +277,7 @@ internal fun HabitBasicsFrequencySection(
                             when (chosen) {
                                 "MONTH" -> "TIMES_MONTHLY"
                                 "YEAR" -> "TIMES_YEARLY"
+                                "CUSTOM" -> com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM
                                 else -> "TIMES_WEEKLY"
                             }
                         )
@@ -261,7 +297,10 @@ internal fun HabitBasicsFrequencySection(
                     onTargetDaysPerYearChange = onTargetDaysPerYearChange,
                     periodicMode = periodicMode,
                     isNegative = isNegative,
-                    activeColor = effectiveAccent
+                    activeColor = effectiveAccent,
+                    periodMultiplier = periodMultiplier,
+                    onPeriodMultiplierChange = onPeriodMultiplierChange,
+                    packageCState = packageCState
                 )
 
                 HabitPeriodicConfigSection(
@@ -274,12 +313,14 @@ internal fun HabitBasicsFrequencySection(
                     isAggregateSum = isAggregateSum,
                     onIsAggregateSumChange = onIsAggregateSumChange,
                     activeColor = effectiveAccent,
-                    onShowInfoDialog = onShowInfoDialog
+                    onShowInfoDialog = onShowInfoDialog,
+                    periodMultiplier = periodMultiplier,
+                    packageCState = packageCState
                 )
             }
         }
 
-        // Unified Interval controls (Slider + Rhythm Behavior directly visible)
+        // Unified Interval controls (Every X + Unit or Active/Rest Cycle)
         AnimatedVisibility(visible = isInterval) {
             HabitIntervalConfigSection(
                 language = language,
@@ -289,52 +330,16 @@ internal fun HabitBasicsFrequencySection(
                 onIsFlexibleIntervalChange = onIsFlexibleIntervalChange,
                 activeColor = effectiveAccent,
                 isNegative = isNegative,
-                onShowInfoDialog = onShowInfoDialog
-            )
-        }
-    }
-}
-
-@Composable
-private fun FrequencyPill(
-    label: String,
-    isSelected: Boolean,
-    activeColor: Color,
-    effectiveAccent: Color,
-    borderColor: Color,
-    isEInk: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = when {
-            isSelected && isEInk -> Color(0xFF111115)
-            isSelected -> activeColor.copy(alpha = 0.16f)
-            else -> ProgressTrack
-        },
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) effectiveAccent else borderColor
-        ),
-        modifier = modifier.height(44.dp)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = when {
-                    isSelected && isEInk -> Color.White
-                    isSelected -> activeColor
-                    else -> TextPrimary
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                onShowInfoDialog = onShowInfoDialog,
+                intervalSubMode = intervalSubMode,
+                onIntervalSubModeChange = onIntervalSubModeChange,
+                intervalUnit = intervalUnit,
+                onIntervalUnitChange = onIntervalUnitChange,
+                cycleActiveDays = cycleActiveDays,
+                onCycleActiveDaysChange = onCycleActiveDaysChange,
+                cycleRestDays = cycleRestDays,
+                onCycleRestDaysChange = onCycleRestDaysChange,
+                packageCState = packageCState
             )
         }
     }

@@ -130,6 +130,7 @@ fun ColorPaletteSelector(
                 )
             }
 
+            val palette = rememberFrequencyPalette()
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -137,13 +138,16 @@ fun ColorPaletteSelector(
                     .background(rainbowBrush)
                     .border(
                         width = if (isCustomSelected) 2.5.dp else 1.dp,
-                        color = if (isCustomSelected) Color.White else AppBorder,
+                        color = if (isCustomSelected) (if (palette.isDark) Color.White else palette.border) else palette.border,
                         shape = CircleShape
                     )
                     .clickable { showCustomPicker = true },
                 contentAlignment = Alignment.Center
             ) {
                 if (isCustomSelected) {
+                    val customCheckTint = if (currentCustomColor.red * 0.299f + currentCustomColor.green * 0.587f + currentCustomColor.blue * 0.114f > 0.62f) {
+                        Color.Black
+                    } else Color.White
                     Box(
                         modifier = Modifier
                             .size(24.dp)
@@ -154,7 +158,7 @@ fun ColorPaletteSelector(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Custom Selected",
-                            tint = Color.White,
+                            tint = customCheckTint,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -162,13 +166,13 @@ fun ColorPaletteSelector(
                     Box(
                         modifier = Modifier
                             .size(22.dp)
-                            .background(AppBg.copy(alpha = 0.5f), CircleShape),
+                            .background(palette.cardBg.copy(alpha = 0.78f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_palette),
                             contentDescription = "Custom Color Picker",
-                            tint = Color.White,
+                            tint = TextPrimary,
                             modifier = Modifier.size(14.dp)
                         )
                     }

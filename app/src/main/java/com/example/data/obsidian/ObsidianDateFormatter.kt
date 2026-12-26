@@ -130,6 +130,7 @@ object ObsidianDateFormatter {
             "fr" -> if (day == 1) "1er" else "$day"
             "zh" -> "${day}日"
             "ka" -> "$day"
+            "ru" -> "$day-е"
             else -> "$day."
         }
     }

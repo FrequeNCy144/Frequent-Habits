@@ -23,7 +23,7 @@ object EInkPreferences {
 
     fun init(context: Context) {
         if (!isInitialized) {
-            val p1 = getPrefs(context).getBoolean(KEY_EINK_MODE, false)
+            val p1 = try { getPrefs(context).getBoolean(KEY_EINK_MODE, false) } catch (_: Throwable) { false }
             val p2 = try { context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE).getBoolean(KEY_EINK_MODE, false) } catch (_: Throwable) { false }
             val p3 = try { context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE).getBoolean(KEY_EINK_MODE, false) } catch (_: Throwable) { false }
             _eInkModeState.value = p1 || p2 || p3
@@ -39,7 +39,9 @@ object EInkPreferences {
     }
 
     fun setEInkModeEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_EINK_MODE, enabled).commit()
+        try {
+            getPrefs(context).edit().putBoolean(KEY_EINK_MODE, enabled).commit()
+        } catch (_: Throwable) {}
         try {
             context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
                 .edit()

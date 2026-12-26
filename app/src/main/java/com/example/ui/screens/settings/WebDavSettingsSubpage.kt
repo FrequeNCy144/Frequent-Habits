@@ -5,10 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -32,11 +31,13 @@ import java.util.*
 
 fun LazyListScope.webDavSettingsSubpage(
     lang: String,
+    accentColor: Color = PrimaryViolet,
     onSaved: () -> Unit
 ) {
     item {
         WebDavSettingsSubpageContent(
             lang = lang,
+            accentColor = accentColor,
             onSaved = onSaved
         )
     }
@@ -45,13 +46,18 @@ fun LazyListScope.webDavSettingsSubpage(
 @Composable
 private fun WebDavSettingsSubpageContent(
     lang: String,
+    accentColor: Color = PrimaryViolet,
     onSaved: () -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val iconTint = palette.accentLuminous
+    val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val emeraldEInk = Color(0xFF047857)
     val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
 
     var isConfigured by remember { mutableStateOf(WebDavSyncPreferences.isConfigured(context)) }
     var lastSyncTimestamp by remember { mutableStateOf(WebDavSyncPreferences.getLastSyncTimestamp(context)) }
@@ -79,13 +85,7 @@ private fun WebDavSettingsSubpageContent(
     var detailedTestLog by remember { mutableStateOf<String?>(null) }
     var showQrScanner by remember { mutableStateOf(false) }
 
-    val switchColors = SwitchDefaults.colors(
-        checkedThumbColor = Color.White,
-        checkedTrackColor = PrimaryViolet,
-        uncheckedThumbColor = TextSecondary,
-        uncheckedTrackColor = ProgressTrack,
-        uncheckedBorderColor = AppBorder
-    )
+    val switchColors = frequencySwitchColors(effectiveAccent)
 
     fun refreshSyncState() {
         isConfigured = WebDavSyncPreferences.isConfigured(context)
@@ -116,12 +116,13 @@ private fun WebDavSettingsSubpageContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Card 1: Status & Manueller Sync
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -137,21 +138,40 @@ private fun WebDavSettingsSubpageContent(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.CloudSync, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
+                        Icon(
+                            imageVector = Icons.Default.CloudSync,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Text(
                             text = tr(lang, "Synchronisations-Status", "სინქრონიზაციის სტატუსი", "同步状态", "Sync Status", "Statut de synchronisation"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Surface(
-                        color = if (isConfigured) SuccessGreen.copy(alpha = 0.15f) else ProgressTrack,
-                        shape = RoundedCornerShape(8.dp)
+                        color = if (isConfigured) palette.successBg else palette.elevatedBg,
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isConfigured && isEInk -> emeraldEInk
+                                isConfigured -> SuccessGreen.copy(alpha = 0.45f)
+                                else -> palette.border
+                            }
+                        ),
+                        shape = FrequencyShapes.ChipShape
                     ) {
                         Text(
                             text = if (isConfigured) tr(lang, "Aktiv", "აქტიური", "已启用", "Active", "Actif") else tr(lang, "Inaktiv", "არააქტიური", "未启用", "Inactive", "Inactif"),
-                            color = if (isConfigured) SuccessGreen else TextSecondary,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            color = when {
+                                isConfigured && isEInk -> emeraldEInk
+                                isConfigured -> SuccessGreen
+                                else -> palette.mutedMeta
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -161,31 +181,49 @@ private fun WebDavSettingsSubpageContent(
 
                 if (isConfigured) {
                     val lastSyncFormatted = if (lastSyncTimestamp > 0) {
-                        SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.getDefault()).format(Date(lastSyncTimestamp))
+                        val loc = when (lang) {
+                            "de" -> Locale.GERMANY
+                            "fr" -> Locale.FRANCE
+                            "zh" -> Locale.SIMPLIFIED_CHINESE
+                            "ru" -> Locale.forLanguageTag("ru")
+                            else -> Locale.US
+                        }
+                        SimpleDateFormat("dd.MM.yyyy, HH:mm", loc).format(Date(lastSyncTimestamp))
                     } else {
                         tr(lang, "Noch nie", "არასდროს", "从未", "Never", "Jamais")
                     }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = tr(lang, "Zuletzt synchronisiert: $lastSyncFormatted", "ბოლო სინქრონიზაცია: $lastSyncFormatted", "上次同步：$lastSyncFormatted", "Last synced: $lastSyncFormatted", "Dernière synchro : $lastSyncFormatted"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                         if (lastSyncStatus.isNotEmpty()) {
+                            val isOk = lastSyncStatus.contains("Erfolgreich", ignoreCase = true) ||
+                                lastSyncStatus.contains("OK", ignoreCase = true) ||
+                                lastSyncStatus.contains("Success", ignoreCase = true) ||
+                                lastSyncStatus.contains("Успеш", ignoreCase = true)
                             Text(
                                 text = lastSyncStatus,
+                                fontFamily = FrequencyBodyFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (lastSyncStatus.contains("Erfolgreich", ignoreCase = true) || lastSyncStatus.contains("OK", ignoreCase = true) || lastSyncStatus.contains("Success", ignoreCase = true)) SuccessGreen else FailedRed
+                                color = when {
+                                    isOk && isEInk -> emeraldEInk
+                                    isOk -> SuccessGreen
+                                    else -> FailedRed
+                                }
                             )
                         }
                     }
 
-                    Button(
+                    FrequencyPrimaryButton(
+                        text = tr(lang, "Jetzt syncen", "სინქრონიზაცია", "立即同步", "Sync now", "Synchroniser"),
                         onClick = {
                             if (!WebDavSyncManager.isNetworkAvailable(context)) {
                                 Toast.makeText(context, tr(lang, "Offline: Keine Internetverbindung vorhanden.", "ოფლაინ: ინტერნეტი არ არის", "离线：无网络连接。", "Offline: No internet connection.", "Hors ligne : Aucune connexion."), Toast.LENGTH_SHORT).show()
-                                return@Button
+                                return@FrequencyPrimaryButton
                             }
                             coroutineScope.launch {
                                 val res = WebDavSyncManager.sync(context, force = true)
@@ -204,46 +242,45 @@ private fun WebDavSettingsSubpageContent(
                             }
                         },
                         enabled = !isSyncing,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("sync_now_button")
-                    ) {
-                        if (isSyncing) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                        } else {
-                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(tr(lang, "Jetzt syncen", "სინქრონიზაცია", "立即同步", "Sync now", "Synchroniser"), color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
+                        isLoading = isSyncing,
+                        iconVector = Icons.Default.Sync,
+                        accentColor = accentColor,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "sync_now_button"
+                    )
 
                     if (lastErrorLog.isNotBlank()) {
-                        TextButton(
+                        val errorTint = FailedRed
+                        FrequencyTextButton(
+                            text = tr(lang, "Fehlerprotokoll anzeigen / kopieren", "შეცდომის ლოგი", "查看错误日志", "View / Copy error log", "Journal d'erreurs"),
                             onClick = { errorLogToShow = lastErrorLog },
-                            modifier = Modifier.fillMaxWidth().testTag("view_error_log_button")
-                        ) {
-                            Icon(Icons.Default.BugReport, contentDescription = null, tint = FailedRed, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr(lang, "Fehlerprotokoll anzeigen / kopieren", "შეცდომის ლოგი", "查看错误日志", "View / Copy error log", "Journal d'erreurs"), color = FailedRed, style = MaterialTheme.typography.labelMedium)
-                        }
+                            accentColor = accentColor,
+                            color = errorTint,
+                            iconVector = Icons.Default.BugReport,
+                            fontSize = 12.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "view_error_log_button"
+                        )
                     }
                 } else {
                     Text(
                         text = tr(lang, "Richte unten deinen Server ein, um die WebDAV-Synchronisation zu aktivieren.", "შეიყვანეთ სერვერის მონაცემები ქვემოთ სინქრონიზაციის ჩასართავად.", "在下方填写服务器信息以启用 WebDAV 同步。", "Enter your server details below to enable WebDAV sync.", "Saisissez vos informations ci-dessous pour activer WebDAV."),
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = palette.mutedMeta
                     )
                 }
             }
         }
 
         // Card 2: Server-Verbindung & Test
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -261,7 +298,8 @@ private fun WebDavSettingsSubpageContent(
                     onPasswordChange = { password = it; testStatusMessage = null },
                     showPassword = showPassword,
                     onToggleShowPassword = { showPassword = !showPassword },
-                    onOpenQrScanner = { showQrScanner = true }
+                    onOpenQrScanner = { showQrScanner = true },
+                    accentColor = accentColor
                 )
 
                 Row(
@@ -269,11 +307,12 @@ private fun WebDavSettingsSubpageContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(lang, "Verbindung testen", "ტესტირება", "测试连接", "Test connection", "Tester"),
                         onClick = {
                             if (serverUrl.isBlank()) {
                                 testStatusMessage = tr(lang, "Bitte Server-URL eingeben", "შეიყვანეთ URL", "请输入服务器 URL", "Please enter server URL", "Entrez l'URL")
-                                return@OutlinedButton
+                                return@FrequencySecondaryButton
                             }
                             isTestingConnection = true
                             testStatusMessage = null
@@ -283,45 +322,66 @@ private fun WebDavSettingsSubpageContent(
                                     isTestingConnection = false
                                     when (res) {
                                         is SyncResult.Success -> { testStatusMessage = "✓ ${res.message}"; detailedTestLog = null }
-                                        is SyncResult.AuthError -> { testStatusMessage = "✗ Anmeldefehler (HTTP 401/403)"; detailedTestLog = "URL: $resolvedUrl\nBenutzer: $username\n${res.message}" }
-                                        is SyncResult.NetworkError -> { testStatusMessage = "✗ ${res.message}"; detailedTestLog = "URL: $resolvedUrl\nFehler: ${res.message}" }
+                                        is SyncResult.AuthError -> {
+                                            val msg = when (lang) {
+                                                "de" -> "✗ Anmeldefehler (HTTP 401/403)"
+                                                "fr" -> "✗ Erreur d'authentification (HTTP 401/403)"
+                                                "ka" -> "✗ ავტორიზაციის შეცდომა (HTTP 401/403)"
+                                                "zh" -> "✗ 认证失败 (HTTP 401/403)"
+                                                "ru" -> "✗ Ошибка авторизации (HTTP 401/403)"
+                                                else -> "✗ Auth error (HTTP 401/403)"
+                                            }
+                                            testStatusMessage = msg
+                                            detailedTestLog = "URL: $resolvedUrl\nUser: $username\n${res.message}"
+                                        }
+                                        is SyncResult.NetworkError -> { testStatusMessage = "✗ ${res.message}"; detailedTestLog = "URL: $resolvedUrl\n${res.message}" }
                                         is SyncResult.ServerError -> { testStatusMessage = "✗ HTTP ${res.code}: ${res.message}"; detailedTestLog = "URL: $resolvedUrl\nHTTP ${res.code}: ${res.message}" }
-                                        else -> { testStatusMessage = "✗ Verbindung fehlgeschlagen"; detailedTestLog = "URL: $resolvedUrl\nErgebnis: $res" }
+                                        else -> {
+                                            val msg = when (lang) {
+                                                "de" -> "✗ Verbindung fehlgeschlagen"
+                                                "fr" -> "✗ Échec de la connexion"
+                                                "ka" -> "✗ კავშირი ვერ შედგა"
+                                                "zh" -> "✗ 连接失败"
+                                                "ru" -> "✗ Ошибка подключения"
+                                                else -> "✗ Connection failed"
+                                            }
+                                            testStatusMessage = msg
+                                            detailedTestLog = "URL: $resolvedUrl\n$res"
+                                        }
                                     }
                                 }
                             }
                         },
                         enabled = !isTestingConnection,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, borderColor),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        modifier = Modifier.testTag("test_connection_button")
-                    ) {
-                        if (isTestingConnection) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = PrimaryViolet)
-                        } else {
-                            Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp), tint = PrimaryViolet)
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr(lang, "Verbindung testen", "ტესტირება", "测试连接", "Test connection", "Tester"), color = TextPrimary)
-                    }
+                        isLoading = isTestingConnection,
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.NetworkCheck,
+                        iconTint = iconTint,
+                        testTag = "test_connection_button"
+                    )
 
                     if (testStatusMessage != null) {
                         Text(
                             text = testStatusMessage!!,
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (testStatusMessage!!.startsWith("✓")) SuccessGreen else FailedRed,
+                            color = when {
+                                testStatusMessage!!.startsWith("✓") && isEInk -> emeraldEInk
+                                testStatusMessage!!.startsWith("✓") -> SuccessGreen
+                                else -> FailedRed
+                            },
                             modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp)
                         )
                     }
                 }
 
                 if (detailedTestLog != null) {
+                    val diagTint = FailedRed
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = FailedRed.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, FailedRed.copy(alpha = 0.35f)),
+                        shape = FrequencyShapes.ControlShape,
+                        color = palette.failedBg,
+                        border = BorderStroke(strokeWidth, if (isEInk) FailedRed.copy(alpha = 0.72f) else FailedRed.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth().testTag("webdav_diagnostic_error_card")
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -330,16 +390,34 @@ private fun WebDavSettingsSubpageContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(tr(lang, "Fehler-Diagnose:", "დიაგნოსტიკა:", "诊断信息：", "Diagnostic Details:", "Diagnostic :"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = FailedRed)
-                                TextButton(onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("WebDAV Error Log", detailedTestLog))
-                                    Toast.makeText(context, tr(lang, "Kopiert!", "კოპირებულია!", "已复制！", "Copied!", "Copié !"), Toast.LENGTH_SHORT).show()
-                                }) {
-                                    Text(tr(lang, "Kopieren", "კოპირება", "复制", "Copy", "Copier"), color = FailedRed, fontSize = 11.sp)
-                                }
+                                Text(
+                                    text = tr(lang, "Fehler-Diagnose:", "დიაგნოსტიკა:", "诊断信息：", "Diagnostic Details:", "Diagnostic :"),
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = diagTint
+                                )
+                                FrequencyTextButton(
+                                    text = tr(lang, "Kopieren", "კოპირება", "复制", "Copy", "Copier"),
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("WebDAV Error Log", detailedTestLog))
+                                        Toast.makeText(context, tr(lang, "Kopiert!", "კოპირებულია!", "已复制！", "Copied!", "Copié !"), Toast.LENGTH_SHORT).show()
+                                    },
+                                    accentColor = accentColor,
+                                    color = diagTint,
+                                    fontSize = 11.sp,
+                                    minHeight = 36.dp,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                )
                             }
-                            Text(text = detailedTestLog!!, style = MaterialTheme.typography.bodySmall, color = TextPrimary, fontSize = 12.sp)
+                            Text(
+                                text = detailedTestLog!!,
+                                fontFamily = FrequencyBodyFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 }
@@ -347,12 +425,13 @@ private fun WebDavSettingsSubpageContent(
         }
 
         // Card 3: Hintergrund-Automatisierung & Speichern
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -374,10 +453,12 @@ private fun WebDavSettingsSubpageContent(
                     onScheduledSyncEnabledChange = { scheduledSyncEnabled = it },
                     scheduledSyncTimes = scheduledSyncTimes,
                     onScheduledSyncTimesChange = { scheduledSyncTimes = it },
-                    switchColors = switchColors
+                    switchColors = switchColors,
+                    accentColor = accentColor
                 )
 
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(lang, "Einstellungen speichern", "პარამეტრების შენახვა", "保存设置", "Save Settings", "Enregistrer"),
                     onClick = {
                         resolveEndpointInBackground { resolvedUrl ->
                             WebDavSyncPreferences.setServerUrl(context, resolvedUrl)
@@ -398,23 +479,26 @@ private fun WebDavSettingsSubpageContent(
                             onSaved()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("save_webdav_config_button")
-                ) {
-                    Text(tr(lang, "Einstellungen speichern", "პარამეტრების შენახვა", "保存设置", "Save Settings", "Enregistrer"), color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                    accentColor = accentColor,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "save_webdav_config_button"
+                )
             }
         }
     }
 
     if (errorLogToShow != null) {
-        SyncErrorDialog(errorLog = errorLogToShow!!, onDismiss = { errorLogToShow = null })
+        SyncErrorDialog(
+            errorLog = errorLogToShow!!,
+            accentColor = accentColor,
+            onDismiss = { errorLogToShow = null }
+        )
     }
 
     if (showQrScanner) {
         WebDavQrScannerDialog(
             lang = lang,
+            accentColor = accentColor,
             onQrScanned = { scannedRaw ->
                 showQrScanner = false
                 val parsed = WebDavQrParser.parse(scannedRaw)

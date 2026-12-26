@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Single-tongue habit streak flame with crisp teardrop cutout -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12.3,2.3C12.3,2.3 11.4,5.6 9.1,7.9C6.8,10.2 5.4,12.3 5.4,15.1C5.4,18.9 8.35,21.6 12,21.6C15.65,21.6 18.6,18.9 18.6,15.1C18.6,12.9 17.7,11.1 16.5,9.7C16.2,11.0 15.3,11.8 14.4,11.8C15.3,9.2 14.5,5.1 12.3,2.3ZM12,13.2C13.3,14.5 14.1,15.6 14.1,16.8C14.1,18.0 13.15,18.9 12,18.9C10.85,18.9 9.9,18.0 9.9,16.8C9.9,15.6 10.7,14.5 12,13.2Z" />
+</vector>

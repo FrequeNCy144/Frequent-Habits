@@ -50,6 +50,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="com.example.widget.HabitWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name="com.example.HabitWidgetProvider"
             android:exported="true">

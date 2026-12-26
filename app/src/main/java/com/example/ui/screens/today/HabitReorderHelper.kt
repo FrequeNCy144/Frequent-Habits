@@ -36,7 +36,40 @@ object HabitReorderHelper {
         val temp = mutable[indexA]
         mutable[indexA] = mutable[indexB]
         mutable[indexB] = temp
-        return mutable
+        return withSequentialSortOrders(mutable)
+    }
+
+    fun withSequentialSortOrders(list: List<HabitUiItem>): List<HabitUiItem> {
+        return list.mapIndexed { idx, uiItem ->
+            if (uiItem.habit.sortOrder == idx) uiItem else uiItem.copy(habit = uiItem.habit.copy(sortOrder = idx))
+        }
+    }
+
+    /**
+     * Moves a dragged habit up or down by one or more whole reorder steps according to accumulated
+     * drag delta, jumping cleanly over FolderBlocks and stacked groups without ever splitting them.
+     */
+    fun moveHabitByDragDelta(
+        currentList: List<HabitUiItem>,
+        habitId: Int,
+        accumulatedDeltaY: Float,
+        stepThresholdPx: Float = 72f
+    ): Pair<List<HabitUiItem>, Float> {
+        var list = currentList
+        var remainingDelta = accumulatedDeltaY
+        while (remainingDelta <= -stepThresholdPx) {
+            val moved = moveHabitInList(list, habitId, moveUp = true)
+            if (moved == list) break
+            list = moved
+            remainingDelta += stepThresholdPx
+        }
+        while (remainingDelta >= stepThresholdPx) {
+            val moved = moveHabitInList(list, habitId, moveUp = false)
+            if (moved == list) break
+            list = moved
+            remainingDelta -= stepThresholdPx
+        }
+        return list to remainingDelta
     }
 
     /**
@@ -72,7 +105,7 @@ object HabitReorderHelper {
                     mutableList[idxA] = mutableList[idxB]
                     mutableList[idxB] = temp
                 }
-                return mutableList
+                return withSequentialSortOrders(mutableList)
             }
             return currentList
         }
@@ -155,7 +188,7 @@ object HabitReorderHelper {
                     }
                 }
             }
-            return flattenedList
+            return withSequentialSortOrders(flattenedList)
         }
 
         return currentList
@@ -338,7 +371,7 @@ object HabitReorderHelper {
                     }
                 }
             }
-            return flattenedList
+            return withSequentialSortOrders(flattenedList)
         }
 
         return currentList

@@ -18,10 +18,17 @@ class ObsidianEveningSyncWorker(
             return Result.success()
         }
 
+        val appPrefs = applicationContext.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+        val settingsPrefs = applicationContext.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+        val lang = appPrefs.getString("language", null)
+            ?: settingsPrefs.getString("language", "en")
+            ?: "en"
+
         // Write the daily review for today
         val result = ObsidianDailyNotesManager.syncDate(
             applicationContext,
-            com.example.data.EffectiveDateHelper.today(applicationContext)
+            com.example.data.EffectiveDateHelper.today(applicationContext),
+            lang
         )
         return when (result) {
             is ObsidianSyncResult.Success -> Result.success()

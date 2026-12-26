@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,12 +39,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tr
-import com.example.ui.theme.AppBorder
-import com.example.ui.theme.LocalEInkMode
+import com.example.ui.theme.FrequencyBodyFontFamily
+import com.example.ui.theme.FrequencyDisplayFontFamily
+import com.example.ui.theme.FrequencySecondaryButton
+import com.example.ui.theme.FrequencyShapes
 import com.example.ui.theme.PrimaryViolet
-import com.example.ui.theme.ProgressTrack
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.rememberFrequencyPalette
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -55,11 +56,14 @@ fun WebDavScheduledTimesSection(
     onEnabledChange: (Boolean) -> Unit,
     times: List<Pair<Int, Int>>,
     onTimesChange: (List<Pair<Int, Int>>) -> Unit,
-    switchColors: SwitchColors
+    switchColors: SwitchColors,
+    accentColor: Color = PrimaryViolet
 ) {
     val context = LocalContext.current
-    val isEInk = LocalEInkMode.current
-    val borderCol = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val iconTint = palette.accentLuminous
+    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -77,8 +81,9 @@ fun WebDavScheduledTimesSection(
                         "Fixed sync times",
                         "Heures de synchro fixes"
                     ),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Text(
@@ -90,8 +95,9 @@ fun WebDavScheduledTimesSection(
                         "Syncs daily at fixed times (catches up automatically if sleeping or offline).",
                         "Synchronise chaque jour à heure fixe (rattrapage auto si hors ligne)."
                     ),
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.mutedMeta
                 )
             }
             Switch(
@@ -111,9 +117,9 @@ fun WebDavScheduledTimesSection(
                 times.forEach { (hour, minute) ->
                     val label = String.format(Locale.US, "%02d:%02d", hour, minute)
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isEInk) Color.White else ProgressTrack,
-                        border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.55f))
+                        shape = FrequencyShapes.ChipShape,
+                        color = palette.elevatedBg,
+                        border = BorderStroke(strokeWidth, palette.border)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -122,12 +128,13 @@ fun WebDavScheduledTimesSection(
                             Icon(
                                 imageVector = Icons.Default.Schedule,
                                 contentDescription = null,
-                                tint = PrimaryViolet,
+                                tint = iconTint,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = label,
+                                fontFamily = FrequencyDisplayFontFamily,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
@@ -159,7 +166,7 @@ fun WebDavScheduledTimesSection(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = tr(lang, "Entfernen", "წაშლა", "移除", "Remove", "Supprimer"),
-                                    tint = TextSecondary,
+                                    tint = TextPrimary.copy(alpha = 0.85f),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -167,7 +174,8 @@ fun WebDavScheduledTimesSection(
                     }
                 }
 
-                OutlinedButton(
+                FrequencySecondaryButton(
+                    text = tr(lang, "Uhrzeit hinzufügen", "დროის დამატება", "添加时间", "Add time", "Ajouter heure"),
                     onClick = {
                         val defaultHour = if (times.none { it.first == 12 }) 12 else 18
                         TimePickerDialog(
@@ -183,26 +191,12 @@ fun WebDavScheduledTimesSection(
                             DateFormat.is24HourFormat(context)
                         ).show()
                     },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, borderCol),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("add_scheduled_sync_time_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        tint = PrimaryViolet,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = tr(lang, "Uhrzeit hinzufügen", "დროის დამატება", "添加时间", "Add time", "Ajouter heure"),
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Add,
+                    iconTint = iconTint,
+                    fontSize = 13.sp,
+                    testTag = "add_scheduled_sync_time_button"
+                )
             }
 
             if (times.isEmpty()) {
@@ -215,8 +209,9 @@ fun WebDavScheduledTimesSection(
                         "Add at least one time to activate the daily schedule.",
                         "Ajoutez au moins une heure pour activer la planification."
                     ),
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = palette.mutedMeta,
                     fontSize = 12.sp
                 )
             }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -16,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,12 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.AudioSoundscapeManager
 import com.example.FocusTimerManager
 import com.example.tr
-import com.example.ui.theme.AppBorder
-import com.example.ui.theme.AppCard
-import com.example.ui.theme.PrimaryViolet
-import com.example.ui.theme.ProgressTrack
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.*
 import com.frequent.habits.R
 import java.io.File
 
@@ -41,8 +37,19 @@ fun WidgetTimerAudioPicker(
     selectedAudioFile: File?,
     onSelectAudio: (File?) -> Unit,
     onLaunchAudioPicker: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentColor: Color = PrimaryViolet
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = if (isEInk) Color.Black else palette.accent
+    val iconTint = if (isEInk) TextPrimary else palette.accentLuminous
+    val onAccentFg = when {
+        isEInk -> Color.White
+        effectiveAccent.luminance() > 0.58f -> Color.Black
+        else -> Color.White
+    }
+    val selectedRim = if (isEInk) Color.Black else lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
     var isAudioDropdownOpen by remember { mutableStateOf(false) }
 
     Column(
@@ -50,20 +57,23 @@ fun WidgetTimerAudioPicker(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = tr(language, "Hintergrund-Audio", "ფონური აუდიო", "背景白噪音", "Background Audio"),
+            text = tr(language, "Hintergrund-Audio", "ფონური აუდიო", "背景白噪音", "Background Audio", "Audio d'ambiance"),
+            fontFamily = FrequencyDisplayFontFamily,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             ),
-            color = TextSecondary
+            color = palette.mutedMeta
         )
 
-        // Active Selected Audio Card
         if (selectedAudioFile != null) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF1E1A33),
-                border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.7f)),
+                shape = FrequencyShapes.ControlShape,
+                color = palette.elevatedBg,
+                border = BorderStroke(
+                    if (isEInk) 1.5.dp else 1.dp,
+                    if (isEInk) palette.border else effectiveAccent.copy(alpha = 0.55f)
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -75,26 +85,28 @@ fun WidgetTimerAudioPicker(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_volume_up),
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = selectedAudioFile.nameWithoutExtension,
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = tr(language, "Aktiver Timer-Sound", "აქტიური ტაიმერის ხმა", "当前计时器背景音", "Active Timer Sound"),
+                            text = tr(language, "Aktiver Timer-Sound", "აქტიური ტაიმერის ხმა", "当前计时器背景音", "Active Timer Sound", "Son du minuteur actif"),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 11.sp
                             ),
-                            color = TextSecondary
+                            color = palette.mutedMeta
                         )
                     }
                     IconButton(
@@ -103,12 +115,12 @@ fun WidgetTimerAudioPicker(
                             AudioSoundscapeManager.setLastSelectedAudio(context, "")
                             FocusTimerManager.updateAudio(context, null)
                         },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Remove audio",
-                            tint = Color(0xFFEF5350),
+                            tint = if (isEInk) TextPrimary else FailedRed,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -116,19 +128,17 @@ fun WidgetTimerAudioPicker(
             }
         }
 
-        // Search & Add Sound Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Search Dropdown trigger box
             Box(modifier = Modifier.weight(1f)) {
                 Surface(
                     onClick = { isAudioDropdownOpen = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = ProgressTrack,
-                    border = BorderStroke(1.dp, AppBorder),
+                    shape = FrequencyShapes.ControlShape,
+                    color = palette.elevatedBg,
+                    border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, palette.border),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -148,14 +158,15 @@ fun WidgetTimerAudioPicker(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = null,
-                                tint = TextSecondary,
+                                tint = TextPrimary.copy(alpha = 0.80f),
                                 modifier = Modifier.size(18.dp)
                             )
                             val audioDisplayName = selectedAudioFile?.nameWithoutExtension
                             Text(
-                                text = audioDisplayName ?: tr(language, "Sound suchen...", "ხმის ძებნა...", "搜索背景音...", "Search sound..."),
+                                text = audioDisplayName ?: tr(language, "Sound suchen...", "ხმის ძებნა...", "搜索背景音...", "Search sound...", "Chercher un son..."),
+                                fontFamily = FrequencyBodyFontFamily,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
+                                color = if (audioDisplayName != null) TextPrimary else TextPrimary.copy(alpha = 0.75f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -163,7 +174,7 @@ fun WidgetTimerAudioPicker(
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
                             contentDescription = null,
-                            tint = TextSecondary,
+                            tint = TextPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -173,15 +184,23 @@ fun WidgetTimerAudioPicker(
                     expanded = isAudioDropdownOpen,
                     onDismissRequest = { isAudioDropdownOpen = false },
                     modifier = Modifier
-                        .background(AppCard)
-                        .border(1.dp, AppBorder, RoundedCornerShape(8.dp))
+                        .background(palette.cardBg)
+                        .border(if (isEInk) 1.5.dp else 1.dp, palette.border, FrequencyShapes.ControlShape)
                 ) {
                     if (importedAudios.isEmpty()) {
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    text = tr(language, "Keine Sounds importiert (+ tippen)", "No sounds imported (tap +)"),
-                                    color = TextSecondary,
+                                    text = tr(
+                                        language,
+                                        "Keine Sounds importiert (+ tippen)",
+                                        "ხმები არ არის (დააჭირეთ +)",
+                                        "暂无导入声音（点击 + 添加）",
+                                        "No sounds imported (tap +)",
+                                        "Aucun son importé (appuyez sur +)"
+                                    ),
+                                    fontFamily = FrequencyBodyFontFamily,
+                                    color = palette.mutedMeta,
                                     fontSize = 13.sp
                                 )
                             },
@@ -196,6 +215,7 @@ fun WidgetTimerAudioPicker(
                                 text = {
                                     Text(
                                         text = file.nameWithoutExtension,
+                                        fontFamily = FrequencyDisplayFontFamily,
                                         color = TextPrimary,
                                         fontSize = 13.sp,
                                         maxLines = 1,
@@ -206,7 +226,7 @@ fun WidgetTimerAudioPicker(
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_music),
                                         contentDescription = null,
-                                        tint = PrimaryViolet,
+                                        tint = iconTint,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -222,11 +242,11 @@ fun WidgetTimerAudioPicker(
                 }
             }
 
-            // Add Button (+)
             Surface(
                 onClick = onLaunchAudioPicker,
-                shape = RoundedCornerShape(12.dp),
-                color = PrimaryViolet,
+                shape = FrequencyShapes.ControlShape,
+                color = effectiveAccent,
+                border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, selectedRim),
                 modifier = Modifier.size(48.dp)
             ) {
                 Box(
@@ -236,8 +256,8 @@ fun WidgetTimerAudioPicker(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Add audio",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        tint = onAccentFg,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

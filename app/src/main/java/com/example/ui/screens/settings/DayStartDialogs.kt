@@ -1,24 +1,31 @@
 package com.example.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.tr
 import com.example.ui.DayStartChangeImpact
-import com.example.ui.theme.AppCard
+import com.example.ui.theme.FrequencyBodyFontFamily
+import com.example.ui.theme.FrequencyDialogSurface
+import com.example.ui.theme.FrequencyDisplayFontFamily
+import com.example.ui.theme.FrequencyPrimaryButton
+import com.example.ui.theme.FrequencySecondaryButton
+import com.example.ui.theme.FrequencyTextButton
+import com.example.ui.theme.PrimaryViolet
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.rememberFrequencyPalette
 import java.util.Locale
 
 @Composable
@@ -27,53 +34,59 @@ internal fun DayStartMigrationDialog(
     targetHour: Int,
     impact: DayStartChangeImpact,
     accentTint: Color,
+    accentColor: Color = PrimaryViolet,
     onDismiss: () -> Unit,
     onKeepTimeOnly: () -> Unit,
     onMoveAndApply: () -> Unit
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val keepActionTint = palette.accentLuminous
+
     val totalLogs = impact.affectedLogsAndNotesCount
     val totalHabits = impact.affectedHabitsCount
     val formattedTarget = String.format(Locale.US, "%02d:00", targetHour)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        tonalElevation = 0.dp,
-        containerColor = AppCard,
-        title = {
-            Text(
-                text = tr(
-                    language,
-                    "Einträge nach Mitternacht gefunden",
-                    "ნაპოვნია ჩანაწერები შუაღამის შემდეგ",
-                    "检测到午夜后的记录",
-                    "Entries Found After Midnight",
-                    "Entrées trouvées après minuit"
-                ),
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-        },
-        text = {
-            Text(
-                text = tr(
-                    language,
-                    "Für ${impact.oldTodayStr} gibt es bereits $totalLogs Einträge/Notizen und $totalHabits gestartete Gewohnheiten. Mit Tagesbeginn $formattedTarget Uhr wechselt 'Heute' zurück auf ${impact.newTodayStr}.\n\nMöchtest du diese Einträge auf ${impact.newTodayStr} mitnehmen?",
-                    "${impact.oldTodayStr}-ისთვის უკვე არსებობს $totalLogs ჩანაწერი და $totalHabits დაწყებული ჩვევა. დღის დასაწყისის $formattedTarget-ზე შეცვლით 'დღეს' გადაინაცვლებს ${impact.newTodayStr}-ზე.\n\nგსურთ ამ ჩანაწერების გადატანა ${impact.newTodayStr}-ზე?",
-                    "${impact.oldTodayStr} 已有 $totalLogs 条记录/笔记以及 $totalHabits 个新建习惯。将起始时间设为 $formattedTarget 后，“今天”将切回 ${impact.newTodayStr}。\n\n是否将这些记录迁移至 ${impact.newTodayStr}？",
-                    "There are already $totalLogs entries/notes and $totalHabits newly started habits on ${impact.oldTodayStr}. Setting day start to $formattedTarget moves 'Today' back to ${impact.newTodayStr}.\n\nMove these entries to ${impact.newTodayStr}?",
-                    "Il existe déjà $totalLogs entrées/notes et $totalHabits habitudes créées le ${impact.oldTodayStr}. En passant à $formattedTarget, 'Aujourd'hui' revient au ${impact.newTodayStr}.\n\nDéplacer ces entrées vers le ${impact.newTodayStr} ?"
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onMoveAndApply,
-                colors = ButtonDefaults.buttonColors(containerColor = accentTint),
-                modifier = Modifier.testTag("day_start_migrate_confirm_btn")
+    Dialog(onDismissRequest = onDismiss) {
+        FrequencyDialogSurface(
+            accentColor = accentColor,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
+                    text = tr(
+                        language,
+                        "Einträge nach Mitternacht gefunden",
+                        "ნაპოვნია ჩანაწერები შუაღამის შემდეგ",
+                        "检测到午夜后的记录",
+                        "Entries Found After Midnight",
+                        "Entrées trouvées après minuit"
+                    ),
+                    fontFamily = FrequencyDisplayFontFamily,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+
+                Text(
+                    text = tr(
+                        language,
+                        "Für ${impact.oldTodayStr} gibt es bereits $totalLogs Einträge/Notizen und $totalHabits gestartete Gewohnheiten. Mit Tagesbeginn $formattedTarget Uhr wechselt 'Heute' zurück auf ${impact.newTodayStr}.\n\nMöchtest du diese Einträge auf ${impact.newTodayStr} mitnehmen?",
+                        "${impact.oldTodayStr}-ისთვის უკვე არსებობს $totalLogs ჩანაწერი და $totalHabits დაწყებული ჩვევა. დღის დასაწყისის $formattedTarget-ზე შეცვლით 'დღეს' გადაინაცვლებს ${impact.newTodayStr}-ზე.\n\nგსურთ ამ ჩანაწერების გადატანა ${impact.newTodayStr}-ზე?",
+                        "${impact.oldTodayStr} 已有 $totalLogs 条记录/笔记以及 $totalHabits 个新建习惯。将起始时间设为 $formattedTarget 后，“今天”将切回 ${impact.newTodayStr}。\n\n是否将这些记录迁移至 ${impact.newTodayStr}？",
+                        "There are already $totalLogs entries/notes and $totalHabits newly started habits on ${impact.oldTodayStr}. Setting day start to $formattedTarget moves 'Today' back to ${impact.newTodayStr}.\n\nMove these entries to ${impact.newTodayStr}?",
+                        "Il existe déjà $totalLogs entrées/notes et $totalHabits habitudes créées le ${impact.oldTodayStr}. En passant à $formattedTarget, 'Aujourd'hui' revient au ${impact.newTodayStr}.\n\nDéplacer ces entrées vers le ${impact.newTodayStr} ?"
+                    ),
+                    fontFamily = FrequencyBodyFontFamily,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.mutedMeta
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                FrequencyPrimaryButton(
                     text = tr(
                         language,
                         "Verschieben & ändern",
@@ -82,26 +95,26 @@ internal fun DayStartMigrationDialog(
                         "Move & Change",
                         "Déplacer et appliquer"
                     ),
-                    color = Color.White
+                    onClick = onMoveAndApply,
+                    accentColor = accentColor,
+                    containerColor = accentTint,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "day_start_migrate_confirm_btn"
                 )
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("day_start_cancel_btn")
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    FrequencyTextButton(
                         text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
-                        color = TextSecondary
+                        onClick = onDismiss,
+                        accentColor = accentColor,
+                        color = palette.mutedMeta,
+                        modifier = Modifier.weight(0.9f),
+                        testTag = "day_start_cancel_btn"
                     )
-                }
-                TextButton(
-                    onClick = onKeepTimeOnly,
-                    modifier = Modifier.testTag("day_start_keep_confirm_btn")
-                ) {
-                    Text(
+                    FrequencySecondaryButton(
                         text = tr(
                             language,
                             "Nur Uhrzeit ändern",
@@ -110,12 +123,17 @@ internal fun DayStartMigrationDialog(
                             "Change Time Only",
                             "Heure uniquement"
                         ),
-                        color = accentTint
+                        onClick = onKeepTimeOnly,
+                        accentColor = accentColor,
+                        textColor = keepActionTint,
+                        minHeight = 44.dp,
+                        modifier = Modifier.weight(1.3f),
+                        testTag = "day_start_keep_confirm_btn"
                     )
                 }
             }
         }
-    )
+    }
 }
 
 internal fun dayStartInfoExplanation(language: String): String = tr(

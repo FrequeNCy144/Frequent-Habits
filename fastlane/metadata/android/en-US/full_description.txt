@@ -1,5 +1,8 @@
-✉️ A Personal Welcome
-"I built Frequent Habits after searching high and low for an app with the exact feature set I wanted. Frequent Habits has everything I always wished for: clean design, deep analytics, interactive widgets, self-hosted sync, and gamification to stay motivated!" — @FrequeNCy144
+Frequent Habits — Steady growth.
+Clean habit tracking with deep statistics, thoughtful focus tools, and open-source privacy you own.
+
+✉️ A Personal Message
+"Hey, I just wanted to welcome you personally. I'm FrequeNCy, the person behind this app. I built it after searching high and low — and testing more habit trackers than I can count — to find one that actually clicks with me. As you can probably guess, I never found one. So here we are! My goal was simple: build something that actually makes showing up easier. A lot of it comes from years of learning from books like Atomic Habits, science voices like Andrew Huberman, and even spiritual teachers. I don't know what it is — the ultra-clean design, the deep statistics, or the science-based features — but this just works for me. Maybe for you too! You still have to take the steps yourself, of course — but I'm rooting for you." — @FrequeNCy144
 
 ✨ Key Features & Highlights
 

@@ -11,5 +11,7 @@
     android:targetCellHeight="2"
     android:maxResizeWidth="800dp"
     android:maxResizeHeight="800dp"
+    android:configure="com.example.widget.HabitWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen">
 </appwidget-provider>

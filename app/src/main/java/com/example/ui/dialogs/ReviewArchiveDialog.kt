@@ -1,28 +1,32 @@
 package com.example.ui.dialogs
 
-import com.example.ui.components.*
-
-import androidx.compose.foundation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.Habit
-import com.example.data.HabitLog
-import com.example.data.calculateMonthlyReviewData
-import com.example.data.calculateYearlyReviewData
+import androidx.compose.ui.unit.sp
+import com.frequent.habits.R
+import com.example.data.*
 import com.example.tr
+import com.example.ui.components.StandardSheetDragHandle
 import com.example.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,19 +41,53 @@ fun ReviewArchiveDialog(
     onShowReviewExplanation: () -> Unit,
     onSelectReviewMonth: (Pair<Int, Int>) -> Unit,
     onSelectReviewYear: (Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    allMilestoneRewards: List<MilestoneReward> = emptyList(),
+    pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays(),
+    todayDateString: String = EffectiveDateHelper.todayString()
 ) {
     if (!showReviewArchive) return
 
-    var selectedTabIndex by remember { mutableStateOf(0) } // 0 = Monthly, 1 = Yearly
+    val palette = rememberFrequencyPalette()
+    val isEInk = palette.isEInk
+    var selectedTabIndex by remember { mutableIntStateOf(0) } // 0 = Monthly, 1 = Yearly
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val monthlyPreviews = remember(availableMonths, allHabits, allLogs, allMilestoneRewards, language, pendingWindowDays, todayDateString) {
+        availableMonths.associateWith { (y, m) ->
+            calculateMonthlyReviewData(
+                year = y,
+                month = m,
+                allHabits = allHabits,
+                allLogs = allLogs,
+                allMilestoneRewards = allMilestoneRewards,
+                language = language,
+                pendingWindowDays = pendingWindowDays,
+                todayOverrideStr = todayDateString
+            )
+        }
+    }
+
+    val yearlyPreviews = remember(availableYears, allHabits, allLogs, allMilestoneRewards, language, pendingWindowDays, todayDateString) {
+        availableYears.associateWith { y ->
+            calculateYearlyReviewData(
+                year = y,
+                allHabits = allHabits,
+                allLogs = allLogs,
+                allMilestoneRewards = allMilestoneRewards,
+                language = language,
+                pendingWindowDays = pendingWindowDays,
+                todayOverrideStr = todayDateString
+            )
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = AppCard,
+        containerColor = palette.cardBg,
         contentColor = TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = FrequencyShapes.SheetShape,
         dragHandle = { StandardSheetDragHandle() }
     ) {
         Column(
@@ -58,44 +96,85 @@ fun ReviewArchiveDialog(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
         ) {
+            // Header: Title and Explanation Info Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = tr(language, "Deine Rückblicke", "თქვენი მიმოხილვები", "你的回顾", "Your Reviews"),
-                    style = MaterialTheme.typography.titleLarge,
+                    text = tr(language, "Deine Rückblicke", "თქვენი მიმოხილვები", "你的回顾", "Your Reviews", "Tes bilans"),
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 20.sp,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+
                 IconButton(
                     onClick = onShowReviewExplanation,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("btn_review_archive_info")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Info,
-                        contentDescription = "Info",
-                        tint = PrimaryViolet,
-                        modifier = Modifier.size(20.dp)
+                        contentDescription = tr(language, "Erklärung", "განმარტება", "说明", "Info", "Explication"),
+                        tint = palette.accentLuminous,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            TimeframeSelectorPills(
-                selectedTimeframeIndex = selectedTabIndex,
-                onTimeframeSelected = { selectedTabIndex = it },
-                language = language,
-                customLabels = listOf(
-                    tr(language, "Monatlich (${availableMonths.size})", "ყოველთვიური (${availableMonths.size})", "月度回顾 (${availableMonths.size})", "Monthly (${availableMonths.size})"),
-                    tr(language, "Jährlich (${availableYears.size})", "ყოველწლიურად (${availableYears.size})", "年度回顾 (${availableYears.size})", "Yearly (${availableYears.size})")
+            // Timeframe Segmented Chips (Frequency Design System)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(FrequencyShapes.PillShape)
+                    .background(palette.elevatedBg)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val monthlyLabel = tr(
+                    language,
+                    "Monatlich (${availableMonths.size})",
+                    "ყოველთვიური (${availableMonths.size})",
+                    "月度回顾 (${availableMonths.size})",
+                    "Monthly (${availableMonths.size})",
+                    "Mensuels (${availableMonths.size})"
                 )
-            )
+                val yearlyLabel = tr(
+                    language,
+                    "Jährlich (${availableYears.size})",
+                    "ყოველწლიური (${availableYears.size})",
+                    "年度回顾 (${availableYears.size})",
+                    "Yearly (${availableYears.size})",
+                    "Annuels (${availableYears.size})"
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                ReviewTabPill(
+                    label = monthlyLabel,
+                    isSelected = selectedTabIndex == 0,
+                    onClick = { selectedTabIndex = 0 },
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    testTag = "review_tab_monthly"
+                )
 
+                ReviewTabPill(
+                    label = yearlyLabel,
+                    isSelected = selectedTabIndex == 1,
+                    onClick = { selectedTabIndex = 1 },
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    testTag = "review_tab_yearly"
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Review Cards List
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -105,150 +184,335 @@ fun ReviewArchiveDialog(
                 if (selectedTabIndex == 0) {
                     if (availableMonths.isEmpty()) {
                         item {
-                            Text(
-                                text = tr(language, "Noch keine Monatsrückblicke verfügbar.", "ყოველთვიური მიმოხილვები ჯერ არ არის ხელმისაწვდომი.", "暂无月度回顾。", "No monthly reviews available yet."),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(vertical = 16.dp)
+                            EmptyReviewNotice(
+                                text = tr(
+                                    language,
+                                    "Noch keine Monatsrückblicke verfügbar.",
+                                    "ყოველთვიური მიმოხილვები ჯერ არ არის ხელმისაწვდომი.",
+                                    "暂无月度回顾。",
+                                    "No monthly reviews available yet.",
+                                    "Aucun bilan mensuel disponible pour l'instant."
+                                ),
+                                palette = palette
                             )
                         }
                     } else {
-                        items(availableMonths) { (y, m) ->
-                            val monthLogsCount = calculateMonthlyReviewData(y, m, allHabits, allLogs, language).totalCompletions
-                            val mName = when (m) {
-                                1 -> tr(language, "Januar", "იანვარი", "1月", "January")
-                                2 -> tr(language, "Februar", "თებერვალი", "2月", "February")
-                                3 -> tr(language, "März", "მარტი", "3月", "March")
-                                4 -> tr(language, "April", "აპრილი", "4月", "April")
-                                5 -> tr(language, "Mai", "მაისი", "5月", "May")
-                                6 -> tr(language, "Juni", "ივნისი", "6月", "June")
-                                7 -> tr(language, "Juli", "ივლისი", "7月", "July")
-                                8 -> tr(language, "August", "აგვისტო", "8月", "August")
-                                9 -> tr(language, "September", "სექტემბერი", "9月", "September")
-                                10 -> tr(language, "Oktober", "ოქტომბერი", "10月", "October")
-                                11 -> tr(language, "November", "ნოემბერი", "11月", "November")
-                                12 -> tr(language, "Dezember", "დეკემბერი", "12月", "December")
-                                else -> ""
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onSelectReviewMonth(y to m)
-                                    },
-                                color = AppBg,
-                                border = BorderStroke(1.dp, AppBorder),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .background(SuccessGreen.copy(alpha = 0.15f), CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(text = "📊", style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = tr(language, "Rückblick $mName $y", "მიმოხილვა $mName $y", "$y 年 $mName 回顾", "Review $mName $y"),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = TextPrimary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "$monthLogsCount " + (tr(language, "Abschlüsse", "დასრულებები", "完成次数", "completions")),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = "Play",
-                                        tint = SuccessGreen,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
+                        items(availableMonths, key = { (y, m) -> "${y}_$m" }) { (y, m) ->
+                            val data = monthlyPreviews[y to m]
+                            val completions = data?.totalCompletions ?: 0
+                            val successRate = data?.successRate ?: 0
+                            val awardsCount = data?.unlockedAwards?.size ?: 0
+                            val mName = getMonthNameLocalized(m, language)
+
+                            MonthlyArchiveCard(
+                                year = y,
+                                month = m,
+                                monthName = mName,
+                                completions = completions,
+                                successRate = successRate,
+                                awardsCount = awardsCount,
+                                palette = palette,
+                                language = language,
+                                onClick = { onSelectReviewMonth(y to m) }
+                            )
                         }
                     }
                 } else {
                     if (availableYears.isEmpty()) {
                         item {
-                            Text(
-                                text = tr(language, "Noch keine Jahresrückblicke verfügbar.", "ჯერ არ არის ხელმისაწვდომი წლიური მიმოხილვები.", "暂无年度回顾。", "No yearly reviews available yet."),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(vertical = 16.dp)
+                            EmptyReviewNotice(
+                                text = tr(
+                                    language,
+                                    "Noch keine Jahresrückblicke verfügbar.",
+                                    "ჯერ არ არის ხელმისაწვდომი წლიური მიმოხილვები.",
+                                    "暂无年度回顾。",
+                                    "No yearly reviews available yet.",
+                                    "Aucun bilan annuel disponible pour l'instant."
+                                ),
+                                palette = palette
                             )
                         }
                     } else {
-                        items(availableYears) { y ->
-                            val yearLogsCount = calculateYearlyReviewData(y, allHabits, allLogs, language).totalCompletions
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onSelectReviewYear(y)
-                                    },
-                                color = AppBg,
-                                border = BorderStroke(1.dp, AppBorder),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .background(PrimaryViolet.copy(alpha = 0.15f), CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(text = "🎆", style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = tr(language, "Jahresrückblick $y", "$y წელი მიმოხილვა", "$y 年度回顾", "$y Year in Review"),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = TextPrimary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "$yearLogsCount " + (tr(language, "Abschlüsse", "დასრულებები", "完成次数", "completions")),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = "Play",
-                                        tint = PrimaryViolet,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
+                        items(availableYears, key = { it }) { y ->
+                            val data = yearlyPreviews[y]
+                            val completions = data?.totalCompletions ?: 0
+                            val activeDays = data?.activeDaysCount ?: 0
+                            val awardsCount = data?.unlockedAwards?.size ?: 0
+
+                            YearlyArchiveCard(
+                                year = y,
+                                completions = completions,
+                                activeDays = activeDays,
+                                awardsCount = awardsCount,
+                                palette = palette,
+                                language = language,
+                                onClick = { onSelectReviewYear(y) }
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ReviewTabPill(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    palette: FrequencyPalette,
+    modifier: Modifier = Modifier,
+    testTag: String
+) {
+    val isEInk = palette.isEInk
+    val bgColor = when {
+        isSelected && isEInk -> TextPrimary
+        isSelected -> palette.accentLuminous
+        else -> Color.Transparent
+    }
+    val textColor = when {
+        isSelected && isEInk -> Color.White
+        isSelected -> if (palette.accentLuminous.isLightColor()) Color(0xFF0F172A) else Color.White
+        else -> palette.mutedMeta
+    }
+
+    Box(
+        modifier = modifier
+            .clip(FrequencyShapes.PillShape)
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp, horizontal = 12.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontFamily = FrequencyDisplayFontFamily,
+            fontSize = 13.5.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun MonthlyArchiveCard(
+    year: Int,
+    month: Int,
+    monthName: String,
+    completions: Int,
+    successRate: Int,
+    awardsCount: Int,
+    palette: FrequencyPalette,
+    language: String,
+    onClick: () -> Unit
+) {
+    val isEInk = palette.isEInk
+    val accentTint = if (isEInk) TextPrimary else Color(0xFF059669)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape,
+                accentTint = accentTint,
+                tintStrength = 0.04f
+            )
+            .clip(FrequencyShapes.CardShape)
+            .clickable(onClick = onClick)
+            .testTag("review_archive_month_${year}_$month")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                // Icon Box
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isEInk) AppCard else accentTint.copy(alpha = 0.15f))
+                        .border(1.dp, if (isEInk) Color(0xFF111115) else accentTint.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_analytics),
+                        contentDescription = null,
+                        tint = accentTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = tr(
+                            language,
+                            "Rückblick $monthName $year",
+                            "მიმოხილვა $monthName $year",
+                            "$year 年 $monthName 回顾",
+                            "Review $monthName $year",
+                            "Bilan $monthName $year"
+                        ),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "$completions ${tr(language, "Abschlüsse", "დასრულება", "完成", "completions", "accomplis")} • $successRate% ${tr(language, "Quote", "წილი", "成功率", "rate", "taux")}",
+                            fontFamily = FrequencyBodyFontFamily,
+                            fontSize = 12.sp,
+                            color = palette.mutedMeta
+                        )
+                    }
+                }
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = tr(language, "Öffnen", "გახსნა", "打开", "Open", "Ouvrir"),
+                tint = palette.mutedMeta,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun YearlyArchiveCard(
+    year: Int,
+    completions: Int,
+    activeDays: Int,
+    awardsCount: Int,
+    palette: FrequencyPalette,
+    language: String,
+    onClick: () -> Unit
+) {
+    val isEInk = palette.isEInk
+    val accentTint = if (isEInk) TextPrimary else Color(0xFF7C3AED)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape,
+                accentTint = accentTint,
+                tintStrength = 0.05f
+            )
+            .clip(FrequencyShapes.CardShape)
+            .clickable(onClick = onClick)
+            .testTag("review_archive_year_$year")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                // Icon Box
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isEInk) AppCard else accentTint.copy(alpha = 0.15f))
+                        .border(1.dp, if (isEInk) Color(0xFF111115) else accentTint.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_sparkle),
+                        contentDescription = null,
+                        tint = accentTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = tr(
+                            language,
+                            "Jahresrückblick $year",
+                            "$year წლის მიმოხილვა",
+                            "$year 年度回顾",
+                            "$year Year in Review",
+                            "Bilan annuel $year"
+                        ),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "$completions ${tr(language, "Abschlüsse", "დასრულება", "完成", "completions", "accomplis")} • $activeDays ${tr(language, "aktive Tage", "აქტიური დღე", "活跃天", "active days", "jours actifs")}",
+                            fontFamily = FrequencyBodyFontFamily,
+                            fontSize = 12.sp,
+                            color = palette.mutedMeta
+                        )
+                    }
+                }
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = tr(language, "Öffnen", "გახსნა", "打开", "Open", "Ouvrir"),
+                tint = palette.mutedMeta,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyReviewNotice(
+    text: String,
+    palette: FrequencyPalette
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp)
+            .frequencyCardSurface(palette = palette, shape = FrequencyShapes.CardShape)
+            .padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontFamily = FrequencyBodyFontFamily,
+            fontSize = 13.sp,
+            color = palette.mutedMeta
+        )
+    }
+}
+
+private fun Color.isLightColor(): Boolean {
+    val luminance = 0.299 * red + 0.587 * green + 0.114 * blue
+    return luminance > 0.60
 }

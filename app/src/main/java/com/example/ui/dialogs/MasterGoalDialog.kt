@@ -7,14 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -32,14 +32,23 @@ fun MasterGoalDialog(
     totalAchievedValue: Float,
     rewardTitle: String? = null,
     language: String,
+    accentColor: Color = PrimaryViolet,
     onDismiss: () -> Unit,
     onConfirmMastered: (reflectionNote: String, claimReward: Boolean) -> Unit
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
     val habitColor = HabitIconMapping.getColor(habit.color)
+    val displayHabitColor = when {
+        !isEInk -> habitColor
+        habitColor.luminance() > 0.62f -> Color(0xFFD97706)
+        else -> lerp(habitColor, Color(0xFF0F172A), 0.18f)
+    }
+    val effectiveTrophyTint = if (isEInk) Color(0xFFD97706) else HabitYellow
     val isNumerical = habit.type == "NUMBER" || habit.type == "NUMERICAL" || (habit.targetValue > 1f && habit.type != "BINARY")
     val formattedAchieved = if (totalAchievedValue % 1f == 0f) totalAchievedValue.toInt().toString() else totalAchievedValue.toString()
     val formattedTarget = if ((habit.totalTargetValue ?: 0f) % 1f == 0f) (habit.totalTargetValue?.toInt() ?: 0).toString() else (habit.totalTargetValue ?: 0f).toString()
-    val unitStr = if (habit.unit.isNotBlank()) " ${habit.unit}" else if (!isNumerical) " " + tr(language, "Tage", "დღე", "天", "days") else ""
+    val unitStr = if (habit.unit.isNotBlank()) " ${habit.unit}" else if (!isNumerical) " " + tr(language, "Tage", "დღე", "天", "days", "jours") else ""
 
     Dialog(
         onDismissRequest = {
@@ -51,12 +60,17 @@ fun MasterGoalDialog(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = AppCard),
+        Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .border(1.5.dp, HabitYellow.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.DialogShape,
+                    accentTint = effectiveTrophyTint,
+                    tintStrength = if (isEInk) 0.04f else 0.05f,
+                    borderColor = effectiveTrophyTint.copy(alpha = if (isEInk) 0.75f else 0.55f),
+                    borderWidth = 1.5.dp
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -65,35 +79,34 @@ fun MasterGoalDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Golden Trophy Icon Badge
                 Box(
                     modifier = Modifier
                         .size(76.dp)
                         .clip(CircleShape)
-                        .background(HabitYellow.copy(alpha = 0.15f))
-                        .border(2.dp, HabitYellow, CircleShape),
+                        .background(effectiveTrophyTint.copy(alpha = if (isEInk) 0.08f else 0.16f))
+                        .border(2.dp, effectiveTrophyTint, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_trophy),
                         contentDescription = null,
-                        tint = HabitYellow,
+                        tint = effectiveTrophyTint,
                         modifier = Modifier.size(42.dp)
                     )
                 }
 
-                // Title & Subtitle
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = if (habit.isNegative) {
-                            tr(language, "Challenge gemeistert! 🏆", "გამოწვევა შესრულებულია! 🏆", "挑战成功！🏆", "Challenge Mastered! 🏆")
+                            tr(language, "Challenge gemeistert! 🏆", "გამოწვევა შესრულებულია! 🏆", "挑战成功！🏆", "Challenge Mastered! 🏆", "Défi relevé ! 🏆")
                         } else {
-                            tr(language, "Ziel gemeistert! 🏆", "მიზანი მიღწეულია! 🏆", "目标达成！🏆", "Goal Mastered! 🏆")
+                            tr(language, "Ziel gemeistert! 🏆", "მიზანი მიღწეულია! 🏆", "目标达成！🏆", "Goal Mastered! 🏆", "Objectif maîtrisé ! 🏆")
                         },
                         style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = FrequencyDisplayFontFamily,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -101,7 +114,8 @@ fun MasterGoalDialog(
                     Text(
                         text = habit.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = habitColor,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        color = displayHabitColor,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
@@ -112,21 +126,24 @@ fun MasterGoalDialog(
                                 "Glückwunsch! Du hast $formattedAchieved Tage fehlerfreien Streak am Stück durchgehalten und die Challenge gemeistert!",
                                 "გილოცავთ! თქვენ შეინარჩუნეთ $formattedAchieved დღიანი უწყვეტი სტრიკი!",
                                 "祝贺！你已达成连续 $formattedAchieved 天不破戒的惊人记录，挑战成功！",
-                                "Congratulations! You maintained an unbroken streak of $formattedAchieved days and conquered the challenge!"
+                                "Congratulations! You maintained an unbroken streak of $formattedAchieved days and conquered the challenge!",
+                                "Félicitations ! Vous avez maintenu une série ininterrompue de $formattedAchieved jours et relevé le défi !"
                             )
                             "SUCCESS_RATE" -> tr(
                                 language,
                                 "Glückwunsch! Du hast die Challenge über $formattedTarget Tage mit deiner Zielquote erfolgreich abgeschlossen!",
                                 "გილოცავთ! თქვენ წარმატებით დაასრულეთ $formattedTarget დღიანი გამოწვევა!",
                                 "祝贺！你已成功在 $formattedTarget 天内达成目标成功率，挑战成功！",
-                                "Congratulations! You successfully completed the $formattedTarget-day challenge with your target rate!"
+                                "Congratulations! You successfully completed the $formattedTarget-day challenge with your target rate!",
+                                "Félicitations ! Vous avez réussi le défi sur $formattedTarget jours avec votre taux cible !"
                             )
                             else -> tr(
                                 language,
                                 "Glückwunsch! Du hast $formattedAchieved abstinente Tage gesammelt und die Challenge gemeistert!",
                                 "გილოცავთ! თქვენ შეაგროვეთ $formattedAchieved სუფთა დღე!",
                                 "祝贺！你已累计达成 $formattedAchieved 个清爽天数，挑战成功！",
-                                "Congratulations! You accumulated $formattedAchieved clean days and conquered the challenge!"
+                                "Congratulations! You accumulated $formattedAchieved clean days and conquered the challenge!",
+                                "Félicitations ! Vous avez accumulé $formattedAchieved jours sobres et relevé le défi !"
                             )
                         }
                     } else {
@@ -135,26 +152,32 @@ fun MasterGoalDialog(
                             "Glückwunsch! Du hast $formattedAchieved von $formattedTarget$unitStr erreicht und dieses Ziel erfolgreich abgeschlossen.",
                             "გილოცავთ! თქვენ მიაღწიეთ $formattedAchieved / $formattedTarget$unitStr და წარმატებით დაასრულეთ ეს მიზანი.",
                             "祝贺！你已完成 $formattedAchieved / $formattedTarget$unitStr，成功达成目标！",
-                            "Congratulations! You reached $formattedAchieved of $formattedTarget$unitStr and mastered this goal."
+                            "Congratulations! You reached $formattedAchieved of $formattedTarget$unitStr and mastered this goal.",
+                            "Félicitations ! Vous avez atteint $formattedAchieved sur $formattedTarget$unitStr et accompli cet objectif."
                         )
                     }
                     Text(
                         text = celebrationText,
                         style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FrequencyBodyFontFamily,
                         color = TextSecondary,
                         textAlign = TextAlign.Center,
                         lineHeight = 20.sp
                     )
                 }
 
-                // Reward Banner (if custom reward/milestone is configured)
                 if (!rewardTitle.isNullOrBlank()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = PrimaryViolet.copy(alpha = 0.12f)),
-                        shape = RoundedCornerShape(14.dp),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, PrimaryViolet.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .frequencyCardSurface(
+                                palette = palette,
+                                shape = FrequencyShapes.ControlShape,
+                                accentTint = palette.accent,
+                                tintStrength = if (isEInk) 0.06f else 0.12f,
+                                borderColor = palette.accent.copy(alpha = if (isEInk) 0.75f else 0.45f),
+                                borderWidth = 1.dp
+                            )
                     ) {
                         Row(
                             modifier = Modifier
@@ -166,14 +189,16 @@ fun MasterGoalDialog(
                             Text(text = "🎁", fontSize = 26.sp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = tr(language, "Deine Belohnung", "თქვენი ჯილდო", "你的奖励", "Your Reward"),
+                                    text = tr(language, "Deine Belohnung", "თქვენი ჯილდო", "你的奖励", "Your Reward", "Votre récompense"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = PrimaryViolet,
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    color = palette.accentLuminous,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = rewardTitle,
                                     style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = FrequencyBodyFontFamily,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -184,70 +209,46 @@ fun MasterGoalDialog(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Action Buttons with equal weight and unbiased styling
                 if (!rewardTitle.isNullOrBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
+                        FrequencySecondaryButton(
+                            text = tr(language, "Klasse! 🎉", "გასაოცარია! 🎉", "太棒了！🎉", "Awesome! 🎉", "Génial ! 🎉"),
                             onClick = { onConfirmMastered("", false) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, AppBorder),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AppBorder.copy(alpha = 0.55f),
-                                contentColor = TextPrimary
-                            )
-                        ) {
-                            Text(
-                                text = tr(language, "Klasse! 🎉", "გასაოცარია! 🎉", "太棒了！🎉", "Awesome! 🎉"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
+                            accentColor = accentColor,
+                            minHeight = 52.dp,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f),
+                            testTag = "master_goal_awesome_button"
+                        )
 
-                        Button(
+                        FrequencyPrimaryButton(
+                            text = tr(language, "Einlösen 🎁", "გამოისყიდე 🎁", "兑换奖励 🎁", "Claim 🎁", "Réclamer 🎁"),
                             onClick = { onConfirmMastered("", true) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = HabitYellow,
-                                contentColor = Color.Black
-                            )
-                        ) {
-                            Text(
-                                text = tr(language, "Einlösen 🎁", "გამოისყიდე 🎁", "兑换奖励 🎁", "Claim 🎁"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
+                            accentColor = accentColor,
+                            containerColor = if (isEInk) Color(0xFFD97706) else HabitYellow,
+                            contentColor = if (isEInk) Color.White else Color.Black,
+                            minHeight = 52.dp,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f),
+                            testTag = "master_goal_claim_button"
+                        )
                     }
                 } else {
-                    Button(
+                    FrequencyPrimaryButton(
+                        text = tr(language, "Abschließen 🏆", "დასრულება 🏆", "完成 🏆", "Complete 🏆", "Terminer 🏆"),
                         onClick = { onConfirmMastered("", false) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HabitYellow,
-                            contentColor = Color.Black
-                        )
-                    ) {
-                        Text(
-                            text = tr(language, "Abschließen 🏆", "დასრულება 🏆", "完成 🏆", "Complete 🏆"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                        accentColor = accentColor,
+                        containerColor = if (isEInk) Color(0xFFD97706) else HabitYellow,
+                        contentColor = if (isEInk) Color.White else Color.Black,
+                        minHeight = 52.dp,
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "master_goal_complete_button"
+                    )
                 }
             }
         }

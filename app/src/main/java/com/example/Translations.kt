@@ -1,5 +1,24 @@
 package com.example
 
+import android.content.Context
+
+fun getConfiguredLanguage(context: Context): String {
+    val appLang = try {
+        context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+            .getString("language", null)
+    } catch (_: Throwable) {
+        null
+    }
+    if (!appLang.isNullOrBlank()) return appLang
+    val legacyLang = try {
+        context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+            .getString("language", null)
+    } catch (_: Throwable) {
+        null
+    }
+    return if (!legacyLang.isNullOrBlank()) legacyLang else "en"
+}
+
 fun tr(lang: String, de: String, en: String): String {
     if (lang == "de") return de
     if (lang == "ka") {
@@ -17,6 +36,12 @@ fun tr(lang: String, de: String, en: String): String {
             ?: FRENCH_TRANSLATIONS[de]
             ?: translateDynamicFrench(en, de)
     }
+    if (lang == "ru") {
+        return RUSSIAN_CONTEXT_TRANSLATIONS[de to en]
+            ?: RUSSIAN_TRANSLATIONS[en]
+            ?: RUSSIAN_TRANSLATIONS[de]
+            ?: translateDynamicRussian(en, de)
+    }
     return en
 }
 
@@ -26,6 +51,10 @@ fun tr(lang: String, de: String, ka: String, zh: String, en: String): String {
         "ka" -> ka
         "zh" -> zh
         "fr" -> FRENCH_TRANSLATIONS[en] ?: FRENCH_TRANSLATIONS[de] ?: translateDynamicFrench(en, de)
+        "ru" -> RUSSIAN_CONTEXT_TRANSLATIONS[de to en]
+            ?: RUSSIAN_TRANSLATIONS[en]
+            ?: RUSSIAN_TRANSLATIONS[de]
+            ?: translateDynamicRussian(en, de)
         else -> en
     }
 }
@@ -36,6 +65,10 @@ fun tr(lang: String, de: String, ka: String, zh: String, en: String, fr: String)
         "ka" -> ka
         "zh" -> zh
         "fr" -> fr
+        "ru" -> RUSSIAN_CONTEXT_TRANSLATIONS[de to en]
+            ?: RUSSIAN_TRANSLATIONS[en]
+            ?: RUSSIAN_TRANSLATIONS[de]
+            ?: translateDynamicRussian(en, de)
         else -> en
     }
 }
@@ -138,70 +171,91 @@ fun getLocalizedUnit(unit: String, language: String): String {
     val trimmed = unit.trim()
     if (trimmed.isEmpty()) return ""
     return when (trimmed.lowercase()) {
-        "minuten", "minutes", "minute", "min", "წუთები", "წუთი", "分钟" -> when (language) {
+        "minuten", "minutes", "minute", "min", "წუთები", "წუთი", "分钟", "минуты", "минут", "мин" -> when (language) {
             "de" -> "Minuten"
             "ka" -> "წუთი"
             "zh" -> "分钟"
+            "fr" -> "Minutes"
+            "ru" -> "Минуты"
             else -> "Minutes"
         }
-        "stunden", "hours", "hour", "std", "h", "საათი", "საათები", "小时" -> when (language) {
+        "stunden", "hours", "hour", "std", "h", "heures", "heure", "საათი", "საათები", "小时", "часы", "часов", "час", "ч" -> when (language) {
             "de" -> "Stunden"
             "ka" -> "საათი"
             "zh" -> "小时"
+            "fr" -> "Heures"
+            "ru" -> "Часы"
             else -> "Hours"
         }
-        "tassen", "cups", "cup", "ჭიქა", "杯" -> when (language) {
+        "tassen", "cups", "cup", "tasses", "tasse", "ჭიქა", "杯", "чашки", "чашек", "чашка" -> when (language) {
             "de" -> "Tassen"
             "ka" -> "ჭიქა"
             "zh" -> "杯"
+            "fr" -> "Tasses"
+            "ru" -> "Чашки"
             else -> "Cups"
         }
-        "zigaretten", "cigarettes", "cigarette", "cig", "სიგარეტი", "支", "根" -> when (language) {
+        "zigaretten", "cigarettes", "cigarette", "cig", "სიგარეტი", "支", "根", "сигареты", "сигарет", "сигарета" -> when (language) {
             "de" -> "Zigaretten"
             "ka" -> "სიგარეტი"
             "zh" -> "支"
+            "fr" -> "Cigarettes"
+            "ru" -> "Сигареты"
             else -> "Cigarettes"
         }
-        "mal", "times", "time", "x", "ჯერ", "次" -> when (language) {
+        "mal", "times", "time", "x", "fois", "ჯერ", "次", "раз", "раза" -> when (language) {
             "de" -> "Mal"
             "ka" -> "ჯერ"
             "zh" -> "次"
+            "fr" -> "Fois"
+            "ru" -> "Раз"
             else -> "Times"
         }
-        "liter", "liters", "l", "ლიტრი", "升" -> when (language) {
+        "liter", "liters", "l", "litres", "litre", "ლიტრი", "升", "литры", "литров", "литр", "л" -> when (language) {
             "de" -> "Liter"
             "ka" -> "ლიტრი"
             "zh" -> "升"
+            "fr" -> "Litres"
+            "ru" -> "Литры"
             else -> "Liters"
         }
-        "km", "kilometer", "kilometres", "kilometers", "კმ", "公里", "千米" -> when (language) {
+        "km", "kilometer", "kilometres", "kilometers", "kilomètres", "kilomètre", "კმ", "公里", "千米", "км", "километр", "километров", "километра", "километры" -> when (language) {
             "de" -> "km"
             "ka" -> "კმ"
             "zh" -> "公里"
+            "ru" -> "км"
             else -> "km"
         }
-        "seiten", "pages", "page", "გვერდი", "页" -> when (language) {
+        "seiten", "pages", "page", "გვერდი", "页", "страницы", "страниц", "страница", "стр" -> when (language) {
             "de" -> "Seiten"
             "ka" -> "გვერდი"
             "zh" -> "页"
+            "fr" -> "Pages"
+            "ru" -> "Страницы"
             else -> "Pages"
         }
-        "schritte", "steps", "step", "ნაბიჯი", "步" -> when (language) {
+        "schritte", "steps", "step", "pas", "ნაბიჯი", "步", "шаги", "шагов", "шаг" -> when (language) {
             "de" -> "Schritte"
             "ka" -> "ნაბიჯი"
             "zh" -> "步"
+            "fr" -> "Pas"
+            "ru" -> "Шаги"
             else -> "Steps"
         }
-        "gläser", "glaeser", "glasses", "glass", "ჭიქები" -> when (language) {
+        "gläser", "glaeser", "glasses", "glass", "verres", "verre", "ჭიქები", "стаканы", "стаканов", "стакан" -> when (language) {
             "de" -> "Gläser"
             "ka" -> "ჭიქა"
             "zh" -> "杯"
+            "fr" -> "Verres"
+            "ru" -> "Стаканы"
             else -> "Glasses"
         }
-        "tage", "days", "day", "დღე", "天" -> when (language) {
+        "tage", "days", "day", "jours", "jour", "დღე", "天", "дни", "дней", "день", "дня" -> when (language) {
             "de" -> "Tage"
             "ka" -> "დღე"
             "zh" -> "天"
+            "fr" -> "Jours"
+            "ru" -> "Дни"
             else -> "Days"
         }
         else -> trimmed

@@ -36,13 +36,14 @@ import com.example.tr
 @Composable
 fun CreateFirstHabitArrowHint(
     language: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    anchorBottomDp: androidx.compose.ui.unit.Dp = 96.dp,
+    anchorCenterFromEndDp: androidx.compose.ui.unit.Dp = 38.dp
 ) {
-    // 1. Slow, premium floating animation for the entire card & arrow container
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_card")
     val cardOffsetY by infiniteTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 6f,
+        targetValue = 5f,
         animationSpec = infiniteRepeatable(
             animation = tween(2000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -50,26 +51,33 @@ fun CreateFirstHabitArrowHint(
         label = "card_offset"
     )
 
+    // Position the arrow tip right beneath the + button center without covering the button
+    val arrowWidth = 88.dp
+    val arrowHeight = 46.dp
+    // Tip sits at x = arrowWidth * 0.78f, so distance from right edge of arrow Box to tip is arrowWidth * 0.22f
+    val tipFromRightInArrow = arrowWidth * 0.22f
+    val arrowEndPadding = (anchorCenterFromEndDp - tipFromRightInArrow).coerceAtLeast(8.dp)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 56.dp, end = 16.dp)
+            .padding(top = anchorBottomDp + 4.dp, end = 16.dp)
             .offset(y = cardOffsetY.dp),
         contentAlignment = Alignment.TopEnd
     ) {
         Column(
             horizontalAlignment = Alignment.End
         ) {
-            // 2. Beautiful animated dashed curved arrow pointing directly at the '+' button
+            // Animated dashed curved arrow whose tip enters directly up into the '+' button
             CurvedDashedArrow(
                 color = PrimaryViolet,
                 modifier = Modifier
-                    .width(80.dp)
-                    .height(44.dp)
-                    .padding(end = 6.dp)
+                    .padding(end = (arrowEndPadding - 16.dp).coerceAtLeast(0.dp))
+                    .width(arrowWidth)
+                    .height(arrowHeight)
             )
 
-            // 3. Premium Glassmorphic Card
+            // Premium Glassmorphic Card
             Surface(
                 modifier = Modifier
                     .widthIn(max = 290.dp)
@@ -218,12 +226,12 @@ fun CurvedDashedArrow(
         val height = size.height
 
         // Path starting from top of card (bottom-left of canvas)
-        // curving gracefully up and right to point directly to the '+' button (top-right)
+        // curving gracefully right and straight up directly to the '+' button center
         val path = Path().apply {
-            moveTo(width * 0.15f, height * 0.95f)
+            moveTo(width * 0.14f, height * 0.96f)
             quadraticTo(
-                width * 0.40f, height * 0.25f, // Smooth upward curve anchor
-                width * 0.92f, height * 0.04f  // Arrowhead pointing right up into button
+                width * 0.72f, height * 0.72f, // Steep upward sweep toward target
+                width * 0.78f, height * 0.06f  // Tip pointing nearly straight up onto '+'
             )
         }
 
@@ -244,13 +252,12 @@ fun CurvedDashedArrow(
             )
         )
 
-        // Draw accurate arrowhead pointing right/up-right dynamically oriented with tangent
+        // Draw accurate arrowhead pointing directly along the end tangent
         if (position[0] > 0) {
             val arrowPath = Path().apply {
                 moveTo(position[0], position[1])
                 val angle = Math.atan2(tangent[1].toDouble(), tangent[0].toDouble())
                 val arrowLength = 7.5.dp.toPx()
-                // Arrow head wings angles
                 val angle1 = angle - Math.PI * 5 / 6
                 val angle2 = angle + Math.PI * 5 / 6
                 lineTo(

@@ -54,6 +54,7 @@ object WidgetAlarmHelper {
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val intent = Intent(appContext, HabitWidgetProvider::class.java).apply {
                 action = HabitWidgetProvider.ACTION_UPDATE_HABITS
+                putExtra(HabitWidgetProvider.EXTRA_FULL_UPDATE, true)
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 appContext,

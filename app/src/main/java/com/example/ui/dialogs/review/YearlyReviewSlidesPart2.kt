@@ -1,385 +1,232 @@
 package com.example.ui.dialogs.review
-import com.frequent.habits.R
 
-import androidx.compose.ui.res.painterResource
-
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.LocalDarkMode
 import com.example.data.YearlyReviewData
 import com.example.data.parseHabitColor
 import com.example.tr
 import com.example.ui.HabitIconMapping
-import com.example.ui.share.*
-import com.example.ui.theme.SuccessGreen
-
-@Composable
-fun YearlyReviewGrowthSlide(year: Int, language: String, reviewData: YearlyReviewData) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = "🌱 " + (tr(language, "Wachstumsfeld", "ზრდის ზონა", "成长潜力区", "Growth Area")),
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = tr(language, "Hier schlummert großes Potenzial für das neue Jahr ${year + 1}", "დიდი პოტენციალი გელოდებათ ${year + 1} -ში", "在 ${year + 1} 年中等待释放的巨大潜力", "Great potential waiting for you in ${year + 1}"),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        if (reviewData.growthHabit != null) {
-            val h = reviewData.growthHabit
-            val hColor = parseHabitColor(h.color)
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color.White.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.5.dp, Color(0xFFF59E0B).copy(alpha = 0.7f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(68.dp)
-                            .background(Color(0xFFF59E0B).copy(alpha = 0.2f), CircleShape)
-                            .border(2.dp, Color(0xFFF59E0B), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = HabitIconMapping.getIcon(h.icon),
-                            contentDescription = h.name,
-                            tint = Color(0xFFF59E0B),
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = h.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "${reviewData.growthHabitCompletions} " + (tr(language, "Abschlüsse in $year", "დასრულებები $year -ში", "$year 年累计完成", "Completions in $year")),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFFCD34D),
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = tr(language, "Setze dir für ${year + 1} kleine, machbare Schritte, um diese Gewohnheit auf das nächste Level zu heben!", "დააყენეთ მცირე, ქმედითი ნაბიჯები ${year + 1} -სთვის, რომ ეს ჩვევა შემდეგ დონეზე გადაიზარდოს!", "为 ${year + 1} 年设定切实可行的小步骤，让这个习惯更上一层楼！", "Set small, actionable steps for ${year + 1} to take this habit to the next level!"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        } else {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(
-                    text = tr(language, "Du liegst bei allen deinen Gewohnheiten voll im Plan! Super!", "თქვენ ანადგურებთ ყველა თქვენს ჩვევას! დიდი სამუშაო!", "你的所有习惯都在完美推进中！太棒了！", "You are crushing all your habits! Great job!"),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
-                    modifier = Modifier.padding(24.dp),
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun YearlyReviewPeakMomentsSlide(year: Int, language: String, reviewData: YearlyReviewData) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = "📅 " + (tr(language, "Höhepunkte & Muster", "პიკის მომენტები და შაბლონები", "高光时刻与模式分析", "Peak Moments & Patterns")),
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = tr(language, "Deine stärksten Zeiten im Jahr $year", "თქვენი ყველაზე პროდუქტიული დრო $year -ში", "$year 年中你最具成效的时光", "Your most productive times in $year"),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // Best Month
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color.White.copy(alpha = 0.1f),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
-        ) {
-            Row(
-                modifier = Modifier.padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color(0xFF06B6D4).copy(alpha = 0.3f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_trending_up),
-                        contentDescription = "Peak Month",
-                        tint = Color(0xFF22D3EE),
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(
-                        text = tr(language, "Stärkster Monat", "ტოპ თვე", "最佳月份", "Top Month"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
-                    Text(
-                        text = reviewData.bestMonthName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${reviewData.bestMonthCompletions} " + (tr(language, "Abschlüsse in diesem Monat 🚀", "დასრულებები ამ თვეში 🚀", "本月累计完成 🚀", "Completions in this month 🚀")),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Best Day of Week
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color.White.copy(alpha = 0.1f),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
-        ) {
-            Row(
-                modifier = Modifier.padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color(0xFFEC4899).copy(alpha = 0.3f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_bolt),
-                        contentDescription = "Peak Day",
-                        tint = Color(0xFFF472B6),
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(
-                        text = tr(language, "Produktivster Wochentag", "ყველაზე პროდუქტიული დღე", "最高效的一天", "Most Productive Day"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
-                    Text(
-                        text = reviewData.bestDayOfWeekName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${reviewData.bestDayOfWeekCompletions} " + (tr(language, "Abschlüsse an diesem Wochentag ⚡", "დასრულებები ამ სამუშაო დღეს ⚡", "该星期的累计完成次数 ⚡", "Completions on this weekday ⚡")),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                }
-            }
-        }
-    }
-}
+import com.example.ui.theme.*
+import com.frequent.habits.R
 
 @Composable
 fun YearlyReviewSummarySlide(
     year: Int,
     language: String,
     reviewData: YearlyReviewData,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    accentColor: Color = PrimaryViolet
 ) {
     var showShareDialog by remember { mutableStateOf(false) }
+    val isEInk = LocalEInkMode.current
+    val isDark = LocalDarkMode.current
+    val textPrimary = reviewTextPrimary()
+    val textSecondary = reviewTextSecondary()
+    val summaryGreen = if (isEInk) Color(0xFF047857) else SuccessGreen
+
+    val animCompletions = animatedReviewInt(reviewData.totalCompletions, delayMs = 120, durationMs = 950)
+    val animActiveDays = animatedReviewInt(reviewData.activeDaysCount, delayMs = 170, durationMs = 900)
+    val animActivePct = animatedReviewInt(reviewData.activeDaysPercentage, delayMs = 200, durationMs = 900)
+    val animSuccessRate = animatedReviewInt(reviewData.successRate, delayMs = 230, durationMs = 900)
+    val animPerfectDays = animatedReviewInt(reviewData.perfectDaysCount, delayMs = 260, durationMs = 900)
+    val animLongestStreak = animatedReviewInt(reviewData.longestStreak, delayMs = 300, durationMs = 950)
+    val animAwards = animatedReviewInt(reviewData.unlockedAwards.size, delayMs = 340, durationMs = 800)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(80.dp)
-                .background(SuccessGreen.copy(alpha = 0.2f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_sparkle),
-                contentDescription = "Awesome",
-                tint = SuccessGreen,
-                modifier = Modifier.size(44.dp)
+        ReviewStaggeredEntrance(index = 0) {
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .background(summaryGreen.copy(alpha = if (isEInk) 0.10f else if (isDark) 0.22f else 0.12f), CircleShape)
+                    .border(1.5.dp, summaryGreen.copy(alpha = if (isEInk) 0.85f else 0.50f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_sparkle),
+                    contentDescription = "Summary",
+                    tint = summaryGreen,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        ReviewStaggeredEntrance(index = 1) {
+            Text(
+                text = tr(
+                    language,
+                    "Dein Jahr $year\nauf einen Blick",
+                    "თქვენი $year წელი\nერთი შეხედვით",
+                    "$year 年度\n核心成果",
+                    "Your $year\nat a Glance",
+                    "Ton année $year\nen un coup d'œil"
+                ),
+                fontFamily = FrequencyDisplayFontFamily,
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
+                letterSpacing = (-0.7).sp,
+                color = textPrimary,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = tr(language, "Zusammenfassung $year", "$year რეზიუმე", "$year 年度总结", "$year Summary"),
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
+        FrequencyReviewWaveRibbons(
+            accentColor = summaryGreen,
+            modifier = Modifier.padding(vertical = 10.dp),
+            height = 22.dp,
+            alpha = 0.36f
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color.White.copy(alpha = 0.12f),
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        ReviewStaggeredEntrance(index = 2, modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = reviewCardBg(),
+                shape = RoundedCornerShape(22.dp),
+                border = reviewCardBorder()
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    Text(
-                        text = tr(language, "Gesamt-Abschlüsse:", "სრული დასრულებები:", "累计完成：", "Total Completions:"),
-                        color = Color.White.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.bodyMedium
+                    SummaryStatRow(
+                        label = tr(language, "Gesamt-Abschlüsse", "სულ დასრულება", "全年累计完成", "Total Completions", "Total accomplis"),
+                        value = animCompletions.toString(),
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
                     )
-                    Text(
-                        text = reviewData.totalCompletions.toString(),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = tr(language, "Aktive Tage:", "აქტიური დღეები:", "活跃天数：", "Active Days:"),
-                        color = Color.White.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.bodyMedium
+                    SummaryStatRow(
+                        label = tr(language, "Aktive Tage", "აქტიური დღეები", "全年活跃天数", "Active Days", "Jours actifs"),
+                        value = "$animActiveDays ($animActivePct%)",
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
                     )
-                    Text(
-                        text = "${reviewData.activeDaysCount} (${reviewData.activeDaysPercentage}%)",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
 
-                if (reviewData.topHabit != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = tr(language, "Top Gewohnheit:", "მთავარი ჩვევა:", "最佳习惯：", "Top Habit:"),
-                            color = Color.White.copy(alpha = 0.8f),
-                            style = MaterialTheme.typography.bodyMedium
+                    SummaryStatRow(
+                        label = tr(language, "Erfolgsquote", "წარმატების წილი", "整体成功率", "Success Rate", "Taux de réussite"),
+                        value = "$animSuccessRate%",
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
+                    )
+
+                    SummaryStatRow(
+                        label = tr(language, "Perfekte Tage", "იდეალური დღეები", "完美天数", "Perfect Days", "Jours parfaits"),
+                        value = animPerfectDays.toString(),
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
+                    )
+
+                    SummaryStatRow(
+                        label = tr(language, "Längste Serie", "ყველაზე გრძელი სერია", "最长连续记录", "Longest Streak", "Plus longue série"),
+                        value = "$animLongestStreak " + tr(language, "Tage", "დღე", "天", "days", "jours"),
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
+                    )
+
+                    if (reviewData.bestDayDateStr != null && reviewData.bestDayCompletions > 0) {
+                        val peakDate = formatReviewShortDate(reviewData.bestDayDateStr, language)
+                        SummaryStatRow(
+                            label = tr(language, "Spitzentag", "პიკის დღე", "最佳单日", "Peak Day", "Jour record"),
+                            value = "$peakDate (${reviewData.bestDayCompletions}×)",
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = HabitIconMapping.getIcon(reviewData.topHabit.icon),
-                                contentDescription = null,
-                                tint = parseHabitColor(reviewData.topHabit.color),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
+                    }
+
+                    if (reviewData.unlockedAwards.isNotEmpty()) {
+                        SummaryStatRow(
+                            label = tr(language, "Auszeichnungen", "წლის ჯილდოები", "年度解锁荣誉", "Yearly Awards", "Distinctions"),
+                            value = animAwards.toString(),
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary
+                        )
+                    }
+
+                    if (reviewData.topHabit != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = reviewData.topHabit.name,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.bodyMedium
+                                text = tr(language, "Star-Gewohnheit", "ვარსკვლავი ჩვევა", "年度明星习惯", "Top Habit", "Habitude phare"),
+                                color = textSecondary,
+                                fontFamily = FrequencyBodyFontFamily,
+                                fontSize = 14.sp
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f, fill = false)
+                            ) {
+                                val rawTopColor = parseHabitColor(reviewData.topHabit.color)
+                                val topColor = when {
+                                    !isEInk -> rawTopColor
+                                    rawTopColor.luminance() > 0.62f -> Color(0xFFD97706)
+                                    else -> lerp(rawTopColor, Color(0xFF0F172A), 0.18f)
+                                }
+                                Icon(
+                                    imageVector = HabitIconMapping.getIcon(reviewData.topHabit.icon),
+                                    contentDescription = null,
+                                    tint = topColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = reviewData.topHabit.name,
+                                    color = textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = tr(language, "Bester Monat:", "საუკეთესო თვე:", "最佳月份：", "Best Month:"),
-                        color = Color.White.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.bodyMedium
+                    SummaryStatRow(
+                        label = tr(language, "Bester Monat", "საუკეთესო თვე", "最佳月份", "Best Month", "Meilleur mois"),
+                        value = reviewData.bestMonthName,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
                     )
-                    Text(
-                        text = reviewData.bestMonthName,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium
+
+                    SummaryStatRow(
+                        label = tr(language, "Bester Wochentag", "საუკეთესო დღე", "最佳星期", "Best Day", "Meilleur jour"),
+                        value = reviewData.bestDayOfWeekName,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
                     )
                 }
             }
@@ -387,43 +234,45 @@ fun YearlyReviewSummarySlide(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Button(
-            onClick = {
-                showShareDialog = true
-            },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFFA855F7),
-                contentColor = Color.White
-            ),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = tr(language, "Rückblick teilen", "გააზიარეთ მიმოხილვა", "分享回顾", "Share Review"),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.bodyLarge
+        ReviewStaggeredEntrance(index = 3, modifier = Modifier.fillMaxWidth()) {
+            FrequencyPrimaryButton(
+                text = tr(language, "Jahresrückblick teilen", "წლის მიმოხილვის გაზიარება", "分享年度回顾", "Share Yearly Review", "Partager le bilan annuel"),
+                onClick = { showShareDialog = true },
+                accentColor = accentColor,
+                iconVector = Icons.Default.Share,
+                minHeight = 50.dp,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "btn_share_yearly_review"
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Text(
-            text = tr(language, "Danke für deine Treue in $year! Auf ein fantastisches, produktives neues Jahr!", "გმადლობთ $year -ში თანმიმდევრულობისთვის! აქ არის ფანტასტიკური და ჩვევებით სავსე ახალი წელი!", "感谢你在 $year 年的持之以恒！祝愿你在新的一年里收获满满、精彩不断！", "Thank you for your consistency in $year! Here's to a fantastic and habit-filled new year!"),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.85f),
-            textAlign = TextAlign.Center
-        )
+        ReviewStaggeredEntrance(index = 4) {
+            Text(
+                text = tr(
+                    language,
+                    "Ein ganzes Jahr Disziplin und Beständigkeit! Auf ein fantastisches neues Jahr!",
+                    "მთელი წლის დისციპლინა და თანმიმდევრულობა! ფანტასტიკურ ახალ წელს გისურვებთ!",
+                    "整整一年的自律与坚守！愿新的一年更加精彩！",
+                    "A whole year of discipline and consistency! Here's to an amazing new year!",
+                    "Une année entière de discipline et de régularité ! Place à une superbe année !"
+                ),
+                fontFamily = FrequencySerifFontFamily,
+                fontSize = 14.sp,
+                color = textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
 
         if (showShareDialog) {
             com.example.ui.share.YearlyReviewShareDialog(
                 year = year,
                 reviewData = reviewData,
                 language = language,
-                onDismiss = { showShareDialog = false }
+                onDismiss = { showShareDialog = false },
+                accentColor = accentColor
             )
         }
     }

@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Hollow segmented 1-tongue flame outline matching the dashed pending circle language -->
+    <!-- Base cradle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M6.4,17.8C7.5,20.1 9.6,21.5 12,21.5C14.4,21.5 16.5,20.1 17.6,17.8"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Left ascending dashed segments -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M5.5,14.8C5.5,13.2 6.0,11.8 6.9,10.5"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M8.7,8.3C10.1,6.8 11.4,4.9 12.2,2.6"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Right ascending dashed segments -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M13.6,5.2C14.4,7.2 14.7,9.2 14.3,11.1"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M16.5,9.9C17.7,11.3 18.5,12.9 18.5,14.8"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Subtle inner ember dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,14.8C12.8,15.6 13.2,16.3 13.2,17.0C13.2,17.7 12.66,18.25 12,18.25C11.34,18.25 10.8,17.7 10.8,17.0C10.8,16.3 11.2,15.6 12,14.8Z" />
+</vector>

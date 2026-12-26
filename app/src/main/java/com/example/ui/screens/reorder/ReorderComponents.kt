@@ -1,14 +1,16 @@
 package com.example.ui.screens.reorder
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,19 +46,29 @@ fun ReorderFolderCard(
     onMoveHabitUp: (Int) -> Unit,
     onMoveHabitDown: (Int) -> Unit
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
     val folderColor = remember(folder.color) { HabitIconMapping.getColor(folder.color) }
+    val displayFolderColor = when {
+        !isEInk -> folderColor
+        folderColor.luminance() > 0.62f -> Color(0xFFD97706)
+        else -> lerp(folderColor, Color(0xFF0F172A), 0.18f)
+    }
     var isExpanded by remember { mutableStateOf(true) }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(folderColor.copy(alpha = 0.35f)))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape,
+                borderColor = if (isEInk) displayFolderColor else folderColor.copy(alpha = 0.42f)
+            )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(14.dp)
         ) {
             // Folder Header
             Row(
@@ -67,13 +81,16 @@ fun ReorderFolderCard(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .background(folderColor.copy(alpha = 0.2f), CircleShape),
+                        .background(
+                            folderColor.copy(alpha = if (isEInk) 0.12f else 0.18f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_folder),
                         contentDescription = null,
-                        tint = folderColor,
+                        tint = displayFolderColor,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -83,7 +100,8 @@ fun ReorderFolderCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = folder.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         maxLines = 1,
@@ -91,12 +109,13 @@ fun ReorderFolderCard(
                     )
                     Text(
                         text = "${habits.size} " + if (habits.size == 1) {
-                            tr(language, "Gewohnheit", "ჩვევა", "习惯", "habit")
+                            tr(language, "Gewohnheit", "ჩვევა", "习惯", "habit", "habitude")
                         } else {
-                            tr(language, "Gewohnheiten", "ჩვევები", "习惯", "habits")
+                            tr(language, "Gewohnheiten", "ჩვევები", "习惯", "habits", "habitudes")
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta
                     )
                 }
 
@@ -105,13 +124,13 @@ fun ReorderFolderCard(
                     onClick = onMoveFolderUp,
                     enabled = !isFirst,
                     modifier = Modifier
-                        .size(36.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("btn_move_folder_up_${folder.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Default.ArrowUpward,
-                        contentDescription = "Move Folder Up",
-                        tint = if (!isFirst) folderColor else TextSecondary.copy(alpha = 0.3f),
+                        contentDescription = tr(language, "Ordner nach oben", "საქაღალდის აწევა", "上移文件夹", "Move folder up", "Monter le dossier"),
+                        tint = if (!isFirst) displayFolderColor else palette.mutedMeta.copy(alpha = 0.3f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -120,13 +139,13 @@ fun ReorderFolderCard(
                     onClick = onMoveFolderDown,
                     enabled = !isLast,
                     modifier = Modifier
-                        .size(36.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("btn_move_folder_down_${folder.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Default.ArrowDownward,
-                        contentDescription = "Move Folder Down",
-                        tint = if (!isLast) folderColor else TextSecondary.copy(alpha = 0.3f),
+                        contentDescription = tr(language, "Ordner nach unten", "საქაღალდის ჩამოწევა", "下移文件夹", "Move folder down", "Descendre le dossier"),
+                        tint = if (!isLast) displayFolderColor else palette.mutedMeta.copy(alpha = 0.3f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -134,15 +153,15 @@ fun ReorderFolderCard(
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = TextSecondary,
+                    tint = palette.mutedMeta,
                     modifier = Modifier.size(20.dp)
                 )
             }
 
             AnimatedVisibility(
                 visible = isExpanded,
-                enter = fadeIn(animationSpec = tween(150)),
-                exit = fadeOut(animationSpec = tween(150))
+                enter = if (isEInk) EnterTransition.None else fadeIn(animationSpec = tween(150)),
+                exit = if (isEInk) ExitTransition.None else fadeOut(animationSpec = tween(150))
             ) {
                 Column(
                     modifier = Modifier
@@ -150,7 +169,10 @@ fun ReorderFolderCard(
                         .padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HorizontalDivider(color = AppBorder.copy(alpha = 0.5f), thickness = 1.dp)
+                    HorizontalDivider(
+                        color = if (isEInk) palette.border else palette.borderSubtle,
+                        thickness = 1.dp
+                    )
 
                     if (habits.isEmpty()) {
                         Box(
@@ -160,9 +182,17 @@ fun ReorderFolderCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = tr(language, "Keine Gewohnheiten in diesem Ordner", "ამ საქაღალდეში ჩვევები არ არის", "此文件夹内无习惯", "No habits in this folder"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                text = tr(
+                                    language,
+                                    "Keine Gewohnheiten in diesem Ordner",
+                                    "ამ საქაღალდეში ჩვევები არ არის",
+                                    "此文件夹内无习惯",
+                                    "No habits in this folder",
+                                    "Aucune habitude dans ce dossier"
+                                ),
+                                fontFamily = FrequencyBodyFontFamily,
+                                fontSize = 12.5.sp,
+                                color = palette.mutedMeta
                             )
                         }
                     } else {
@@ -198,12 +228,22 @@ fun ReorderHabitRow(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
     val habitColor = remember(habit.color) { HabitIconMapping.getColor(habit.color) }
-    val iconRes = remember(habit.icon) { HabitIconMapping.getIconDrawableId(habit.icon) }
+    val displayHabitColor = when {
+        !isEInk -> habitColor
+        habitColor.luminance() > 0.62f -> Color(0xFFD97706)
+        else -> lerp(habitColor, Color(0xFF0F172A), 0.18f)
+    }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isNested) ProgressTrack.copy(alpha = 0.6f) else ProgressTrack,
+        shape = FrequencyShapes.ControlShape,
+        color = if (isNested) palette.elevatedBg.copy(alpha = 0.72f) else palette.elevatedBg,
+        border = BorderStroke(
+            width = if (isEInk) 1.dp else 0.9.dp,
+            color = if (isEInk) palette.border else palette.borderSubtle
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("reorder_row_${habit.id}")
@@ -218,13 +258,16 @@ fun ReorderHabitRow(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .background(habitColor.copy(alpha = 0.2f), CircleShape),
+                    .background(
+                        habitColor.copy(alpha = if (isEInk) 0.12f else 0.18f),
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(id = iconRes),
+                    imageVector = HabitIconMapping.getIcon(habit.icon),
                     contentDescription = null,
-                    tint = habitColor,
+                    tint = displayHabitColor,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -237,7 +280,8 @@ fun ReorderHabitRow(
             ) {
                 Text(
                     text = habit.name,
-                    style = MaterialTheme.typography.bodyLarge,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary,
                     maxLines = 1,
@@ -250,38 +294,19 @@ fun ReorderHabitRow(
                 ) {
                     if (habit.stackedOnHabitId != null) {
                         Text(
-                            text = "🔗 " + tr(language, "Gestapelt", "დაჯაჭვული", "堆叠", "Stacked"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
+                            text = "🔗 " + tr(language, "Gestapelt", "დაჯაჭვული", "堆叠", "Stacked", "Empilé"),
+                            fontFamily = FrequencyDisplayFontFamily,
+                            color = palette.accentLuminous,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp
                         )
                     }
 
-                    val freqText = when (habit.frequency) {
-                        "DAILY", "EVERYDAY" -> tr(language, "Täglich", "ყოველდღე", "每日", "Daily")
-                        "SPECIFIC", "SPECIFIC_DAYS" -> {
-                            val raw = habit.specificDays
-                            when {
-                                raw.startsWith("month:") -> tr(language, "Monatstage", "თვის დღეები", "每月日期", "Month Days")
-                                raw.startsWith("year:") -> tr(language, "Jahrestage", "წლის დღეები", "每年日期", "Year Dates")
-                                else -> tr(language, "Wochentage", "კვირის დღეები", "周几", "Weekdays")
-                            }
-                        }
-                        "TIMES_WEEKLY" -> tr(language, "Wöchentlich", "კვირაში", "每周", "Weekly")
-                        "TIMES_MONTHLY" -> tr(language, "Monatlich", "თვეში", "每月", "Monthly")
-                        "TIMES_YEARLY" -> tr(language, "Jährlich", "წლიური", "每年", "Yearly")
-                        "INTERVAL" -> {
-                            val raw = habit.specificDays
-                            val daysPart = if (raw.contains(":")) raw.substringBefore(":") else raw
-                            val days = daysPart.toIntOrNull() ?: 2
-                            tr(language, "Alle $days Tage", "ყოველ $days დღეში", "每 $days 天", "Every $days days")
-                        }
-                        else -> habit.frequency
-                    }
+                    val freqText = com.example.data.HabitSchedulePatternHelper.formatFrequencyLabel(habit, language)
                     Text(
                         text = freqText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
+                        fontFamily = FrequencyBodyFontFamily,
+                        color = palette.mutedMeta,
                         fontSize = 11.sp
                     )
                 }
@@ -292,13 +317,13 @@ fun ReorderHabitRow(
                 onClick = onMoveUp,
                 enabled = canMoveUp,
                 modifier = Modifier
-                    .size(36.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("btn_move_up_${habit.id}")
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowUp,
-                    contentDescription = "Move Up",
-                    tint = if (canMoveUp) TextPrimary else TextSecondary.copy(alpha = 0.25f),
+                    contentDescription = tr(language, "Nach oben", "აწევა", "上移", "Move up", "Monter"),
+                    tint = if (canMoveUp) TextPrimary else palette.mutedMeta.copy(alpha = 0.25f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -308,13 +333,13 @@ fun ReorderHabitRow(
                 onClick = onMoveDown,
                 enabled = canMoveDown,
                 modifier = Modifier
-                    .size(36.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("btn_move_down_${habit.id}")
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Move Down",
-                    tint = if (canMoveDown) TextPrimary else TextSecondary.copy(alpha = 0.25f),
+                    contentDescription = tr(language, "Nach unten", "ჩამოწევა", "下移", "Move down", "Descendre"),
+                    tint = if (canMoveDown) TextPrimary else palette.mutedMeta.copy(alpha = 0.25f),
                     modifier = Modifier.size(20.dp)
                 )
             }

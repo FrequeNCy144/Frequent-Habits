@@ -1,20 +1,30 @@
 package com.example.ui.screens.today
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.data.*
 import com.example.ui.*
 import com.example.ui.components.*
-import com.example.ui.theme.AppBg
 
 @Composable
 fun TodayHabitsLazyList(
@@ -42,6 +52,7 @@ fun TodayHabitsLazyList(
     habitsWithStats: List<HabitWithStats>,
     dismissedReviews: Set<String>,
     isReorderMode: Boolean,
+    isTodayDataLoaded: Boolean = true,
     displayItems: List<TodayDisplayItem>,
     displayedHabits: List<HabitUiItem>,
     currentlyDraggedHabitId: Int?,
@@ -69,18 +80,128 @@ fun TodayHabitsLazyList(
     onMoveHabitDown: ((Int) -> Unit)? = null,
     onMoveFolderUp: ((Int) -> Unit)? = null,
     onMoveFolderDown: ((Int) -> Unit)? = null,
+    pendingPastDates: Set<String> = emptySet(),
+    pendingCatchUpSummary: PendingCatchUpSummary = PendingCatchUpSummary(),
+    catchUpInsightsEnabled: Boolean = true,
+    onOpenCatchUpForHabit: ((Int?) -> Unit)? = null,
+    onOpenCatchUpForFolder: ((HabitFolder) -> Unit)? = null,
+    statusMap: Map<String, String> = emptyMap(),
+    breakdownMap: Map<String, DayRingBreakdown> = emptyMap(),
+    isAddMenuExpanded: Boolean = false,
+    onAddMenuExpandedChange: (Boolean) -> Unit = {},
+    onAddMenuBoundsChanged: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    isMonthCalendarExpanded: Boolean = false,
+    onMonthCalendarExpandedChange: (Boolean) -> Unit = {},
+    onHeaderBottomChanged: ((Float) -> Unit)? = null,
+    showDecemberDecor: Boolean = false,
+    storyTargetSuccessRate: Int = 85,
+    onGraduateStoryMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val coloredFolderCards by viewModel.coloredFolderCardsEnabled.collectAsStateWithLifecycle()
+    val isPastDate = selectedDate < todayDateString
+    val palette = rememberTodayFrequencyPalette(accentColor)
+    var allowItemPlacementAnim by remember { mutableStateOf(false) }
+    LaunchedEffect(isTodayDataLoaded) {
+        if (!isTodayDataLoaded) {
+            allowItemPlacementAnim = false
+        } else {
+            kotlinx.coroutines.delay(500L)
+            allowItemPlacementAnim = true
+        }
+    }
+    val density = LocalDensity.current
+    val topSafePadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val fadeRampPx = with(density) { 24.dp.toPx() }.coerceAtLeast(1f)
+    val topFadeStrength by remember(listState, fadeRampPx) {
+        derivedStateOf {
+            when {
+                listState.firstVisibleItemIndex > 0 -> 1f
+                listState.firstVisibleItemScrollOffset > 0 ->
+                    (listState.firstVisibleItemScrollOffset / fadeRampPx).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        }
+    }
+
+    val currentDisplayKeys = remember(displayItems) {
+        displayItems.map { item ->
+            when (item) {
+                is TodayDisplayItem.LooseHabit -> "loose_${item.uiItem.habit.id}"
+                is TodayDisplayItem.FolderGroup -> "folder_${item.folder.id}"
+            }
+        }
+    }
+    var previousDisplayKeys by remember(selectedDate) { mutableStateOf(currentDisplayKeys) }
+    val preReorderFirstVisibleKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+    val preReorderFirstIndex = listState.firstVisibleItemIndex
+    val preReorderFirstOffset = listState.firstVisibleItemScrollOffset
+
+    LaunchedEffect(currentDisplayKeys) {
+        val prevKeys = previousDisplayKeys
+        previousDisplayKeys = currentDisplayKeys
+        if (!isReorderMode &&
+            prevKeys != currentDisplayKeys &&
+            prevKeys.size == currentDisplayKeys.size &&
+            preReorderFirstVisibleKey is String
+        ) {
+            val oldIdx = prevKeys.indexOf(preReorderFirstVisibleKey)
+            val newIdx = currentDisplayKeys.indexOf(preReorderFirstVisibleKey)
+            if (oldIdx >= 0 && newIdx >= 0 && oldIdx != newIdx) {
+                listState.scrollToItem(preReorderFirstIndex, preReorderFirstOffset)
+            }
+        }
+    }
 
     LazyColumn(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(AppBg)
+            .then(
+                if (!palette.isEInk && topSafePadding > 0.dp) {
+                    Modifier
+                        .graphicsLayer {
+                            compositingStrategy = if (topFadeStrength > 0f) {
+                                CompositingStrategy.Offscreen
+                            } else {
+                                CompositingStrategy.Auto
+                            }
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val strength = topFadeStrength
+                            if (strength <= 0f) return@drawWithContent
+                            val fadeEndPx = (topSafePadding.toPx() + 18.dp.toPx())
+                                .coerceAtMost(size.height * 0.25f)
+                            if (fadeEndPx <= 1f) return@drawWithContent
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Black.copy(alpha = 1f - strength),
+                                        0.22f to Color.Black.copy(alpha = 1f - strength * 0.96f),
+                                        0.65f to Color.Black.copy(alpha = 1f - strength * 0.48f),
+                                        1.0f to Color.Black
+                                    ),
+                                    startY = 0f,
+                                    endY = fadeEndPx
+                                ),
+                                size = Size(size.width, fadeEndPx),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 140.dp, top = 28.dp)
+        contentPadding = PaddingValues(
+            top = topSafePadding + 20.dp,
+            bottom = 140.dp
+        )
     ) {
         item(key = "today_top_row") {
             TodayHeader(
@@ -91,7 +212,14 @@ fun TodayHabitsLazyList(
                 onOpenDailyNote = onOpenDailyNote,
                 onTitleClick = onTitleClick,
                 onAddHabit = onAddHabit,
-                onAddFolder = onAddFolder
+                onAddFolder = onAddFolder,
+                isExpanded = isAddMenuExpanded,
+                onExpandedChange = onAddMenuExpandedChange,
+                onMenuBoundsChanged = onAddMenuBoundsChanged,
+                isMonthExpanded = isMonthCalendarExpanded,
+                onToggleMonth = { onMonthCalendarExpandedChange(!isMonthCalendarExpanded) },
+                onDismissMonth = { onMonthCalendarExpandedChange(false) },
+                onHeaderBottomChanged = onHeaderBottomChanged
             )
         }
 
@@ -106,7 +234,12 @@ fun TodayHabitsLazyList(
                 language = language,
                 onSelectDay = onSelectDay,
                 onSelectDateAndSyncWeek = { viewModel.selectDateAndSyncWeek(it) },
-                accentColor = accentColor
+                pendingPastDates = pendingPastDates,
+                statusMap = statusMap,
+                breakdownMap = breakdownMap,
+                accentColor = accentColor,
+                isMonthExpanded = isMonthCalendarExpanded,
+                onMonthExpandedChange = onMonthCalendarExpandedChange
             )
         }
 
@@ -117,45 +250,36 @@ fun TodayHabitsLazyList(
                 todayProgressTuple = todayProgressTuple,
                 perfectDaysStats = perfectDaysStats,
                 progressGlowColor = progressGlowColor,
+                accentColor = accentColor,
                 language = language,
-                onClick = onOpenDayOverview
+                onStreakChipClick = if (onOpenCatchUpForHabit != null) {
+                    { onOpenCatchUpForHabit(null) }
+                } else null,
+                onClick = onOpenDayOverview,
+                showDecemberDecor = showDecemberDecor
             )
         }
 
-        item(key = "today_story_insight_banners") {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StoryModeBannerCard(
-                    gameMode = gameMode,
-                    unlockedSlots = unlockedStorySlots,
-                    currentHabitCount = allHabits.filter { !it.isArchived }.size,
+        if (smartInsightsInAppEnabled) {
+            item(key = "today_story_insight_banners") {
+                SmartInsightCard(
+                    language = language,
+                    userName = userName,
+                    todayDateString = todayDateString,
+                    smartInsightDismissedDate = smartInsightDismissedDate,
+                    onDismiss = { viewModel.dismissSmartInsight(it) },
+                    perfectDaysStats = perfectDaysStats,
+                    habitsWithStats = habitsWithStats,
                     allLogs = allLogs,
                     allHabits = allHabits,
-                    language = language,
-                    onOpenSettings = { onOpenSettings("appearance") },
-                    onNavigateToCreate = onAddHabit,
-                    onUnlockNextSlot = { viewModel.setUnlockedStorySlots(unlockedStorySlots + 1) }
+                    dismissedReviews = dismissedReviews,
+                    pendingCatchUpSummary = pendingCatchUpSummary,
+                    catchUpInsightsEnabled = catchUpInsightsEnabled,
+                    onDismissReview = { viewModel.dismissReview(it) },
+                    onOpenMonthlyReview = { year, month -> viewModel.setDeepLinkReviewMonth(year to month) },
+                    onOpenYearlyReview = { year -> viewModel.setDeepLinkReviewYear(year) },
+                    onOpenCatchUp = { onOpenCatchUpForHabit?.invoke(null) }
                 )
-
-                if (smartInsightsInAppEnabled) {
-                    SmartInsightCard(
-                        language = language,
-                        userName = userName,
-                        todayDateString = todayDateString,
-                        smartInsightDismissedDate = smartInsightDismissedDate,
-                        onDismiss = { viewModel.dismissSmartInsight(it) },
-                        perfectDaysStats = perfectDaysStats,
-                        habitsWithStats = habitsWithStats,
-                        allLogs = allLogs,
-                        allHabits = allHabits,
-                        dismissedReviews = dismissedReviews,
-                        onDismissReview = { viewModel.dismissReview(it) },
-                        onOpenMonthlyReview = { year, month -> viewModel.setDeepLinkReviewMonth(year to month) },
-                        onOpenYearlyReview = { year -> viewModel.setDeepLinkReviewYear(year) }
-                    )
-                }
             }
         }
 
@@ -163,17 +287,18 @@ fun TodayHabitsLazyList(
             item(key = "today_reorder_banner") {
                 TodayReorderBannerCard(
                     language = language,
+                    accentColor = accentColor,
                     onCancel = onCancelReorder,
                     onDone = onDoneReorder
                 )
             }
         }
 
-        if (displayItems.isEmpty()) {
+        if (isTodayDataLoaded && displayItems.isEmpty()) {
             item(key = "today_habits_empty") {
                 TodayEmptyStateCard(language = language)
             }
-        } else {
+        } else if (isTodayDataLoaded) {
             items(
                 items = displayItems,
                 key = { item ->
@@ -189,11 +314,17 @@ fun TodayHabitsLazyList(
                     }
                 }
             ) { displayItem ->
+                val itemAnimationModifier = if (allowItemPlacementAnim && !palette.isEInk && !isReorderMode) {
+                    Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                } else {
+                    Modifier
+                }
                 when (displayItem) {
                     is TodayDisplayItem.LooseHabit -> {
                         val uiItem = displayItem.uiItem
                         val isBeingDragged = currentlyDraggedHabitId == uiItem.habit.id
                         TodayHabitRowItem(
+                            modifier = itemAnimationModifier,
                             uiItem = uiItem,
                             displayedHabits = displayedHabits,
                             justCompletedEvent = justCompletedEvent,
@@ -226,11 +357,16 @@ fun TodayHabitsLazyList(
                             },
                             onMoveDown = { 
                                 onMoveHabitDown?.invoke(uiItem.habit.id) ?: viewModel.moveLooseHabit(uiItem.habit.id, false) 
-                            }
+                            },
+                            isPastDate = isPastDate,
+                            onPendingFlameClick = if (onOpenCatchUpForHabit != null) {
+                                { hId -> onOpenCatchUpForHabit(hId) }
+                            } else null
                         )
                     }
                     is TodayDisplayItem.FolderGroup -> {
                         FolderGroupCard(
+                            modifier = itemAnimationModifier,
                             folder = displayItem.folder,
                             containedHabits = displayItem.containedHabits,
                             completedCount = displayItem.completedCount,
@@ -276,7 +412,18 @@ fun TodayHabitsLazyList(
                             },
                             onMoveNestedHabitDown = { hId -> 
                                 onMoveHabitDown?.invoke(hId) ?: viewModel.moveNestedHabit(displayItem.folder.id, hId, false) 
-                            }
+                            },
+                            isPastDate = isPastDate,
+                            pendingHabitCountInFolder = (
+                                displayItem.containedHabits.filter { it.hasPendingPastDays }.map { it.habit.id } +
+                                    pendingCatchUpSummary.pastEntries.filter { it.habit.folderId == displayItem.folder.id }.map { it.habit.id }
+                                ).distinct().size,
+                            onPendingFolderClick = if (onOpenCatchUpForFolder != null) {
+                                { onOpenCatchUpForFolder(displayItem.folder) }
+                            } else null,
+                            onPendingFlameClick = if (onOpenCatchUpForHabit != null) {
+                                { hId -> onOpenCatchUpForHabit(hId) }
+                            } else null
                         )
                     }
                 }

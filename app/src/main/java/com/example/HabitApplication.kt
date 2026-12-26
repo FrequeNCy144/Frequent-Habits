@@ -10,6 +10,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.core.content.ContextCompat
 import com.example.data.EffectiveDateHelper
+import com.example.data.PendingWindowPreferences
 import com.example.data.sync.WebDavAutoSyncObserver
 import com.example.data.sync.WebDavScheduledSyncScheduler
 import com.example.data.sync.WebDavSyncPreferences
@@ -32,6 +33,7 @@ class HabitApplication : Application() {
             ) {
                 val appCtx = context.applicationContext
                 EffectiveDateHelper.reload(appCtx)
+                PendingWindowPreferences.reload(appCtx)
                 val todayStr = EffectiveDateHelper.todayString(appCtx)
                 val clockOrZoneChanged = action == Intent.ACTION_TIME_CHANGED ||
                     action == Intent.ACTION_TIMEZONE_CHANGED
@@ -64,9 +66,16 @@ class HabitApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        EffectiveDateHelper.init(this)
-        WidgetAlarmHelper.scheduleNextMidnightAlarm(this)
-        WebDavScheduledSyncScheduler.scheduleAll(this)
+        try { EffectiveDateHelper.init(this) } catch (_: Throwable) {}
+        try { PendingWindowPreferences.init(this) } catch (_: Throwable) {}
+        try {
+            val todayStr = EffectiveDateHelper.todayString(this)
+            if (WidgetAlarmHelper.isWidgetDateStale(this, todayStr)) {
+                HabitWidgetProvider.triggerUpdate(this, fullUpdate = true)
+            }
+        } catch (_: Throwable) {}
+        try { WidgetAlarmHelper.scheduleNextMidnightAlarm(this) } catch (_: Throwable) {}
+        try { WebDavScheduledSyncScheduler.scheduleAll(this) } catch (_: Throwable) {}
 
         try {
             val filter = IntentFilter().apply {

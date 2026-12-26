@@ -270,8 +270,11 @@ object BackupArchiveHelper {
         if (!backupDir.exists()) backupDir.mkdirs()
         val sdf = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US)
         val file = File(backupDir, "backup_frequent_habits_${sdf.format(Date())}.zip")
-        file.outputStream().use { os ->
+        val exported = file.outputStream().use { os ->
             exportBackupToOutputStream(context, os)
+        }
+        if (exported) {
+            recordLastBackupTimestamp(context)
         }
         file
     }
@@ -282,11 +285,7 @@ object BackupArchiveHelper {
                 exportBackupToOutputStream(context, os)
             } ?: false
             if (success) {
-                val timeStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-                context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("last_backup_time", timeStr)
-                    .apply()
+                recordLastBackupTimestamp(context)
             }
             success
         } catch (e: Exception) {
@@ -335,16 +334,56 @@ object BackupArchiveHelper {
                 }
             }
 
-            val timeStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-            context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-                .edit()
-                .putString("last_backup_time", timeStr)
-                .apply()
+            recordLastBackupTimestamp(context)
 
             true
         } catch (e: Exception) {
             e.printStackTrace()
             false
         }
+    }
+
+    private fun recordLastBackupTimestamp(context: Context) {
+        val timeStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+        context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_backup_time", timeStr)
+            .apply()
+    }
+
+    fun hasConfiguredOrCompletedBackup(
+        backupFolderUri: String?,
+        lastBackupTime: String?,
+        legacyBackupUri: String? = null
+    ): Boolean {
+        return !backupFolderUri.isNullOrBlank() ||
+            !lastBackupTime.isNullOrBlank() ||
+            !legacyBackupUri.isNullOrBlank()
+    }
+
+    fun isBackupSafeUnlocked(context: Context, backupFolderUriOverride: String = ""): Boolean {
+        if (backupFolderUriOverride.isNotBlank()) return true
+        val appPrefs = context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+        val settingsPrefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+        val defaultPrefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+
+        val folderUri = listOf(
+            appPrefs.getString("backup_folder_uri", null),
+            settingsPrefs.getString("backup_folder_uri", null),
+            defaultPrefs.getString("backup_folder_uri", null)
+        ).firstOrNull { !it.isNullOrBlank() }
+
+        val lastTime = listOf(
+            settingsPrefs.getString("last_backup_time", null),
+            appPrefs.getString("last_backup_time", null),
+            defaultPrefs.getString("last_backup_time", null)
+        ).firstOrNull { !it.isNullOrBlank() }
+
+        val legacyUri = defaultPrefs.getString("auto_backup_folder_uri", null)
+        return hasConfiguredOrCompletedBackup(
+            backupFolderUri = folderUri,
+            lastBackupTime = lastTime,
+            legacyBackupUri = legacyUri
+        )
     }
 }

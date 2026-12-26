@@ -13,8 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.TextPrimary
 
 @Composable
 fun ColorCircleItem(
@@ -22,13 +22,14 @@ fun ColorCircleItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val checkTint = if (colorObj.luminance() > 0.58f) Color.Black else Color.White
     Box(
         modifier = Modifier
             .size(44.dp)
-            .background(colorObj.copy(alpha = 0.15f), CircleShape)
+            .background(colorObj.copy(alpha = 0.16f), CircleShape)
             .border(
                 width = if (isSelected) 2.5.dp else 1.dp,
-                color = if (isSelected) colorObj else colorObj.copy(alpha = 0.35f),
+                color = if (isSelected) colorObj else colorObj.copy(alpha = 0.38f),
                 shape = CircleShape
             )
             .clickable { onClick() },
@@ -43,7 +44,7 @@ fun ColorCircleItem(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "Selected",
-                    tint = TextPrimary,
+                    tint = checkTint,
                     modifier = Modifier
                         .size(15.dp)
                         .align(Alignment.Center)

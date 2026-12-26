@@ -1,39 +1,50 @@
 package com.example.ui.components
-import com.frequent.habits.R
 
-import androidx.compose.ui.res.painterResource
-
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.*
-import com.example.data.*
-import com.example.ui.theme.*
-
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import com.example.tr
+import androidx.compose.ui.unit.dp
+import com.example.SmartInsight
+import com.example.SmartInsightEngine
+import com.example.data.Habit
+import com.example.data.HabitLog
+import com.example.data.HabitStatModel
+import com.example.data.PendingCatchUpSummary
+import com.example.data.PendingWindowPreferences
+import com.example.data.PerfectDaysStats
+import com.example.ui.theme.AppBg
+import com.example.ui.theme.LocalEInkMode
+import java.util.Calendar
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SmartInsightCard(
     language: String,
@@ -46,20 +57,53 @@ fun SmartInsightCard(
     allLogs: List<HabitLog>,
     allHabits: List<Habit>,
     dismissedReviews: Set<String> = emptySet(),
+    pendingCatchUpSummary: PendingCatchUpSummary = PendingCatchUpSummary(),
+    catchUpInsightsEnabled: Boolean = true,
     onDismissReview: (String) -> Unit = {},
     onOpenMonthlyReview: (Int, Int) -> Unit = { _, _ -> },
-    onOpenYearlyReview: (Int) -> Unit = {}
+    onOpenYearlyReview: (Int) -> Unit = {},
+    onOpenCatchUp: () -> Unit = {}
 ) {
-    if (smartInsightDismissedDate == todayDateString) return
-
     val context = LocalContext.current
+    val isEInk = LocalEInkMode.current
+    val isLightMode = !isEInk && AppBg.red > 0.5f
 
-    if (!SmartInsightEngine.hasUnlockedSmartInsights(allLogs)) {
+    val pendingDaysCount = remember(pendingCatchUpSummary) {
+        pendingCatchUpSummary.pastEntries.map { it.dateStr }.distinct().size
+    }
+
+    val pendingWindowDays = PendingWindowPreferences.getWindowDays(context)
+    val isEvening = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) >= 18
+    val allowStrictToday = pendingWindowDays == 1 && isEvening
+
+    val hasUrgentCatchUp = catchUpInsightsEnabled && (
+        (pendingCatchUpSummary.pastPendingCount > 0 && (pendingCatchUpSummary.minDaysUntilExpiry ?: Int.MAX_VALUE) <= 2) ||
+            (allowStrictToday && pendingCatchUpSummary.todayPendingCount > 0)
+        )
+
+    if (!SmartInsightEngine.hasUnlockedSmartInsights(allLogs) && !hasUrgentCatchUp) {
         return
     }
 
-    val insights = remember(allLogs, allHabits, habitsWithStats, perfectDaysStats, language, userName, todayDateString, dismissedReviews) {
-        SmartInsightEngine.generateInsights(
+    var dismissedIdsInSession by remember(todayDateString) { mutableStateOf(emptySet<String>()) }
+
+    val prioritizedInsights = remember(
+        allLogs,
+        allHabits,
+        habitsWithStats,
+        perfectDaysStats,
+        language,
+        userName,
+        todayDateString,
+        dismissedReviews,
+        pendingCatchUpSummary.pastPendingCount,
+        pendingCatchUpSummary.todayPendingCount,
+        pendingCatchUpSummary.minDaysUntilExpiry,
+        pendingDaysCount,
+        catchUpInsightsEnabled,
+        allowStrictToday
+    ) {
+        val raw = SmartInsightEngine.generateInsights(
             context = context,
             allHabits = allHabits,
             allLogs = allLogs,
@@ -69,155 +113,172 @@ fun SmartInsightCard(
             currentStreak = perfectDaysStats.currentStreak,
             completionRate = perfectDaysStats.totalCompletionRate,
             dismissedReviews = dismissedReviews,
-            checkCooldowns = true
+            checkCooldowns = true,
+            pendingCatchUpCount = pendingCatchUpSummary.pastPendingCount,
+            pendingCatchUpDaysCount = pendingDaysCount,
+            pendingMinDaysUntilExpiry = pendingCatchUpSummary.minDaysUntilExpiry,
+            includeCatchUpInsight = catchUpInsightsEnabled,
+            longestStreak = perfectDaysStats.perfectDaysStreak,
+            pendingTodayCount = pendingCatchUpSummary.todayPendingCount,
+            allowStrictSameDayCatchUp = allowStrictToday
         )
+        SmartInsightEngine.prioritizeInsights(raw, todayDateString)
     }
 
-    if (insights.isEmpty()) return
-
-    val selectedOption = SmartInsightEngine.selectBestInsight(insights, todayDateString) ?: return
-
-    LaunchedEffect(selectedOption.type, todayDateString) {
-        SmartInsightEngine.recordInsightTypeShown(context, selectedOption.type, todayDateString)
-    }
-
-    val (insightIcon, iconColor) = when (selectedOption.iconType) {
-        SmartInsightIconType.REVIEW -> if (selectedOption.reviewMonth != null) Pair(painterResource(id = R.drawable.ic_timer), PrimaryViolet) else Pair(painterResource(id = R.drawable.ic_sparkle), PrimaryViolet)
-        SmartInsightIconType.COMPLETION -> Pair(painterResource(id = R.drawable.ic_check_circle), SecondaryViolet)
-        SmartInsightIconType.BOLT -> Pair(painterResource(id = R.drawable.ic_bolt), PrimaryViolet)
-        SmartInsightIconType.TRENDING_UP -> Pair(painterResource(id = R.drawable.ic_trending_up), SuccessGreen)
-        SmartInsightIconType.FIRE -> Pair(painterResource(id = R.drawable.ic_fire), HabitOrange)
-        SmartInsightIconType.TARGET -> Pair(painterResource(id = R.drawable.ic_target), HabitCyan)
-        SmartInsightIconType.STAR -> Pair(painterResource(id = R.drawable.ic_star), HabitYellow)
-        SmartInsightIconType.SPARKLE -> Pair(painterResource(id = R.drawable.ic_sparkle), PrimaryViolet)
-        SmartInsightIconType.LIGHTBULB -> Pair(painterResource(id = R.drawable.ic_lightbulb), HabitOrange)
-        SmartInsightIconType.TRENDING_DOWN -> Pair(painterResource(id = R.drawable.ic_trending_down), HabitRed)
-        SmartInsightIconType.DATE_RANGE -> Pair(painterResource(id = R.drawable.ic_calendar), PrimaryViolet)
-        SmartInsightIconType.CHART -> Pair(painterResource(id = R.drawable.ic_trending_up), SecondaryViolet)
-        SmartInsightIconType.ARROW_UP -> Pair(painterResource(id = R.drawable.ic_arrow_upward), HabitGreen)
-    }
-
-    val onClickAction: (() -> Unit)? = if (selectedOption.isReviewPrompt) {
-        {
-            if (selectedOption.reviewMonth != null && selectedOption.reviewYear != null) {
-                val key = "monthly_${selectedOption.reviewYear}_${selectedOption.reviewMonth}"
-                onDismissReview(key)
-                onOpenMonthlyReview(selectedOption.reviewYear, selectedOption.reviewMonth)
-            } else if (selectedOption.reviewYear != null) {
-                val key = "yearly_${selectedOption.reviewYear}"
-                onDismissReview(key)
-                onOpenYearlyReview(selectedOption.reviewYear)
-            }
+    val visibleQueue = remember(prioritizedInsights, dismissedIdsInSession, todayDateString) {
+        prioritizedInsights.filter { insight ->
+            insight.id !in dismissedIdsInSession &&
+                !SmartInsightEngine.isInsightDismissed(context, insight, todayDateString)
         }
-    } else null
+    }
 
-    val insightText = selectedOption.text
+    val activeInsight = visibleQueue.firstOrNull()
+    var lastRenderedInsight by remember { mutableStateOf<SmartInsight?>(null) }
+    if (activeInsight != null) {
+        lastRenderedInsight = activeInsight
+    }
+    val cardToDisplay = activeInsight ?: lastRenderedInsight ?: return
 
-    var visible by remember { mutableStateOf(true) }
+    LaunchedEffect(activeInsight?.id, todayDateString) {
+        if (activeInsight != null) {
+            SmartInsightEngine.recordInsightShown(context, activeInsight, todayDateString)
+        }
+    }
+
+    val stackDepth = visibleQueue.size
+    val targetBottomPeekSpace = when {
+        stackDepth >= 3 -> 14.dp
+        stackDepth == 2 -> 7.dp
+        else -> 0.dp
+    }
+    val bottomPeekSpace by animateDpAsState(
+        targetValue = targetBottomPeekSpace,
+        animationSpec = tween(durationMillis = if (isEInk) 0 else 220, easing = LinearOutSlowInEasing),
+        label = "SmartInsightPeekSpace"
+    )
+
+    val dismissSingleInsight: (SmartInsight) -> Unit = { insight ->
+        SmartInsightEngine.dismissInsight(context, insight, todayDateString)
+        dismissedIdsInSession = dismissedIdsInSession + insight.id
+        if (insight.isReviewPrompt) {
+            val key = if (insight.reviewMonth == null) {
+                "yearly_${insight.reviewYear}"
+            } else {
+                "monthly_${insight.reviewYear}_${insight.reviewMonth}"
+            }
+            onDismissReview(key)
+        }
+    }
+
+    val resolveCtaClick: (SmartInsight) -> (() -> Unit)? = { insight ->
+        when {
+            insight.isReviewPrompt -> {
+                {
+                    if (insight.reviewMonth != null && insight.reviewYear != null) {
+                        dismissSingleInsight(insight)
+                        onOpenMonthlyReview(insight.reviewYear, insight.reviewMonth)
+                    } else if (insight.reviewYear != null) {
+                        dismissSingleInsight(insight)
+                        onOpenYearlyReview(insight.reviewYear)
+                    }
+                }
+            }
+            insight.isCatchUpPrompt && insight.id != "STRICT_TODAY_REMINDER" -> onOpenCatchUp
+            else -> null
+        }
+    }
+
+    var enableEnterAnimation by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(450L)
+        enableEnterAnimation = true
+    }
 
     AnimatedVisibility(
-        visible = visible,
-        enter = expandVertically(animationSpec = tween(500, easing = LinearOutSlowInEasing)) + fadeIn(animationSpec = tween(500)),
-        exit = shrinkVertically(animationSpec = tween(500, easing = LinearOutSlowInEasing)) + fadeOut(animationSpec = tween(300))
+        visible = activeInsight != null,
+        enter = if (isEInk || !enableEnterAnimation) EnterTransition.None else {
+            expandVertically(animationSpec = tween(260, easing = LinearOutSlowInEasing)) +
+                fadeIn(animationSpec = tween(240))
+        },
+        exit = if (isEInk) ExitTransition.None else {
+            shrinkVertically(animationSpec = tween(240, easing = LinearOutSlowInEasing)) +
+                fadeOut(animationSpec = tween(180))
+        }
     ) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            border = BorderStroke(1.dp, iconColor.copy(alpha = 0.3f)),
-            shape = RoundedCornerShape(16.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp)
-                .then(
-                    if (onClickAction != null) {
-                        Modifier.clickable { onClickAction.invoke() }
-                    } else Modifier
-                )
+                .padding(top = 10.dp, bottom = 10.dp + bottomPeekSpace)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Icon Box
-                Box(
+            // Subtle third backing card when 3+ insights are queued in stack
+            if (stackDepth >= 3) {
+                val thirdAccent = insightAccentColor(visibleQueue[2], isEInk, isLightMode)
+                PeekingStackCard(
                     modifier = Modifier
-                        .size(40.dp)
-                        .background(iconColor.copy(alpha = 0.15f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = insightIcon,
-                        contentDescription = "Insight Icon",
-                        tint = iconColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                        .matchParentSize()
+                        .padding(horizontal = 18.dp)
+                        .offset(y = 14.dp),
+                    accentColor = thirdAccent,
+                    isEInk = isEInk,
+                    isLightMode = isLightMode,
+                    layerIndex = 2
+                )
+            }
 
-                Spacer(modifier = Modifier.width(16.dp))
+            // Subtle second backing card when 2+ insights are queued in stack
+            if (stackDepth >= 2) {
+                val secondAccent = insightAccentColor(visibleQueue[1], isEInk, isLightMode)
+                PeekingStackCard(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(horizontal = 9.dp)
+                        .offset(y = 7.dp),
+                    accentColor = secondAccent,
+                    isEInk = isEInk,
+                    isLightMode = isLightMode,
+                    layerIndex = 1
+                )
+            }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            AnimatedContent(
+                targetState = cardToDisplay,
+                contentKey = { it.id },
+                transitionSpec = {
+                    if (isEInk) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
+                            slideInVertically(tween(220, easing = LinearOutSlowInEasing)) { it / 14 } +
+                            scaleIn(initialScale = 0.97f, animationSpec = tween(220))) togetherWith
+                            (slideOutHorizontally(tween(190, easing = LinearOutSlowInEasing)) { -it / 4 } +
+                                fadeOut(tween(160)))
+                    }
+                },
+                label = "SmartInsightStackTransition"
+            ) { insight ->
+                val iconColor = insightAccentColor(insight, isEInk, isLightMode)
+                val insightIcon = insightIconPainter(insight)
+
+                key(insight.id) {
+                    SwipeableInsightContainer(
+                        insightKey = insight.id,
+                        isEInk = isEInk,
+                        onSwipedDismiss = { dismissSingleInsight(insight) }
                     ) {
-                        Text(
-                            text = tr(language, "Smart Insight", "ჭკვიანი ინსაითი", "智能洞察", "Smart Insight", "Smart Insight"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = iconColor,
-                            fontWeight = FontWeight.Bold
+                        SmartInsightFrontCard(
+                            insight = insight,
+                            language = language,
+                            iconPainter = insightIcon,
+                            iconColor = iconColor,
+                            isEInk = isEInk,
+                            isLightMode = isLightMode,
+                            stackTotalCount = stackDepth,
+                            isTopCard = true,
+                            onCtaClick = resolveCtaClick(insight),
+                            onDismissClick = { dismissSingleInsight(insight) },
+                            cardTestTag = "smart_insight_card"
                         )
-
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clickable {
-                                    visible = false
-                                    onDismiss(todayDateString)
-                                    if (selectedOption.isReviewPrompt) {
-                                        val key = if (selectedOption.reviewMonth == null) {
-                                            "yearly_${selectedOption.reviewYear}"
-                                        } else {
-                                            "monthly_${selectedOption.reviewYear}_${selectedOption.reviewMonth}"
-                                        }
-                                        onDismissReview(key)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Dismiss",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    val annotatedText = remember(insightText) {
-                        val parts = insightText.split("**")
-                        buildAnnotatedString {
-                            parts.forEachIndexed { index, part ->
-                                if (index % 2 == 1) {
-                                    withStyle(style = SpanStyle(fontWeight = FontWeight.Bold, color = TextPrimary)) {
-                                        append(part)
-                                    }
-                                } else {
-                                    append(part)
-                                }
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = annotatedText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary.copy(alpha = 0.85f),
-                        lineHeight = 20.sp
-                    )
                 }
             }
         }

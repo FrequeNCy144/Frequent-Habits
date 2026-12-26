@@ -14,63 +14,88 @@ var PrimaryViolet by mutableStateOf(Color(0xFF783CFA))   // Exact vibrant purple
 var SecondaryViolet by mutableStateOf(Color(0xFFA78BFA)) // Soft purple highlight/text
 
 fun updateThemeColors(isDark: Boolean, isEInk: Boolean = false) {
+    val newBg: Color
+    val newCard: Color
+    val newBorder: Color
+    val newTextPrimary: Color
+    val newTextSecondary: Color
+    val newProgressTrack: Color
+    val newProgressEndText: Color
+    val newSuccessBg: Color
+    val newFailedBg: Color
+    val newPausedBg: Color
+
     if (isEInk) {
-        AppBg = Color(0xFFFFFFFF)
-        AppCard = Color(0xFFFFFFFF)
-        AppBorder = Color(0xFF111115)
-        TextPrimary = Color(0xFF000000)
-        TextSecondary = Color(0xFF222226)
-        ProgressTrack = Color(0xFFE5E5EA)
-        ProgressEndText = Color(0xFF000000)
-        SuccessBg = Color(0xFFF0FDF4)
-        FailedBg = Color(0xFFFEF2F2)
-        PausedBg = Color(0xFFFEFCE8)
+        newBg = Color(0xFFFFFFFF)
+        newCard = Color(0xFFFFFFFF)
+        newBorder = Color(0xFF111115)
+        newTextPrimary = Color(0xFF000000)
+        newTextSecondary = Color(0xFF222226)
+        newProgressTrack = Color(0xFFE5E5EA)
+        newProgressEndText = Color(0xFF000000)
+        newSuccessBg = Color(0xFFF0FDF4)
+        newFailedBg = Color(0xFFFEF2F2)
+        newPausedBg = Color(0xFFFEFCE8)
     } else if (isDark) {
-        AppBg = Color(0xFF0C0C0E)
-        AppCard = Color(0xFF1E1E24)
-        AppBorder = Color(0xFF2E2E37)
-        TextPrimary = Color(0xFFFFFFFF)
-        TextSecondary = Color(0xFF9E9EA8)
-        ProgressTrack = Color(0xFF2A2A32)
-        ProgressEndText = Color(0xFFDDD6FE)
-        SuccessBg = Color(0xFF133227)
-        FailedBg = Color(0xFF311721)
-        PausedBg = Color(0xFF321E18)
+        newBg = Color(0xFF0C0C0E)
+        newCard = Color(0xFF1E1E24)
+        newBorder = Color(0xFF2E2E37)
+        newTextPrimary = Color(0xFFFFFFFF)
+        newTextSecondary = Color(0xFF9E9EA8)
+        newProgressTrack = Color(0xFF2A2A32)
+        newProgressEndText = Color(0xFFDDD6FE)
+        newSuccessBg = Color(0xFF133227)
+        newFailedBg = Color(0xFF311721)
+        newPausedBg = Color(0xFF321E18)
     } else {
-        AppBg = Color(0xFFF0F2F6)
-        AppCard = Color(0xFFFFFFFF)
-        AppBorder = Color(0xFFCBD2DE)
-        TextPrimary = Color(0xFF0F172A)
-        TextSecondary = Color(0xFF64748B)
-        ProgressTrack = Color(0xFFE2E8F0)
-        ProgressEndText = Color(0xFF6366F1)
-        SuccessBg = Color(0xFFDCFCE7)
-        FailedBg = Color(0xFFFEE2E2)
-        PausedBg = Color(0xFFFEF3C7)
+        newBg = Color(0xFFF0F2F6)
+        newCard = Color(0xFFFFFFFF)
+        newBorder = Color(0xFFCBD2DE)
+        newTextPrimary = Color(0xFF0F172A)
+        newTextSecondary = Color(0xFF64748B)
+        newProgressTrack = Color(0xFFE2E8F0)
+        newProgressEndText = Color(0xFF6366F1)
+        newSuccessBg = Color(0xFFDCFCE7)
+        newFailedBg = Color(0xFFFEE2E2)
+        newPausedBg = Color(0xFFFEF3C7)
     }
+
+    if (AppBg != newBg) AppBg = newBg
+    if (AppCard != newCard) AppCard = newCard
+    if (AppBorder != newBorder) AppBorder = newBorder
+    if (TextPrimary != newTextPrimary) TextPrimary = newTextPrimary
+    if (TextSecondary != newTextSecondary) TextSecondary = newTextSecondary
+    if (ProgressTrack != newProgressTrack) ProgressTrack = newProgressTrack
+    if (ProgressEndText != newProgressEndText) ProgressEndText = newProgressEndText
+    if (SuccessBg != newSuccessBg) SuccessBg = newSuccessBg
+    if (FailedBg != newFailedBg) FailedBg = newFailedBg
+    if (PausedBg != newPausedBg) PausedBg = newPausedBg
 }
 
 fun updateAccentColors(colorHex: String) {
     if (colorHex.startsWith("#")) {
         try {
             val parsedPrimary = Color(android.graphics.Color.parseColor(colorHex))
-            PrimaryViolet = parsedPrimary
-            SecondaryViolet = parsedPrimary.copy(alpha = 0.7f)
+            val parsedSecondary = parsedPrimary.copy(alpha = 0.7f)
+            if (PrimaryViolet != parsedPrimary) PrimaryViolet = parsedPrimary
+            if (SecondaryViolet != parsedSecondary) SecondaryViolet = parsedSecondary
             return
         } catch(e: Exception) {}
     }
     if (colorHex.startsWith("0x") || colorHex.startsWith("0X")) {
         try {
             val parsedPrimary = Color(colorHex.substring(2).toLong(16) or 0xFF000000)
-            PrimaryViolet = parsedPrimary
-            SecondaryViolet = parsedPrimary.copy(alpha = 0.7f)
+            val parsedSecondary = parsedPrimary.copy(alpha = 0.7f)
+            if (PrimaryViolet != parsedPrimary) PrimaryViolet = parsedPrimary
+            if (SecondaryViolet != parsedSecondary) SecondaryViolet = parsedSecondary
             return
         } catch(e: Exception) {}
     }
     if (colorHex.uppercase() in listOf("SYSTEM", "DYNAMIC", "AUTO")) {
         val sysColor = com.example.ui.HabitIconMapping.systemAccentColor ?: Color(0xFF783CFA)
-        PrimaryViolet = sysColor
-        SecondaryViolet = sysColor.copy(alpha = 0.7f)
+        val sysSecondary = sysColor.copy(alpha = 0.7f)
+        if (PrimaryViolet != sysColor) PrimaryViolet = sysColor
+        if (SecondaryViolet != sysSecondary) SecondaryViolet = sysSecondary
         return
     }
     val (primary, secondary) = when (colorHex.uppercase()) {
@@ -94,8 +119,8 @@ fun updateAccentColors(colorHex: String) {
             }
         }
     }
-    PrimaryViolet = primary
-    SecondaryViolet = secondary
+    if (PrimaryViolet != primary) PrimaryViolet = primary
+    if (SecondaryViolet != secondary) SecondaryViolet = secondary
 }
 var TextPrimary by mutableStateOf(Color(0xFFFFFFFF))     // Pure white text
 var TextSecondary by mutableStateOf(Color(0xFF9E9EA8))   // Muted slate gray text
@@ -105,6 +130,8 @@ var ProgressEndText by mutableStateOf(Color(0xFFDDD6FE))  // Soft light purple
 // Feedback colors
 val SuccessGreen = Color(0xFF10B981)
 var SuccessBg by mutableStateOf(Color(0xFF133227))
+val RestBlue = Color(0xFF38BDF8)
+val RestBlueLight = Color(0xFF0284C7)
 val ErrorRed = Color(0xFFEF4444)
 val FailedRed = Color(0xFFEF4444)
 var FailedBg by mutableStateOf(Color(0xFF311721))

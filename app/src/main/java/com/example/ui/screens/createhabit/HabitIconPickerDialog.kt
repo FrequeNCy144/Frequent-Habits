@@ -4,20 +4,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,18 +42,38 @@ fun HabitIconPickerDialog(
     onIconSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = activeColor
+    val onAccent = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val selectedRim = if (isEInk) {
+        lerp(effectiveAccent, Color.Black, 0.35f)
+    } else {
+        lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    }
+
+    var selectedCategoryId by remember { mutableStateOf("all") }
+
+    val displayedIcons = remember(filteredIcons, iconSearchQuery, selectedCategoryId) {
+        if (iconSearchQuery.isNotBlank() || selectedCategoryId == "all") {
+            filteredIcons
+        } else {
+            val categoryKeys = HabitIconMapping.categories
+                .find { it.id == selectedCategoryId }
+                ?.keys
+                ?.toSet()
+                .orEmpty()
+            if (categoryKeys.isEmpty()) filteredIcons else filteredIcons.filter { it.first in categoryKeys }
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = AppCard,
-            border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, borderColor),
+        FrequencyDialogSurface(
+            accentColor = effectiveAccent,
+            shape = FrequencyShapes.DialogShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.75f)
+                .fillMaxHeight(0.78f)
         ) {
             Column(
                 modifier = Modifier
@@ -71,6 +95,7 @@ fun HabitIconPickerDialog(
                             "Choose Icon",
                             "Choisir une icône"
                         ),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
@@ -82,7 +107,7 @@ fun HabitIconPickerDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = tr(language, "Schließen", "დახურვა", "关闭", "Close", "Fermer"),
-                            tint = TextSecondary,
+                            tint = TextPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -91,6 +116,7 @@ fun HabitIconPickerDialog(
                 AppTextField(
                     value = iconSearchQuery,
                     onValueChange = onIconSearchQueryChange,
+                    accentColor = effectiveAccent,
                     placeholderText = tr(
                         language,
                         "Symbol suchen (z.B. Sport, Buch, Wasser)...",
@@ -103,7 +129,7 @@ fun HabitIconPickerDialog(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = TextSecondary,
+                            tint = palette.mutedMeta,
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -113,7 +139,7 @@ fun HabitIconPickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = tr(language, "Löschen", "გასუფთავება", "清除", "Clear", "Effacer"),
-                                    tint = TextSecondary,
+                                    tint = palette.mutedMeta,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -122,23 +148,61 @@ fun HabitIconPickerDialog(
                     testTag = "icon_search_input"
                 )
 
+                // Category filter chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HabitIconMapping.categories.forEach { category ->
+                        val isSelected = selectedCategoryId == category.id && iconSearchQuery.isBlank()
+                        Surface(
+                            onClick = {
+                                selectedCategoryId = category.id
+                                if (iconSearchQuery.isNotBlank()) onIconSearchQueryChange("")
+                            },
+                            shape = FrequencyShapes.ChipShape,
+                            color = when {
+                                isSelected -> effectiveAccent
+                                isEInk -> palette.cardBg
+                                else -> palette.elevatedBg
+                            },
+                            border = BorderStroke(
+                                width = if (isSelected && isEInk) 1.5.dp else 1.dp,
+                                color = if (isSelected) selectedRim else palette.border
+                            )
+                        ) {
+                            Text(
+                                text = category.getLocalizedName(language),
+                                fontFamily = FrequencyDisplayFontFamily,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isSelected) onAccent else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .background(if (isEInk) AppCard else ProgressTrack.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-                        .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+                        .background(if (isEInk) palette.cardBg else palette.elevatedBg, RoundedCornerShape(16.dp))
+                        .border(1.dp, palette.border, RoundedCornerShape(16.dp))
                         .padding(10.dp)
                 ) {
-                    if (filteredIcons.isEmpty()) {
+                    if (displayedIcons.isEmpty()) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = tr(language, "Keine Symbole gefunden", "სიმბოლო ვერ მოიძებნა", "未找到图标", "No icons found", "Aucune icône trouvée"),
+                                fontFamily = FrequencyBodyFontFamily,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = palette.mutedMeta
                             )
                         }
                     } else {
@@ -148,22 +212,16 @@ fun HabitIconPickerDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(filteredIcons, key = { it.first }) { (key, _) ->
+                            items(displayedIcons, key = { it.first }) { (key, _) ->
                                 val isSelected = selectedIcon == key
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            when {
-                                                isSelected && isEInk -> Color(0xFF111115)
-                                                isSelected -> activeColor.copy(alpha = 0.2f)
-                                                else -> AppCard
-                                            }
-                                        )
+                                        .background(if (isSelected) effectiveAccent else palette.cardBg)
                                         .border(
-                                            width = if (isSelected) 2.dp else 1.dp,
-                                            color = if (isSelected) effectiveAccent else borderColor,
+                                            width = if (isSelected && isEInk) 1.5.dp else 1.dp,
+                                            color = if (isSelected) selectedRim else palette.border,
                                             shape = RoundedCornerShape(12.dp)
                                         )
                                         .clickable {
@@ -175,11 +233,7 @@ fun HabitIconPickerDialog(
                                     Icon(
                                         imageVector = HabitIconMapping.getIcon(key),
                                         contentDescription = key,
-                                        tint = when {
-                                            isSelected && isEInk -> Color.White
-                                            isSelected -> activeColor
-                                            else -> TextPrimary
-                                        },
+                                        tint = if (isSelected) onAccent else TextPrimary,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }

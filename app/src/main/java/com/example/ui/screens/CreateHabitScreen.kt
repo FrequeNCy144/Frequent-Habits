@@ -16,7 +16,10 @@ import androidx.compose.ui.unit.dp
 import com.example.data.EffectiveDateHelper
 import com.example.data.Habit
 import com.example.data.HabitFolder
+import com.example.data.IntervalUnit
 import com.example.data.MilestoneReward
+import com.example.data.MonthOrdinal
+import com.example.data.MonthWeekdayRule
 import com.example.ui.HabitIconMapping
 import com.example.ui.screens.createhabit.*
 import com.example.ui.theme.*
@@ -30,10 +33,16 @@ private val milestoneRewardSaver = Saver<List<MilestoneReward>, ArrayList<Milest
 @Composable
 fun CreateHabitScreen(
     editingHabit: Habit? = null,
+    appAccentColorName: String = "purple",
     initialMilestoneRewards: List<MilestoneReward> = emptyList(),
     initialStackedHabitId: Int? = null,
     activeHabits: List<Habit> = emptyList(),
     allFolders: List<HabitFolder> = emptyList(),
+    defaultCarryOverEnabled: Boolean = false,
+    minimalViablePromptEnabled: Boolean = true,
+    defaultChallengeSuccessRate: Int = 85,
+    defaultChallengeModeEnabled: Boolean = false,
+    requireWhyOnCreate: Boolean = false,
     language: String,
     onCreateFolder: ((name: String, icon: String, color: String) -> Int)? = null,
     onDismiss: () -> Unit,
@@ -58,7 +67,7 @@ fun CreateHabitScreen(
     var nameError by rememberSaveable { mutableStateOf(false) }
     var description by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.description ?: "") }
     var isNegative by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.isNegative ?: false) }
-    var selectedColor by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.color ?: "purple") }
+    var selectedColor by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.color ?: appAccentColorName) }
     var selectedIcon by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.icon ?: "fitness_center") }
     var iconSearchQuery by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.category ?: "Sonstiges") }
@@ -92,84 +101,55 @@ fun CreateHabitScreen(
         )
     }
 
-    var frequency by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val initialFreq = when (editingHabit?.frequency) { "EVERYDAY", null -> "DAILY"; else -> editingHabit.frequency }
-        mutableStateOf(initialFreq)
+    val initSched = remember(editingHabit?.id, defaultCarryOverEnabled) {
+        CreateHabitScheduleStateHelper.extractInitialState(
+            editingHabit = editingHabit,
+            defaultCarryOverEnabled = defaultCarryOverEnabled
+        )
     }
+    val packageCState = rememberSchedulePackageCState(editingHabit?.id, initSched)
+    var frequency by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.frequency) }
     var specificDaysSet by rememberSaveable(inputs = arrayOf(editingHabit?.id), stateSaver = intSetSaver) {
-        val rawDays = editingHabit?.specificDays
-        val days = rawDays?.split(",")?.mapNotNull { it.trim().toIntOrNull() }?.toSet()
-        mutableStateOf(if (!days.isNullOrEmpty()) days else setOf(1, 2, 3, 4, 5))
+        mutableStateOf(initSched.specificDaysSet)
     }
-    var timesWeekly by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val raw = editingHabit?.specificDays ?: ""
-        val num = (if (raw.contains(":")) raw.substringBefore(":") else raw).toIntOrNull() ?: 3
-        mutableIntStateOf(if (editingHabit?.frequency == "TIMES_WEEKLY") num else 3)
-    }
-    var targetDaysPerMonth by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val raw = editingHabit?.specificDays ?: ""
-        val num = (if (raw.contains(":")) raw.substringBefore(":") else raw).toIntOrNull() ?: 15
-        mutableIntStateOf(if (editingHabit?.frequency == "TIMES_MONTHLY") num else 15)
-    }
-    var targetDaysPerYear by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val raw = editingHabit?.specificDays ?: ""
-        val num = (if (raw.contains(":")) raw.substringBefore(":") else raw).toIntOrNull() ?: 50
-        mutableIntStateOf(if (editingHabit?.frequency == "TIMES_YEARLY") num else 50)
-    }
-    var periodicMode by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val raw = editingHabit?.specificDays ?: ""
-        val mode = if (raw.contains(":calendar")) "CALENDAR" else if (raw.contains(":rolling")) "ROLLING" else null
-        mutableStateOf(if (editingHabit != null && editingHabit.frequency in listOf("TIMES_WEEKLY", "TIMES_MONTHLY", "TIMES_YEARLY")) (mode ?: "ROLLING") else "ROLLING")
-    }
-    var periodType by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        mutableStateOf(
-            when (editingHabit?.frequency) {
-                "TIMES_MONTHLY" -> "MONTH"
-                "TIMES_YEARLY" -> "YEAR"
-                else -> "WEEK"
-            }
-        )
-    }
-    var specificType by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val raw = editingHabit?.specificDays ?: ""
-        mutableStateOf(
-            when {
-                raw.startsWith("month:") -> "MONTH"
-                raw.startsWith("year:") -> "YEAR"
-                else -> "WEEK"
-            }
-        )
-    }
+    var timesWeekly by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.timesWeekly) }
+    var targetDaysPerMonth by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.targetDaysPerMonth) }
+    var targetDaysPerYear by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.targetDaysPerYear) }
+    var periodicMode by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.periodicMode) }
+    var periodType by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.periodType) }
+    var specificType by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.specificType) }
+    var monthSubMode by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.monthSubMode) }
     var selectedMonthDays by rememberSaveable(inputs = arrayOf(editingHabit?.id), stateSaver = intSetSaver) {
-        val raw = editingHabit?.specificDays ?: ""
-        if (raw.startsWith("month:")) {
-            val set = raw.removePrefix("month:").split(",").mapNotNull {
-                if (it == "L" || it == "last" || it == "32") 32 else it.trim().toIntOrNull()
-            }.toSet()
-            mutableStateOf(if (set.isNotEmpty()) set else setOf(1, 15))
-        } else {
-            mutableStateOf(setOf(1, 15))
-        }
+        mutableStateOf(initSched.selectedMonthDays)
+    }
+    var selectedMonthWeekdayRules by rememberSaveable(
+        inputs = arrayOf(editingHabit?.id),
+        stateSaver = CreateHabitScheduleStateHelper.monthRuleListSaver
+    ) {
+        mutableStateOf(initSched.selectedMonthWeekdayRuleTokens.mapNotNull { MonthWeekdayRule.parseToken(it) })
     }
     var selectedYearDays by rememberSaveable(inputs = arrayOf(editingHabit?.id), stateSaver = stringListSaver) {
-        val raw = editingHabit?.specificDays ?: ""
-        if (raw.startsWith("year:")) {
-            val list = raw.removePrefix("year:").split(",").map { it.trim() }.filter { it.isNotBlank() }
-            mutableStateOf(list)
-        } else {
-            mutableStateOf(emptyList())
+        mutableStateOf(initSched.selectedYearDays)
+    }
+    var weekInterval by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.weekInterval) }
+    var periodMultiplier by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.periodMultiplier) }
+    var yearSubMode by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.yearSubMode) }
+    var selectedYearRelativeRules by rememberSaveable(
+        inputs = arrayOf(editingHabit?.id),
+        stateSaver = CreateHabitScheduleStateHelper.yearRelativeRuleListSaver
+    ) {
+        val parsed = initSched.selectedYearRelativeRuleTokens.mapNotNull {
+            com.example.data.YearRelativeRule.parseToken(it)
         }
+        mutableStateOf(parsed)
     }
-    var intervalDays by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val raw = editingHabit?.specificDays ?: ""
-        val daysPart = if (raw.contains(":")) raw.substringBefore(":") else raw
-        mutableIntStateOf(if (editingHabit?.frequency == "INTERVAL") daysPart.toIntOrNull() ?: 2 else 2)
-    }
-    var isFlexibleInterval by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
-        val raw = editingHabit?.specificDays ?: ""
-        val isAlternate = raw.contains(":alternate")
-        mutableStateOf(!isAlternate)
-    }
+    var intervalSubMode by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.intervalSubMode) }
+    var intervalDays by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.intervalAmount) }
+    var intervalUnitCode by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.intervalUnitCode) }
+    val intervalUnit = IntervalUnit.fromCode(intervalUnitCode)
+    var isFlexibleInterval by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(initSched.isFlexibleInterval) }
+    var cycleActiveDays by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.cycleActiveDays) }
+    var cycleRestDays by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(initSched.cycleRestDays) }
 
     var startDateMillis by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableLongStateOf(editingHabit?.startDate ?: EffectiveDateHelper.defaultHabitStartMillis()) }
     var showStartDatePicker by rememberSaveable { mutableStateOf(false) }
@@ -200,15 +180,25 @@ fun CreateHabitScreen(
     var placeholderWhy by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.why ?: "") }
     var stackedOnHabitId by rememberSaveable(inputs = arrayOf(editingHabit?.id, initialStackedHabitId)) { mutableStateOf(editingHabit?.stackedOnHabitId ?: initialStackedHabitId) }
 
-    var isFinishable by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.isFinishable ?: false) }
+    var isFinishable by rememberSaveable(inputs = arrayOf(editingHabit?.id, defaultChallengeModeEnabled)) {
+        mutableStateOf(editingHabit?.isFinishable ?: defaultChallengeModeEnabled)
+    }
     var difficulty by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.difficulty ?: "MEDIUM") }
-    var challengeMode by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.challengeMode ?: "ACCUMULATE") }
-    var challengeSuccessRate by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableIntStateOf(editingHabit?.challengeSuccessRate ?: 90) }
-    var totalTargetValueStr by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
+    var challengeMode by rememberSaveable(inputs = arrayOf(editingHabit?.id, defaultChallengeModeEnabled)) {
+        mutableStateOf(editingHabit?.challengeMode ?: if (defaultChallengeModeEnabled) "SUCCESS_RATE" else "ACCUMULATE")
+    }
+    var challengeSuccessRate by rememberSaveable(inputs = arrayOf(editingHabit?.id)) {
+        mutableIntStateOf(editingHabit?.challengeSuccessRate ?: defaultChallengeSuccessRate)
+    }
+    var totalTargetValueStr by rememberSaveable(inputs = arrayOf(editingHabit?.id, defaultChallengeModeEnabled)) {
         mutableStateOf(
-            if (editingHabit != null && editingHabit.totalTargetValue != null) {
-                if (editingHabit.totalTargetValue % 1f == 0f) editingHabit.totalTargetValue.toInt().toString() else editingHabit.totalTargetValue.toString()
-            } else ""
+            when {
+                editingHabit != null && editingHabit.totalTargetValue != null -> {
+                    if (editingHabit.totalTargetValue % 1f == 0f) editingHabit.totalTargetValue.toInt().toString() else editingHabit.totalTargetValue.toString()
+                }
+                editingHabit == null && defaultChallengeModeEnabled -> "30"
+                else -> ""
+            }
         )
     }
     var isAggregateSum by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(editingHabit?.isAggregateSum ?: false) }
@@ -216,12 +206,21 @@ fun CreateHabitScreen(
     var milestoneRewards by rememberSaveable(inputs = arrayOf(editingHabit?.id), stateSaver = milestoneRewardSaver) {
         mutableStateOf(if (initialMilestoneRewards.isNotEmpty()) initialMilestoneRewards else emptyList())
     }
+    var hasModifiedRewards by rememberSaveable(inputs = arrayOf(editingHabit?.id)) { mutableStateOf(false) }
     var showAddRewardDialog by rememberSaveable { mutableStateOf(false) }
     var activeExplanation by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var whyError by remember { mutableStateOf(false) }
+    val isWhyRequired = requireWhyOnCreate && !isEditMode
 
     val nameFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     var currentStep by rememberSaveable { mutableIntStateOf(1) }
+
+    LaunchedEffect(editingHabit?.id, initialMilestoneRewards) {
+        if (editingHabit != null && !hasModifiedRewards && milestoneRewards.isEmpty() && initialMilestoneRewards.isNotEmpty()) {
+            milestoneRewards = initialMilestoneRewards
+        }
+    }
 
     LaunchedEffect(editingHabit?.id, initialStackedHabitId) {
         stackedOnHabitId = editingHabit?.stackedOnHabitId ?: initialStackedHabitId
@@ -238,7 +237,8 @@ fun CreateHabitScreen(
         coroutineScope.launch { scrollState.scrollTo(0) }
     }
 
-    val activeColor = HabitIconMapping.getColor(selectedColor)
+    val activeColor = HabitIconMapping.getColor(appAccentColorName)
+    val habitPreviewColor = HabitIconMapping.getColor(selectedColor)
     val allIcons = remember { HabitIconMapping.iconList }
     val filteredIcons = remember(iconSearchQuery) {
         if (iconSearchQuery.isBlank()) allIcons else allIcons.filter { it.first.contains(iconSearchQuery, ignoreCase = true) }
@@ -259,6 +259,13 @@ fun CreateHabitScreen(
                 kotlinx.coroutines.delay(100)
                 try { nameFocusRequester.requestFocus(); keyboardController?.show() } catch (_: Exception) {}
             }
+        } else if (isWhyRequired && placeholderWhy.isBlank()) {
+            whyError = true
+            if (currentStep != 3) currentStep = 3
+            coroutineScope.launch {
+                kotlinx.coroutines.delay(120)
+                scrollState.animateScrollTo((scrollState.maxValue * 0.45f).toInt())
+            }
         } else {
             CreateHabitSaveHandler.buildSaveParamsAndSave(
                 name = name, targetValueStr = targetValueStr, clickIncrementStr = clickIncrementStr, longPressIncrementStr = longPressIncrementStr,
@@ -267,6 +274,11 @@ fun CreateHabitScreen(
                 intervalDays = intervalDays, isFlexibleInterval = effectiveFlexibleInterval,
                 periodicMode = effectivePeriodicMode,
                 specificType = specificType, selectedMonthDays = selectedMonthDays, selectedYearDays = selectedYearDays.toSet(),
+                monthSubMode = monthSubMode, selectedMonthWeekdayRules = selectedMonthWeekdayRules,
+                intervalSubMode = intervalSubMode, intervalUnit = intervalUnit,
+                cycleActiveDays = cycleActiveDays, cycleRestDays = cycleRestDays,
+                weekInterval = weekInterval, periodMultiplier = periodMultiplier,
+                yearSubMode = yearSubMode, selectedYearRelativeRules = selectedYearRelativeRules,
                 remindersList = remindersList, type = type, minimalViableValueStr = minimalViableValueStr,
                 minimalViableText = minimalViableText, isFinishable = isFinishable, totalTargetValueStr = totalTargetValueStr,
                 unit = unit, isNegative = isNegative, category = category, selectedIcon = selectedIcon,
@@ -274,7 +286,7 @@ fun CreateHabitScreen(
                 description = description, milestoneRewards = milestoneRewards, placeholderWhy = placeholderWhy,
                 stackedOnHabitId = stackedOnHabitId, difficulty = difficulty, folderId = selectedFolderId,
                 challengeMode = challengeMode, challengeSuccessRate = challengeSuccessRate,
-                isAggregateSum = isAggregateSum, onSave = onSave
+                isAggregateSum = isAggregateSum, packageCState = packageCState, onSave = onSave
             )
         }
     }
@@ -310,7 +322,13 @@ fun CreateHabitScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(AppBg)) {
+    val palette = rememberFrequencyPalette(activeColor)
+    val topSafePadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -324,6 +342,7 @@ fun CreateHabitScreen(
                 onDismiss = onDismiss,
                 accentColor = activeColor,
                 onSaveClick = if (isEditMode) { { performSave() } } else null,
+                topSafePadding = topSafePadding,
                 stepperContent = {
                     HabitWizardStepper(
                         currentStep = currentStep,
@@ -375,18 +394,16 @@ fun CreateHabitScreen(
                                 iconSearchQuery = iconSearchQuery,
                                 onIconSearchQueryChange = { iconSearchQuery = it },
                                 activeColor = activeColor,
-                                filteredIcons = filteredIcons,
-                                isNegative = isNegative,
-                                onNegativeChange = { isNegative = it },
-                                isEditMode = isEditMode,
-                                hasDirectionChanged = isEditMode && originalIsNegative != isNegative,
-                                onShowInfoDialog = { title, explanation -> activeExplanation = title to explanation }
+                                habitPreviewColor = habitPreviewColor,
+                                filteredIcons = filteredIcons
                             )
                             2 -> CreateHabitStepSchedule(
                                 language = language,
                                 activeColor = activeColor,
                                 isNegative = isNegative,
+                                onNegativeChange = { isNegative = it },
                                 isEditMode = isEditMode,
+                                hasDirectionChanged = isEditMode && originalIsNegative != isNegative,
                                 hasTypeChanged = isEditMode && originalType != type,
                                 type = type,
                                 onTypeChange = { type = it },
@@ -403,7 +420,12 @@ fun CreateHabitScreen(
                                     frequency = it
                                 },
                                 periodType = periodType,
-                                onPeriodTypeChange = { periodType = it },
+                                onPeriodTypeChange = { newPeriodType ->
+                                    periodType = newPeriodType
+                                    if (newPeriodType == "YEAR") {
+                                        periodMultiplier = periodMultiplier.coerceIn(1, 5)
+                                    }
+                                },
                                 timesWeekly = timesWeekly,
                                 onTimesWeeklyChange = { timesWeekly = it },
                                 targetDaysPerMonth = targetDaysPerMonth,
@@ -425,7 +447,7 @@ fun CreateHabitScreen(
                                 selectedMonthDays = selectedMonthDays,
                                 onToggleMonthDay = { day ->
                                     selectedMonthDays = if (day in selectedMonthDays) {
-                                        if (selectedMonthDays.size > 1) selectedMonthDays - day else selectedMonthDays
+                                        if (selectedMonthDays.size + selectedMonthWeekdayRules.size > 1) selectedMonthDays - day else selectedMonthDays
                                     } else selectedMonthDays + day
                                 },
                                 selectedYearDays = selectedYearDays.toSet(),
@@ -438,7 +460,51 @@ fun CreateHabitScreen(
                                 startDateMillis = startDateMillis,
                                 startDateStr = startDateStr,
                                 onStartDateClick = { showStartDatePicker = true },
-                                onShowInfoDialog = { title, explanation -> activeExplanation = title to explanation }
+                                onShowInfoDialog = { title, explanation -> activeExplanation = title to explanation },
+                                monthSubMode = monthSubMode,
+                                onMonthSubModeChange = { monthSubMode = it },
+                                selectedMonthWeekdayRules = selectedMonthWeekdayRules,
+                                onToggleMonthWeekdayRule = { rule ->
+                                    selectedMonthWeekdayRules = if (rule in selectedMonthWeekdayRules) {
+                                        if (selectedMonthDays.size + selectedMonthWeekdayRules.size > 1) selectedMonthWeekdayRules - rule else selectedMonthWeekdayRules
+                                    } else {
+                                        selectedMonthWeekdayRules + rule
+                                    }
+                                },
+                                intervalSubMode = intervalSubMode,
+                                onIntervalSubModeChange = { intervalSubMode = it },
+                                intervalUnit = intervalUnit,
+                                onIntervalUnitChange = { newUnit ->
+                                    intervalUnitCode = newUnit.code
+                                    intervalDays = intervalDays.coerceIn(1, newUnit.maxAmount)
+                                },
+                                cycleActiveDays = cycleActiveDays,
+                                onCycleActiveDaysChange = { cycleActiveDays = it },
+                                cycleRestDays = cycleRestDays,
+                                onCycleRestDaysChange = { cycleRestDays = it },
+                                weekInterval = weekInterval,
+                                onWeekIntervalChange = { weekInterval = it.coerceIn(1, 12) },
+                                periodMultiplier = periodMultiplier,
+                                onPeriodMultiplierChange = { newMult ->
+                                    val maxM = if (periodType == "YEAR") 5 else 12
+                                    val clampedM = newMult.coerceIn(1, maxM)
+                                    periodMultiplier = clampedM
+                                    timesWeekly = timesWeekly.coerceIn(1, 7 * clampedM)
+                                    targetDaysPerMonth = targetDaysPerMonth.coerceIn(1, 30 * clampedM)
+                                    targetDaysPerYear = targetDaysPerYear.coerceIn(1, 365 * clampedM)
+                                },
+                                yearSubMode = yearSubMode,
+                                onYearSubModeChange = { yearSubMode = it },
+                                selectedYearRelativeRules = selectedYearRelativeRules,
+                                onAddYearRelativeRule = { rule ->
+                                    if (selectedYearRelativeRules.none { it.toToken() == rule.toToken() }) {
+                                        selectedYearRelativeRules = selectedYearRelativeRules + rule
+                                    }
+                                },
+                                onRemoveYearRelativeRule = { rule ->
+                                    selectedYearRelativeRules = selectedYearRelativeRules.filter { it.toToken() != rule.toToken() }
+                                },
+                                packageCState = packageCState
                             )
                             else -> CreateHabitStepExtras(
                                 language = language,
@@ -471,7 +537,10 @@ fun CreateHabitScreen(
                                 startDateStr = startDateStr,
                                 type = type,
                                 placeholderWhy = placeholderWhy,
-                                onMotivationWhyChange = { placeholderWhy = it },
+                                onMotivationWhyChange = {
+                                    placeholderWhy = it
+                                    if (it.isNotBlank()) whyError = false
+                                },
                                 minimalViableValueStr = minimalViableValueStr,
                                 minimalViableText = minimalViableText,
                                 onMinimalViableRuleChange = { input ->
@@ -496,7 +565,21 @@ fun CreateHabitScreen(
                                 onChallengeSuccessRateChange = { challengeSuccessRate = it },
                                 milestoneRewards = milestoneRewards,
                                 onAddRewardClick = { showAddRewardDialog = true },
-                                onRemoveReward = { reward -> milestoneRewards = milestoneRewards.filter { it.id != reward.id } },
+                                onRemoveReward = { reward ->
+                                    hasModifiedRewards = true
+                                    val removeIdx = if (reward.id != 0) {
+                                        milestoneRewards.indexOfFirst { it.id == reward.id }
+                                    } else {
+                                        val refIdx = milestoneRewards.indexOfFirst { it === reward }
+                                        if (refIdx >= 0) refIdx else milestoneRewards.indexOfFirst { it == reward }
+                                    }
+                                    if (removeIdx >= 0) {
+                                        milestoneRewards = milestoneRewards.filterIndexed { idx, _ -> idx != removeIdx }
+                                    }
+                                },
+                                highlightMinimalViablePrompt = minimalViablePromptEnabled,
+                                isWhyRequired = isWhyRequired,
+                                whyError = whyError,
                                 onShowInfoDialog = { title, explanation -> activeExplanation = title to explanation }
                             )
                         }
@@ -521,7 +604,7 @@ fun CreateHabitScreen(
         CreateHabitDialogsOverlay(
             showStartDatePicker = showStartDatePicker, startDateMillis = startDateMillis,
             onStartDateSelected = { startDateMillis = it; showStartDatePicker = false }, onDismissStartDatePicker = { showStartDatePicker = false },
-            showAddRewardDialog = showAddRewardDialog, onAddReward = { newReward -> milestoneRewards = milestoneRewards + newReward; showAddRewardDialog = false },
+            showAddRewardDialog = showAddRewardDialog, onAddReward = { newReward -> hasModifiedRewards = true; milestoneRewards = milestoneRewards + newReward; showAddRewardDialog = false },
             onDismissRewardDialog = { showAddRewardDialog = false }, activeExplanation = activeExplanation, onDismissExplanation = { activeExplanation = null },
             showAddCustomDialog = showAddCustomDialog, reminderToEditTime = reminderToEditTime,
             onConfirmReminder = { hour, min ->
@@ -544,6 +627,8 @@ fun CreateHabitScreen(
                 }
             },
             onDismissTypeChangeWarning = { showTypeChangeWarningDialog = false },
+            accentColor = activeColor,
+            isFinishableHabit = isFinishable,
             language = language
         )
     }

@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.lifecycle.viewModelScope
 import com.example.HabitWidgetProvider
 import com.example.data.AchievementEvaluator
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.io.File
@@ -95,6 +96,8 @@ fun HabitsViewModel.initAchievementObserver() {
     viewModelScope.launch {
         combine(profileStats, language, allMilestoneRewards) { stats, lang, rewards ->
             Triple(stats, lang, rewards)
+        }.catch { e ->
+            android.util.Log.e("HabitsVM", "Achievement observer flow error", e)
         }.collect { (stats, lang, rewards) ->
             rewards.forEach { reward ->
                 if (reward.unlockedAt == 0L) {
@@ -102,6 +105,7 @@ fun HabitsViewModel.initAchievementObserver() {
                     val isReached = when (reward.conditionType) {
                         "STREAK" -> (habitStat?.longestStreak ?: 0) >= reward.conditionValue
                         "COMPLETIONS" -> (habitStat?.totalCompletions ?: 0) >= reward.conditionValue
+                        "GOAL_COMPLETE" -> habitStat?.habit?.isCompletedGoal == true || allHabits.value.find { it.id == reward.habitId }?.isCompletedGoal == true
                         "TROPHY_COUPLED" -> {
                             val streak = habitStat?.longestStreak ?: 0
                             when (reward.trophyId) {
@@ -127,7 +131,9 @@ fun HabitsViewModel.initAchievementObserver() {
                     }
                     if (isReached) {
                         viewModelScope.launch {
-                            repository.updateMilestoneReward(reward.copy(unlockedAt = System.currentTimeMillis()))
+                            try {
+                                repository.updateMilestoneReward(reward.copy(unlockedAt = System.currentTimeMillis()))
+                            } catch (_: Throwable) {}
                         }
                     }
                 }
@@ -135,7 +141,11 @@ fun HabitsViewModel.initAchievementObserver() {
             val currentUnlocked = AchievementEvaluator.calculateUnlockedAchievementsList(stats, lang, rewards)
             val currentIds = currentUnlocked.map { it.id }.toSet()
             if (knownUnlockedAchievementIds == null) {
-                val savedIds = sharedPrefs.getStringSet("known_unlocked_achievement_ids", null)
+                val savedIds = try {
+                    sharedPrefs.getStringSet("known_unlocked_achievement_ids", null)?.toSet()
+                } catch (_: ClassCastException) {
+                    null
+                }
                 if (savedIds != null) {
                     knownUnlockedAchievementIds = savedIds.toMutableSet()
                 } else {
@@ -143,12 +153,13 @@ fun HabitsViewModel.initAchievementObserver() {
                     sharedPrefs.edit().putStringSet("known_unlocked_achievement_ids", currentIds).apply()
                 }
             }
-            val newlyUnlocked = currentUnlocked.filter { it.id !in knownUnlockedAchievementIds!! }
+            val known = knownUnlockedAchievementIds ?: mutableSetOf()
+            val newlyUnlocked = currentUnlocked.filter { it.id !in known }
             if (newlyUnlocked.isNotEmpty()) {
                 newlyUnlocked.forEach { ach ->
-                    knownUnlockedAchievementIds!!.add(ach.id)
+                    known.add(ach.id)
                 }
-                sharedPrefs.edit().putStringSet("known_unlocked_achievement_ids", knownUnlockedAchievementIds).apply()
+                sharedPrefs.edit().putStringSet("known_unlocked_achievement_ids", known.toSet()).apply()
                 val updatedQueue = achievementQueue.value + newlyUnlocked
                 achievementQueue.value = updatedQueue
                 if (_newlyUnlockedAchievement.value == null) {
@@ -187,3 +198,24 @@ fun HabitsViewModel.toggleRedeemMilestoneReward(rewardId: Int, isRedeemed: Boole
         }
     }
 }
+
+fun HabitsViewModel.addMilestoneReward(reward: com.example.data.MilestoneReward) {
+    viewModelScope.launch {
+        try {
+            repository.insertMilestoneReward(reward)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+}
+
+fun HabitsViewModel.deleteMilestoneReward(reward: com.example.data.MilestoneReward) {
+    viewModelScope.launch {
+        try {
+            repository.deleteMilestoneReward(reward)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+}
+

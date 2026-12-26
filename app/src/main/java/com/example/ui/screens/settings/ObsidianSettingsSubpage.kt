@@ -3,10 +3,8 @@ package com.example.ui.screens.settings
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -34,12 +32,14 @@ import java.time.format.DateTimeFormatter
 
 fun LazyListScope.obsidianSettingsSubpage(
     viewModel: HabitsViewModel,
-    language: String
+    language: String,
+    accentColor: Color = PrimaryViolet
 ) {
     item {
         ObsidianSettingsSubpageContent(
             viewModel = viewModel,
-            language = language
+            language = language,
+            accentColor = accentColor
         )
     }
 }
@@ -48,13 +48,16 @@ fun LazyListScope.obsidianSettingsSubpage(
 @Composable
 private fun ObsidianSettingsSubpageContent(
     viewModel: HabitsViewModel,
-    language: String
+    language: String,
+    accentColor: Color = PrimaryViolet
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val iconTint = palette.accentLuminous
     val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val borderColor = palette.border
 
     val allHabits by viewModel.habits.collectAsStateWithLifecycle()
 
@@ -119,17 +122,19 @@ private fun ObsidianSettingsSubpageContent(
             strokeWidth = strokeWidth,
             borderColor = borderColor,
             isEInk = isEInk,
+            accentColor = accentColor,
             onPickFolder = { folderPickerLauncher.launch(null) }
         )
 
         // 2. Dateiformat & Notiz-Inhalt (zuerst einrichten)
         val unarchivedHabits = remember(allHabits) { allHabits.filter { !it.isArchived } }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -142,7 +147,7 @@ private fun ObsidianSettingsSubpageContent(
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
@@ -154,6 +159,7 @@ private fun ObsidianSettingsSubpageContent(
                             "Format & Content",
                             "Format et contenu"
                         ),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -163,10 +169,11 @@ private fun ObsidianSettingsSubpageContent(
                 ObsidianDateFormatSection(
                     dateFormat = dateFormat,
                     onDateFormatChange = { dateFormat = it },
-                    language = language
+                    language = language,
+                    accentColor = accentColor
                 )
 
-                HorizontalDivider(color = borderColor)
+                HorizontalDivider(color = palette.borderSubtle)
 
                 ObsidianSyncOptionsSection(
                     language = language,
@@ -186,7 +193,12 @@ private fun ObsidianSettingsSubpageContent(
                         ObsidianDailyNotesManager.setSyncIndividualHabitsEnabled(context, it)
                     },
                     totalHabitsCount = unarchivedHabits.size,
-                    selectedHabitsCount = if (syncedHabitIds.isEmpty()) unarchivedHabits.size else syncedHabitIds.size,
+                    selectedHabitsCount = if (syncedHabitIds.isEmpty()) {
+                        unarchivedHabits.size
+                    } else {
+                        syncedHabitIds.count { id -> unarchivedHabits.any { it.id == id } }
+                    },
+                    accentColor = accentColor,
                     onOpenHabitSelection = { showHabitSelectDialog = true }
                 )
             }
@@ -211,6 +223,7 @@ private fun ObsidianSettingsSubpageContent(
             batchProgressText = batchProgressText,
             statusMessage = statusMessage,
             isStatusError = isStatusError,
+            accentColor = accentColor,
             onSyncToday = {
                 scope.launch {
                     isSyncing = true
@@ -300,18 +313,30 @@ private fun ObsidianSettingsSubpageContent(
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
             onDismissRequest = { showDatePickerDialog = false },
+            shape = FrequencyShapes.DialogShape,
+            tonalElevation = 0.dp,
+            colors = DatePickerDefaults.colors(containerColor = palette.cardBg),
             confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        selectedTargetDate = Instant.ofEpochMilli(millis).atZone(ZoneId.of("UTC")).toLocalDate()
-                    }
-                    showDatePickerDialog = false
-                }) { Text("OK") }
+                FrequencyPrimaryButton(
+                    text = "OK",
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            selectedTargetDate = Instant.ofEpochMilli(millis).atZone(ZoneId.of("UTC")).toLocalDate()
+                        }
+                        showDatePickerDialog = false
+                    },
+                    accentColor = accentColor,
+                    minHeight = 40.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showDatePickerDialog = false }) {
-                    Text(tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"))
-                }
+                FrequencyTextButton(
+                    text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
+                    onClick = { showDatePickerDialog = false },
+                    accentColor = accentColor,
+                    color = palette.mutedMeta
+                )
             }
         ) {
             DatePicker(state = datePickerState)
@@ -324,6 +349,7 @@ private fun ObsidianSettingsSubpageContent(
             allHabits = unarchivedHabits,
             initiallySelectedIds = syncedHabitIds,
             language = language,
+            accentColor = accentColor,
             onDismiss = { showHabitSelectDialog = false },
             onSave = { updatedIds ->
                 syncedHabitIds = updatedIds

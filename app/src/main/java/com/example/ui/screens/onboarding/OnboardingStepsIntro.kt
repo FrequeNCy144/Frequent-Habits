@@ -3,21 +3,33 @@ package com.example.ui.screens.onboarding
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,53 +40,146 @@ import com.example.tr
 import com.example.ui.HabitIconMapping
 import com.example.ui.*
 import com.example.ui.LanguageDropdown
+import com.example.ui.components.AutoResizeText
 import com.example.ui.components.ColorPaletteSelector
 import com.example.ui.theme.*
 
 @Composable
-fun OnboardingStepWelcome(language: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+fun OnboardingStepWelcome(
+    language: String,
+    accentColor: Color = PrimaryViolet,
+    isActivePage: Boolean = true
+) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+
+    var revealed by remember(isEInk) { mutableStateOf(isEInk) }
+    LaunchedEffect(isActivePage, isEInk) {
+        if (isActivePage || isEInk) revealed = true
+    }
+
+    val logoAlpha by animateFloatAsState(
+        targetValue = if (revealed || isEInk) 1f else 0f,
+        animationSpec = if (isEInk) tween(0) else tween(500, easing = FastOutSlowInEasing),
+        label = "welcome_logo_alpha"
+    )
+    val logoScale by animateFloatAsState(
+        targetValue = if (revealed || isEInk) 1f else 0.84f,
+        animationSpec = if (isEInk) tween(0) else spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "welcome_logo_scale"
+    )
+    val floatOffsetDp = if (!isEInk) {
+        val infiniteTransition = rememberInfiniteTransition(label = "welcome_logo_float")
+        val offset by infiniteTransition.animateFloat(
+            initialValue = -4f,
+            targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "welcome_float_y"
+        )
+        offset
+    } else 0f
+
+    val titleProgress by animateFloatAsState(
+        targetValue = if (revealed || isEInk) 1f else 0f,
+        animationSpec = if (isEInk) tween(0) else tween(480, delayMillis = 120, easing = FastOutSlowInEasing),
+        label = "welcome_title_reveal"
+    )
+    val subtitleProgress by animateFloatAsState(
+        targetValue = if (revealed || isEInk) 1f else 0f,
+        animationSpec = if (isEInk) tween(0) else tween(480, delayMillis = 230, easing = FastOutSlowInEasing),
+        label = "welcome_subtitle_reveal"
+    )
+    val taglineProgress by animateFloatAsState(
+        targetValue = if (revealed || isEInk) 1f else 0f,
+        animationSpec = if (isEInk) tween(0) else tween(460, delayMillis = 360, easing = FastOutSlowInEasing),
+        label = "welcome_tagline_reveal"
+    )
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.ic_launcher_foreground),
-            contentDescription = "Frequent Habits Logo",
-            modifier = Modifier.size(200.dp)
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                contentDescription = "Frequent Habits Logo",
+                modifier = Modifier
+                    .size(210.dp)
+                    .graphicsLayer {
+                        if (!isEInk) {
+                            alpha = logoAlpha
+                            scaleX = logoScale
+                            scaleY = logoScale
+                            translationY = floatOffsetDp.dp.toPx()
+                        }
+                    }
+            )
 
-        Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-        Text(
-            text = tr(language, "Willkommen", "მოგესალმებით", "欢迎", "Welcome"),
-            style = MaterialTheme.typography.displayLarge.copy(fontSize = 54.sp),
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center
-        )
+            Text(
+                text = tr(language, "Willkommen", "მოგესალმებით", "欢迎", "Welcome", "Bienvenue"),
+                fontFamily = FrequencySerifFontFamily,
+                fontStyle = FontStyle.Italic,
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp),
+                color = palette.accentLuminous,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    if (!isEInk) {
+                        alpha = titleProgress
+                        translationY = (1f - titleProgress) * 18.dp.toPx()
+                    }
+                }
+            )
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            text = tr(language, "bei Frequent Habits", "Frequent Habits-ში", "来到 Frequent Habits", "to Frequent Habits"),
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp),
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
+            Text(
+                text = tr(language, "bei Frequent Habits", "Frequent Habits-ში", "来到 Frequent Habits", "to Frequent Habits", "dans Frequent Habits"),
+                fontFamily = FrequencyDisplayFontFamily,
+                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 31.sp),
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    if (!isEInk) {
+                        alpha = subtitleProgress
+                        translationY = (1f - subtitleProgress) * 16.dp.toPx()
+                    }
+                }
+            )
 
-        Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-        Text(
-            text = "Frequent Habits, Permanent Results",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center
-        )
+            Text(
+                text = "Frequent Habits. Steady growth.",
+                fontFamily = FrequencyBodyFontFamily,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.mutedMeta,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    if (!isEInk) {
+                        alpha = taglineProgress
+                        translationY = (1f - taglineProgress) * 12.dp.toPx()
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -83,6 +188,13 @@ fun OnboardingStepWelcome(language: String) {
 fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val selectedRim = if (isEInk) palette.accentLuminous else lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    val successDisplayColor = if (isEInk) Color(0xFF047857) else SuccessGreen
+
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val backupFolderUri by viewModel.backupFolderUri.collectAsStateWithLifecycle()
     val isBackupConfigured = !backupFolderUri.isNullOrEmpty()
@@ -140,22 +252,14 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .fillMaxSize()
             .verticalScroll(scrollState)
+            .padding(horizontal = 20.dp)
+            .padding(top = 8.dp, bottom = 16.dp)
     ) {
-        Text(
-            text = tr(language, "App personalisieren", "პერსონალიზაცია", "个性化应用", "Personalize App", "Personnaliser l'application"),
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 28.sp, lineHeight = 34.sp),
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = tr(
+        OnboardingPageHeader(
+            title = tr(language, "App personalisieren", "პერსონალიზაცია", "个性化应用", "Personalize App", "Personnaliser l'application"),
+            subtitle = tr(
                 language,
                 "Passe Design, Sprache und Backups an.",
                 "მოარგეთ დიზაინი, ენა და ასლები თქვენს გემოვნებას.",
@@ -163,25 +267,26 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                 "Customize look, language, and backups.",
                 "Personnalisez l'apparence, la langue et les sauvegardes."
             ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
+            palette = palette
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         // Language block (Full Width)
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = tr(language, "SPRACHE", "ენა", "语言", "LANGUAGE", "LANGUE"),
+                fontFamily = FrequencyDisplayFontFamily,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.8.sp,
+                color = palette.mutedMeta,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(6.dp))
             LanguageDropdown(
                 currentLanguage = language,
                 onLanguageSelected = { viewModel.setLanguage(it) },
+                accentColor = accentColor,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -192,8 +297,10 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = tr(language, "THEME", "თემა", "主题", "THEME", "THÈME"),
+                fontFamily = FrequencyDisplayFontFamily,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.8.sp,
+                color = palette.mutedMeta,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -210,37 +317,57 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
             ) {
                 themeOptions.forEach { (mode, label, icon) ->
                     val isSelected = themeMode == mode
+                    val containerColor = when {
+                        isSelected -> effectiveAccent
+                        isEInk -> palette.cardBg
+                        else -> palette.elevatedBg
+                    }
+                    val borderCol = when {
+                        isSelected -> selectedRim
+                        else -> palette.border
+                    }
+                    val contentCol = when {
+                        isSelected -> onAccentColor
+                        else -> TextPrimary
+                    }
+
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = FrequencyShapes.ControlShape,
+                        color = containerColor,
                         border = BorderStroke(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            width = if (isSelected || isEInk) 1.5.dp else 1.dp,
+                            color = borderCol
                         ),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
+                            .clip(FrequencyShapes.ControlShape)
                             .clickable { viewModel.setThemeMode(mode) }
                             .testTag("customizer_theme_row_$mode")
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = contentCol,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            AutoResizeText(
                                 text = label,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FrequencyDisplayFontFamily),
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = contentCol,
+                                maxFontSize = 13.sp,
+                                minFontSize = 9.5.sp,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                     }
@@ -253,8 +380,10 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
         // Row 2: Accent Color
         Text(
             text = tr(language, "AKZENTFARBE", "აქცენტი ფერი", "强调配色", "ACCENT COLOR", "COULEUR D'ACCENT"),
+            fontFamily = FrequencyDisplayFontFamily,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            letterSpacing = 0.8.sp,
+            color = palette.mutedMeta,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.Start)
         )
@@ -268,11 +397,13 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
         Spacer(modifier = Modifier.height(18.dp))
 
         // Row 3: Notifications Card
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.CardShape
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -283,13 +414,16 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .background(accentColor.copy(alpha = 0.16f), CircleShape),
+                        .background(
+                            accentColor.copy(alpha = if (isEInk) 0.12f else 0.15f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Notifications,
                         contentDescription = null,
-                        tint = accentColor,
+                        tint = palette.accentLuminous,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -297,9 +431,10 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = tr(language, "Tägliche Erinnerungen", "შეხსენებები", "每日提醒", "Daily Reminders", "Rappels quotidiens"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = TextPrimary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -308,14 +443,18 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                         } else {
                             tr(language, "Push-Nachrichten & Insights", "შეტყობინებები", "推送提醒与洞察", "Push alerts & insights", "Alertes & aperçus")
                         },
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = if (hasNotificationPermission) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (hasNotificationPermission) {
+                            successDisplayColor
+                        } else palette.mutedMeta,
                         maxLines = 1
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 if (!hasNotificationPermission) {
-                    Button(
+                    FrequencyPrimaryButton(
+                        text = tr(language, "Aktivieren", "ჩართვა", "开启", "Enable", "Activer"),
                         onClick = {
                             if (android.os.Build.VERSION.SDK_INT >= 33) {
                                 notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -325,35 +464,40 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                                 hasNotificationPermission = true
                             }
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        modifier = Modifier.height(38.dp)
-                    ) {
-                        Text(
-                            text = tr(language, "Aktivieren", "ჩართვა", "开启", "Enable", "Activer"),
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                        accentColor = accentColor,
+                        minHeight = 38.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        fontSize = 12.sp,
+                        modifier = Modifier.widthIn(min = 84.dp)
+                    )
                 } else {
                     Surface(
-                        color = SuccessGreen.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.3f))
+                        color = palette.successBg,
+                        shape = FrequencyShapes.ChipShape,
+                        border = BorderStroke(
+                            1.dp,
+                            successDisplayColor.copy(alpha = if (isEInk) 0.70f else 0.35f)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(15.dp))
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = successDisplayColor,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(
+                            AutoResizeText(
                                 text = tr(language, "Aktiv", "აქტიური", "已开启", "Active", "Actif"),
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FrequencyDisplayFontFamily),
                                 fontWeight = FontWeight.Bold,
-                                color = SuccessGreen
+                                color = successDisplayColor,
+                                maxFontSize = 12.sp,
+                                minFontSize = 9.sp,
+                                maxLines = 1
                             )
                         }
                     }
@@ -364,11 +508,13 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
         Spacer(modifier = Modifier.height(12.dp))
 
         // Row 4: Audio- & Auto-Backup Card
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.CardShape
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -382,13 +528,16 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .background(accentColor.copy(alpha = 0.16f), CircleShape),
+                            .background(
+                                accentColor.copy(alpha = if (isEInk) 0.12f else 0.15f),
+                                CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Backup,
                             contentDescription = null,
-                            tint = accentColor,
+                            tint = palette.accentLuminous,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -396,9 +545,10 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = tr(language, "Audio- & Daten-Backup", "აუდიო და სარეზერვო ასლი", "音频与数据备份", "Audio & Data Backup", "Sauvegarde audio & données"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = TextPrimary
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -407,8 +557,11 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                             } else {
                                 tr(language, "Gewohnheiten & Sounds automatisch sichern", "ჩვევების და ხმების დაცვა", "自动保存习惯与音频", "Auto-save habits & custom sounds", "Sauvegarder habitudes & sons")
                             },
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = if (isBackupConfigured) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isBackupConfigured) {
+                                successDisplayColor
+                            } else palette.mutedMeta,
                             maxLines = 1
                         )
                     }
@@ -420,56 +573,44 @@ fun OnboardingStepPersonalize(language: String, viewModel: HabitsViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = { folderLauncher.launch(null) },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = if (isBackupConfigured) MaterialTheme.colorScheme.surfaceVariant else accentColor),
-                        border = if (isBackupConfigured) BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.5f)) else null,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.weight(1f).height(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isBackupConfigured) Icons.Default.CheckCircle else Icons.Default.Folder,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (isBackupConfigured) SuccessGreen else Color.White
+                    if (isBackupConfigured) {
+                        FrequencySecondaryButton(
+                            text = tr(language, "Ordner aktiv", "აქტიურია", "已设置", "Folder set", "Actif"),
+                            onClick = { folderLauncher.launch(null) },
+                            accentColor = accentColor,
+                            iconVector = Icons.Default.CheckCircle,
+                            iconTint = successDisplayColor,
+                            textColor = successDisplayColor,
+                            containerColor = palette.successBg,
+                            borderColor = successDisplayColor.copy(alpha = if (isEInk) 0.70f else 0.5f),
+                            minHeight = 44.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isBackupConfigured) {
-                                tr(language, "Ordner aktiv", "აქტიურია", "已设置", "Folder set", "Actif")
-                            } else {
-                                tr(language, "Ordner wählen", "არჩევა", "选择文件夹", "Select folder", "Choisir dossier")
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = if (isBackupConfigured) SuccessGreen else Color.White,
-                            maxLines = 1
+                    } else {
+                        FrequencyPrimaryButton(
+                            text = tr(language, "Ordner wählen", "არჩევა", "选择文件夹", "Select folder", "Choisir dossier"),
+                            onClick = { folderLauncher.launch(null) },
+                            accentColor = accentColor,
+                            iconVector = Icons.Default.Folder,
+                            minHeight = 44.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
                         )
                     }
 
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "Wiederherstellen", "აღდგენა", "恢复备份", "Restore", "Restaurer"),
                         onClick = { restoreFileLauncher.launch("*/*") },
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.weight(1f).height(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Restore,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "Wiederherstellen", "აღდგენა", "恢复备份", "Restore", "Restaurer"),
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1
-                        )
-                    }
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.Restore,
+                        minHeight = 44.dp,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

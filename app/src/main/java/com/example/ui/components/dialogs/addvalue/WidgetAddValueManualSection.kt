@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -28,11 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Habit
 import com.example.tr
-import com.example.ui.theme.AppBorder
-import com.example.ui.theme.PrimaryViolet
-import com.example.ui.theme.ProgressTrack
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.*
 
 @Composable
 fun WidgetAddValueManualSection(
@@ -40,8 +37,17 @@ fun WidgetAddValueManualSection(
     language: String,
     manualInputValue: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentColor: Color = PrimaryViolet
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val effectiveAccent = if (palette.isEInk) Color.Black else accentColor
+    val onAccent = when {
+        palette.isEInk -> Color.White
+        effectiveAccent.luminance() > 0.58f -> Color.Black
+        else -> Color.White
+    }
+    val selectedRim = if (palette.isEInk) Color.Black else lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -58,11 +64,12 @@ fun WidgetAddValueManualSection(
                 "手动记录 ($locUnit):",
                 "Manual log ($locUnit):"
             ),
+            fontFamily = FrequencyDisplayFontFamily,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             ),
-            color = TextSecondary
+            color = palette.mutedMeta
         )
 
         Row(
@@ -70,13 +77,16 @@ fun WidgetAddValueManualSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Input box
             Box(
                 modifier = Modifier
-                    .width(68.dp)
-                    .height(46.dp)
-                    .background(ProgressTrack, RoundedCornerShape(12.dp))
-                    .border(1.dp, AppBorder, RoundedCornerShape(12.dp)),
+                    .width(72.dp)
+                    .height(48.dp)
+                    .background(palette.inputBg, FrequencyShapes.InputShape)
+                    .border(
+                        width = if (palette.isEInk) 1.5.dp else 1.dp,
+                        color = palette.border,
+                        shape = FrequencyShapes.InputShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 var isManualFocused by remember { mutableStateOf(false) }
@@ -99,11 +109,12 @@ fun WidgetAddValueManualSection(
                     ),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FrequencyDisplayFontFamily,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     ),
-                    cursorBrush = SolidColor(PrimaryViolet),
+                    cursorBrush = SolidColor(palette.accent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("widget_value_input")
@@ -118,7 +129,6 @@ fun WidgetAddValueManualSection(
                 )
             }
 
-            // Presets
             val presets = if (habit.clickIncrement > 0f && habit.clickIncrement != 1f) {
                 val inc = habit.clickIncrement.toInt()
                 listOf(1, inc, inc * 2, inc * 5)
@@ -126,16 +136,20 @@ fun WidgetAddValueManualSection(
                 listOf(1, 5, 10, 15)
             }
             presets.forEach { preset ->
+                val isSelected = manualInputValue == preset.toString()
                 Surface(
                     onClick = {
                         onValueChange(preset.toString())
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    color = ProgressTrack,
-                    border = BorderStroke(1.dp, AppBorder),
+                    shape = FrequencyShapes.ControlShape,
+                    color = if (isSelected) effectiveAccent else palette.elevatedBg,
+                    border = BorderStroke(
+                        width = if (palette.isEInk) 1.5.dp else 1.dp,
+                        color = if (isSelected) selectedRim else palette.border
+                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .height(48.dp)
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -143,10 +157,11 @@ fun WidgetAddValueManualSection(
                     ) {
                         Text(
                             text = preset.toString(),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                             ),
-                            color = TextSecondary
+                            color = if (isSelected) onAccent else TextPrimary
                         )
                     }
                 }

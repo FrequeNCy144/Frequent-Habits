@@ -19,8 +19,8 @@ android {
     applicationId = "com.frequent.habits"
     minSdk = 24
     targetSdk = 36
-    versionCode = 38
-    versionName = "2.4.1"
+    versionCode = 40
+    versionName = "3.0.0"
     multiDexEnabled = true
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

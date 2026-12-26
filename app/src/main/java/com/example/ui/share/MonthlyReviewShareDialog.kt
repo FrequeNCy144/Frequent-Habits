@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -22,12 +24,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.tr
 import com.example.data.MonthlyReviewData
+import com.example.tr
 import com.example.ui.components.StandardSheetDragHandle
 import com.example.ui.theme.*
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,19 +39,20 @@ fun MonthlyReviewShareDialog(
     year: Int,
     reviewData: MonthlyReviewData,
     language: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    accentColor: Color = PrimaryViolet
 ) {
     val context = LocalContext.current
-    val accentColor = PrimaryViolet
+    val palette = rememberFrequencyPalette(accentColor)
+    val effectiveAccent = accentColor
 
-    // Render bitmap
-    val bitmap = remember(year, reviewData, accentColor, language) {
+    val bitmap = remember(year, reviewData, effectiveAccent, language) {
         renderMonthlyReviewShareBitmap(
             context = context,
             year = year,
             reviewData = reviewData,
             language = language,
-            accentColor = accentColor
+            accentColor = effectiveAccent
         )
     }
 
@@ -56,9 +61,9 @@ fun MonthlyReviewShareDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = AppCard,
+        containerColor = palette.cardBg,
         contentColor = TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = FrequencyShapes.SheetShape,
         dragHandle = { StandardSheetDragHandle() }
     ) {
         Column(
@@ -68,7 +73,6 @@ fun MonthlyReviewShareDialog(
                 .padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Header Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -76,13 +80,21 @@ fun MonthlyReviewShareDialog(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = palette.accentLuminous,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = tr(language, "Monatsrückblick teilen", "გააზიარეთ ყოველთვიური მიმოხილვა", "分享月度回顾", "Share Monthly Review"),
+                    text = tr(
+                        language,
+                        "Monatsrückblick teilen",
+                        "ყოველთვიური მიმოხილვის გაზიარება",
+                        "分享月度回顾",
+                        "Share Monthly Review",
+                        "Partager le bilan mensuel"
+                    ),
                     style = MaterialTheme.typography.titleLarge,
+                    fontFamily = FrequencyDisplayFontFamily,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -90,13 +102,12 @@ fun MonthlyReviewShareDialog(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Card Preview (using the exact rendered Bitmap!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.85f)
                     .aspectRatio(1080f / 1350f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                    .clip(FrequencyShapes.CardShape)
+                    .border(1.dp, palette.border, FrequencyShapes.CardShape)
             ) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
@@ -107,31 +118,34 @@ fun MonthlyReviewShareDialog(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Action Button: Share
-            Button(
+            FrequencyPrimaryButton(
+                text = tr(
+                    language,
+                    "Rückblick jetzt teilen",
+                    "მიმოხილვის გაზიარება",
+                    "立即分享回顾",
+                    "Share Review Now",
+                    "Partager maintenant"
+                ),
                 onClick = {
-                    val title = tr(language, "Monatsrückblick ${reviewData.monthName} $year", "${reviewData.monthName} $year მიმოხილვა", "${year}年${reviewData.monthName}月度回顾", "${reviewData.monthName} $year Review")
+                    val title = tr(
+                        language,
+                        "Monatsrückblick ${reviewData.monthName} $year",
+                        "${reviewData.monthName} $year მიმოხილვა",
+                        "${year}年${reviewData.monthName}月度回顾",
+                        "${reviewData.monthName} $year Review",
+                        "Bilan ${reviewData.monthName} $year"
+                    )
                     val summaryText = getSocialShareText(language)
                     shareBitmapImage(context, bitmap, title, summaryText)
                     onDismiss()
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = Color.White
-                )
-            ) {
-                Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = tr(language, "Rückblick jetzt teilen", "გააზიარეთ მიმოხილვა ახლა", "立即分享回顾", "Share Review Now"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                accentColor = accentColor,
+                iconVector = Icons.Default.Share,
+                minHeight = 52.dp,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "btn_confirm_share_monthly"
+            )
         }
     }
 }
@@ -149,8 +163,8 @@ fun renderMonthlyReviewShareBitmap(
     val canvas = Canvas(bitmap)
 
     val primaryInt = accentColor.toArgb()
-    val bgStart = mixColorWithBlack(primaryInt, 0.15f)
-    val bgEnd = mixColorWithBlack(primaryInt, 0.04f)
+    val bgStart = mixColorWithBlack(primaryInt, 0.18f)
+    val bgEnd = mixColorWithBlack(primaryInt, 0.05f)
 
     val bgPaint = Paint().apply {
         isAntiAlias = true
@@ -172,71 +186,78 @@ fun renderMonthlyReviewShareBitmap(
     val cardRect = RectF(60f, 60f, width - 60f, height - 60f)
     canvas.drawRoundRect(cardRect, 48f, 48f, borderPaint)
 
-    var currentY = 160f
+    var currentY = 155f
 
-    // Header
     val headerPaint = Paint().apply {
         isAntiAlias = true
-        color = primaryInt
+        color = if (primaryInt == android.graphics.Color.BLACK || primaryInt == 0xFF111115.toInt()) {
+            android.graphics.Color.WHITE
+        } else primaryInt
         textSize = 42f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
         letterSpacing = 0.15f
     }
-    canvas.drawText(tr(language, "MONATSRÜCKBLICK", "ყოველთვიური მიმოხილვა", "月度回顾", "MONTHLY REVIEW"), width / 2f, currentY, headerPaint)
-    currentY += 150f
+    canvas.drawText(
+        tr(language, "MONATSRÜCKBLICK", "ყოველთვიური მიმოხილვა", "月度回顾", "MONTHLY REVIEW", "BILAN MENSUEL"),
+        width / 2f,
+        currentY,
+        headerPaint
+    )
+    currentY += 135f
 
-    // Giant Display Date
+    val loc = when (language) {
+        "de" -> Locale.GERMANY
+        "fr" -> Locale.FRANCE
+        "ka" -> Locale.forLanguageTag("ka")
+        "zh" -> Locale.SIMPLIFIED_CHINESE
+        "ru" -> Locale.forLanguageTag("ru")
+        else -> Locale.US
+    }
     val datePaint = Paint().apply {
         isAntiAlias = true
         color = android.graphics.Color.WHITE
-        textSize = 80f
+        textSize = 76f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
-    canvas.drawText("✨ ${reviewData.monthName.uppercase()} $year ✨", width / 2f, currentY, datePaint)
-    currentY += 150f
+    canvas.drawText("✨ ${reviewData.monthName.uppercase(loc)} $year ✨", width / 2f, currentY, datePaint)
+    currentY += 110f
 
-    // Stats Grid Divider
     val sepPaint = Paint().apply {
         isAntiAlias = true
         color = android.graphics.Color.argb(64, 255, 255, 255)
         strokeWidth = 3f
     }
-    canvas.drawLine(150f, currentY, width - 150f, currentY, sepPaint)
-    currentY += 110f
+    canvas.drawLine(140f, currentY, width - 140f, currentY, sepPaint)
+    currentY += 105f
 
-    // Stats rows
-    val statPaint = Paint().apply {
+    val statPaint = TextPaint().apply {
         isAntiAlias = true
         color = android.graphics.Color.WHITE
-        textSize = 46f
+        textSize = 44f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
+    val maxTextWidth = (width - 200).toFloat()
 
-    val totalText = "🏆  ${reviewData.totalCompletions}  ${tr(language, "Abschlüsse", "დასრულებები", "完成次数", "Completions")}"
-    canvas.drawText(totalText, width / 2f, currentY, statPaint)
-    currentY += 80f
-
-    val checkInsText = "✅  ${reviewData.totalCheckIns}  ${tr(language, "Check-ins insgesamt", "სულ შემოწმება", "累计打卡", "Total Check-ins")}"
-    canvas.drawText(checkInsText, width / 2f, currentY, statPaint)
-    currentY += 80f
-
-    val strengthText = "📈  Score: ${reviewData.endScore}"
-    canvas.drawText(strengthText, width / 2f, currentY, statPaint)
-    currentY += 80f
-
-    if (reviewData.mvpHabit != null) {
-        val mvpText = "👑  ${tr(language, "Top-Gewohnheit", "მთავარი ჩვევა", "最佳习惯", "Top Habit")}: ${reviewData.mvpHabit.icon} ${reviewData.mvpHabit.name}"
-        canvas.drawText(mvpText, width / 2f, currentY, statPaint)
-        currentY += 80f
+    fun drawStatLine(rawText: String) {
+        val clipped = TextUtils.ellipsize(rawText, statPaint, maxTextWidth, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(clipped, width / 2f, currentY, statPaint)
+        currentY += 86f
     }
 
-    val powerText = "⚡  ${tr(language, "Bester Tag", "საუკეთესო დღე", "最佳日期", "Power Day")}: ${reviewData.bestDayOfWeekName}"
-    canvas.drawText(powerText, width / 2f, currentY, statPaint)
+    drawStatLine("🏆  ${reviewData.totalCompletions}  ${tr(language, "Abschlüsse", "დასრულება", "完成次数", "Completions", "Accomplis")}")
+    drawStatLine("🎯  ${reviewData.successRate}%  ${tr(language, "Erfolgsquote", "წარმატების წილი", "成功率", "Success Rate", "Taux de réussite")}")
+    drawStatLine("⭐  ${reviewData.perfectDaysCount}  ${tr(language, "Perfekte Tage", "იდეალური დღე", "完美天数", "Perfect Days", "Jours parfaits")}")
+    drawStatLine("📈  Score: ${reviewData.endScore} (${if (reviewData.scoreDelta >= 0) "+" else ""}${reviewData.scoreDelta})")
 
-    // Footer Branding
+    if (reviewData.mvpHabit != null) {
+        drawStatLine("👑  ${tr(language, "MVP", "MVP", "最佳", "MVP", "MVP")}: ${reviewData.mvpHabit.name}")
+    }
+
+    drawStatLine("⚡  ${tr(language, "Top-Tag", "ტოპ დღე", "最佳日", "Power Day", "Meilleur jour")}: ${reviewData.bestDayOfWeekName}")
+
     drawFooterBranding(canvas, context, width, height)
 
     return bitmap

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,18 +37,19 @@ fun AppearanceThemeCard(
     themeMode: String,
     isDark: Boolean,
     language: String,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val iconTint = palette.accentLuminous
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -55,9 +57,15 @@ fun AppearanceThemeCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(imageVector = Icons.Default.DarkMode, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
+                Icon(
+                    imageVector = Icons.Default.DarkMode,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
                 Text(
                     text = tr(language, "Erscheinungsbild", "App Theme"),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -66,8 +74,9 @@ fun AppearanceThemeCard(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = tr(language, "Wähle zwischen automatischer System-Anpassung, Dunkel oder Hell", "Choose between automatic system theme, dark, or light"),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = palette.mutedMeta
             )
             Spacer(modifier = Modifier.height(12.dp))
             AppSegmentedButtonWithIcons(
@@ -90,6 +99,7 @@ fun AppearanceThemeCard(
                     }
                     viewModel.setThemeMode(mode)
                 },
+                accentColor = accentColor,
                 testTagPrefix = "app_theme_toggle"
             )
             if (themeMode == "SYSTEM") {
@@ -101,7 +111,7 @@ fun AppearanceThemeCard(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
@@ -110,8 +120,9 @@ fun AppearanceThemeCard(
                             "Folgt dem Android-System (aktuell: ${if (isDark) "Dunkel" else "Hell"})",
                             "Follows Android system (currently: ${if (isDark) "Dark" else "Light"})"
                         ),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.labelSmall,
-                        color = PrimaryViolet,
+                        color = iconTint,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -123,19 +134,23 @@ fun AppearanceThemeCard(
 @Composable
 fun AppearanceEInkCard(
     language: String,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
     val eInkEnabled by viewModel.eInkModeEnabled.collectAsStateWithLifecycle()
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val iconTint = palette.accentLuminous
+    val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -150,7 +165,7 @@ fun AppearanceEInkCard(
                     Icon(
                         imageVector = Icons.Default.MenuBook,
                         contentDescription = "E-Ink Mode",
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -161,6 +176,7 @@ fun AppearanceEInkCard(
                         ) {
                             Text(
                                 text = tr(language, "E-Ink Modus (E-Paper)", "E-Ink Mode (E-Paper)"),
+                                fontFamily = FrequencyDisplayFontFamily,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -168,15 +184,16 @@ fun AppearanceEInkCard(
                             if (eInkEnabled) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(PrimaryViolet.copy(alpha = 0.15f))
-                                        .border(1.dp, PrimaryViolet, RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(effectiveAccent.copy(alpha = 0.14f))
+                                        .border(1.dp, effectiveAccent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
                                         .padding(horizontal = 6.dp, vertical = 1.dp)
                                 ) {
                                     Text(
                                         text = "0ms Snap",
+                                        fontFamily = FrequencyDisplayFontFamily,
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                        color = PrimaryViolet
+                                        color = iconTint
                                     )
                                 }
                             }
@@ -185,11 +202,12 @@ fun AppearanceEInkCard(
                         Text(
                             text = tr(
                                 language,
-                                "Optimiert für E-Paper Displays (z. B. Onyx Boox): Deaktiviert Animationen (0 ms), forciert reines Weiß und schärft Konturen.",
-                                "Optimized for e-paper displays (e.g. Onyx Boox): Disables all animations (0ms snap), forces pure paper white, and sharpens outlines."
+                                "Optimiert für Farb- & S/W-E-Paper-Displays (z. B. Onyx Boox): Reines Papier-Weiß, gestochen scharfe Konturen und volle Farben bei 0 ms Snap.",
+                                "Optimized for color & monochrome e-paper displays (e.g. Onyx Boox): Pure paper white, crisp outlines, and full color clarity with 0ms snap."
                             ),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = palette.mutedMeta
                         )
                     }
                 }
@@ -197,12 +215,7 @@ fun AppearanceEInkCard(
                 Switch(
                     checked = eInkEnabled,
                     onCheckedChange = { viewModel.setEInkModeEnabled(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = PrimaryViolet,
-                        uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = ProgressTrack
-                    )
+                    colors = frequencySwitchColors(effectiveAccent)
                 )
             }
         }
@@ -213,18 +226,20 @@ fun AppearanceEInkCard(
 fun AppearanceAccentColorCard(
     accentColorName: String,
     language: String,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val iconTint = palette.accentLuminous
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -232,9 +247,15 @@ fun AppearanceAccentColorCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(imageVector = Icons.Default.Palette, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
+                Icon(
+                    imageVector = Icons.Default.Palette,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
                 Text(
                     text = tr(language, "Akzentfarbe", "Accent Color"),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -243,21 +264,23 @@ fun AppearanceAccentColorCard(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = tr(language, "Passe die Primärfarbe der App an dein Design an", "Customize the primary accent color of the app"),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = palette.mutedMeta
             )
             Spacer(modifier = Modifier.height(14.dp))
 
             val isDynamicSelected = accentColorName.equals("SYSTEM", ignoreCase = true)
             val systemColor = remember { HabitIconMapping.systemAccentColor ?: Color(0xFF783CFA) }
             val isAndroid12Plus = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+            val onSystemColor = if (systemColor.luminance() > 0.58f) Color.Black else Color.White
 
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDynamicSelected) systemColor.copy(alpha = 0.16f) else AppBg,
+                shape = FrequencyShapes.ControlShape,
+                color = if (isDynamicSelected) systemColor.copy(alpha = if (isEInk) 0.10f else 0.14f) else palette.elevatedBg,
                 border = BorderStroke(
                     if (isDynamicSelected) 1.5.dp else 1.dp,
-                    if (isDynamicSelected) systemColor else AppBorder
+                    if (isDynamicSelected) systemColor else palette.border
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -276,14 +299,14 @@ fun AppearanceAccentColorCard(
                             modifier = Modifier
                                 .size(32.dp)
                                 .background(systemColor, CircleShape)
-                                .border(1.5.dp, Color.White.copy(alpha = 0.8f), CircleShape),
+                                .border(1.5.dp, Color.White.copy(alpha = 0.75f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isDynamicSelected) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = onSystemColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -295,6 +318,7 @@ fun AppearanceAccentColorCard(
                             ) {
                                 Text(
                                     text = tr(language, "Systemfarbe (Material You)", "System Color (Material You)"),
+                                    fontFamily = FrequencyDisplayFontFamily,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = TextPrimary
@@ -302,12 +326,16 @@ fun AppearanceAccentColorCard(
                                 if (isAndroid12Plus) {
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(systemColor.copy(alpha = 0.2f))
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(systemColor.copy(alpha = 0.18f))
+                                            .then(
+                                                if (isEInk) Modifier.border(1.dp, systemColor.copy(alpha = 0.65f), RoundedCornerShape(5.dp)) else Modifier
+                                            )
                                             .padding(horizontal = 5.dp, vertical = 1.dp)
                                     ) {
                                         Text(
                                             text = "Auto",
+                                            fontFamily = FrequencyDisplayFontFamily,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
                                             color = systemColor
                                         )
@@ -320,8 +348,9 @@ fun AppearanceAccentColorCard(
                                     "Farbe automatisch vom Handy-Hintergrundbild übernehmen",
                                     "Automatically adapt from phone wallpaper"
                                 ),
+                                fontFamily = FrequencyBodyFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = palette.mutedMeta
                             )
                         }
                     }
@@ -331,8 +360,9 @@ fun AppearanceAccentColorCard(
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = tr(language, "Oder feste Farbe wählen:", "Or choose a preset color:"),
+                fontFamily = FrequencyDisplayFontFamily,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = palette.mutedMeta,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(8.dp))

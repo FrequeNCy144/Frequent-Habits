@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.EffectiveDateHelper
 import com.example.data.Habit
 import com.example.data.HabitFolder
 import com.example.data.HabitStatModel
@@ -35,6 +36,7 @@ fun HabitStatItem(
     language: String,
     accentColor: Color = PrimaryViolet,
     allFolders: List<HabitFolder> = emptyList(),
+    todayDateString: String = EffectiveDateHelper.todayString(),
     onClick: (Int) -> Unit,
     onLongClick: ((Habit) -> Unit)? = null,
     onToggleDay: ((Int, String) -> Unit)? = null
@@ -57,18 +59,17 @@ fun HabitStatItem(
         label = "habit_stat_arrow_scale"
     )
 
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
-    val effectiveHabitColor = if (isEInk) Color(0xFF111115) else habitColor
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(16.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val effectiveHabitColor = habitColor
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = if (isEInk) 1.5.dp else 1.dp,
-                color = if (isPressed) effectiveAccent.copy(alpha = 0.7f) else if (isEInk) Color(0xFF111115) else AppBorder,
-                shape = RoundedCornerShape(16.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape,
+                borderColor = if (isPressed) effectiveAccent.copy(alpha = 0.72f) else null
             )
             .combinedClickable(
                 interactionSource = interactionSource,
@@ -83,12 +84,15 @@ fun HabitStatItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .background(effectiveHabitColor.copy(alpha = if (isEInk) 0.08f else 0.15f), CircleShape)
-                            .border(1.dp, effectiveHabitColor.copy(alpha = if (isEInk) 1f else 0.3f), CircleShape),
+                            .size(38.dp)
+                            .background(effectiveHabitColor.copy(alpha = if (isEInk) 0.12f else 0.14f), CircleShape)
+                            .border(1.dp, effectiveHabitColor.copy(alpha = if (isEInk) 0.65f else 0.34f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -99,7 +103,7 @@ fun HabitStatItem(
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         val parentFolder = remember(habit.folderId, allFolders) {
                             if (habit.folderId != null) allFolders.find { it.id == habit.folderId } else null
                         }
@@ -110,18 +114,19 @@ fun HabitStatItem(
                         ) {
                             Text(
                                 text = habit.name,
-                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FrequencyDisplayFontFamily,
+                                fontSize = 16.sp,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             if (parentFolder != null) {
-                                val folderColor = if (isEInk) Color(0xFF111115) else HabitIconMapping.getColor(parentFolder.color)
+                                val folderColor = HabitIconMapping.getColor(parentFolder.color)
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(folderColor.copy(alpha = if (isEInk) 0.08f else 0.15f))
-                                        .border(if (isEInk) 0.8.dp else 0.5.dp, folderColor.copy(alpha = if (isEInk) 0.8f else 0.35f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(folderColor.copy(alpha = if (isEInk) 0.10f else 0.14f))
+                                        .border(if (isEInk) 0.9.dp else 0.75.dp, folderColor.copy(alpha = if (isEInk) 0.65f else 0.34f), RoundedCornerShape(7.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +140,8 @@ fun HabitStatItem(
                                         )
                                         Text(
                                             text = parentFolder.name,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            fontFamily = FrequencyBodyFontFamily,
+                                            fontSize = 10.sp,
                                             color = folderColor,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -143,10 +149,13 @@ fun HabitStatItem(
                                 }
                             }
                         }
+                        Spacer(modifier = Modifier.height(1.dp))
                         Text(
                             text = tr(language, "Stärke: $strength", "სიძლიერე: $strength", "稳固度：$strength", "Strength: $strength", "Force : $strength"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            fontFamily = FrequencyBodyFontFamily,
+                            fontSize = 12.5.sp,
+                            color = palette.mutedMeta,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -154,15 +163,20 @@ fun HabitStatItem(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "View Details",
-                    tint = if (isPressed) effectiveAccent else TextSecondary,
+                    tint = if (isPressed && !isEInk) palette.accentLuminous else palette.mutedMeta,
                     modifier = Modifier
-                        .offset(x = arrowOffsetX)
-                        .scale(arrowScale)
-                        .size(24.dp)
+                        .offset(x = if (isEInk) 0.dp else arrowOffsetX)
+                        .scale(if (isEInk) 1f else arrowScale)
+                        .size(22.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val todayStr = todayDateString
+            val isLightSurface = !palette.isDark
+            val pastPendingAmber = if (isLightSurface) Color(0xFFD97706) else Color(0xFFFACC15)
+            val restBlue = if (isLightSurface) RestBlueLight else RestBlue
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -174,24 +188,16 @@ fun HabitStatItem(
                     val status = model.past7DaysStatuses.getOrElse(i) { "INACTIVE" }
                     val dateStr = model.past7DaysDates.getOrNull(i)
                     val isRest = status == "REST"
-                    val cellColor = if (isEInk) {
-                        when (status) {
-                            "SUCCESS" -> Color(0xFF111115)
-                            "REST" -> AppCard
-                            "FAILED" -> Color(0xFF3F3F46)
-                            "PENDING" -> Color(0xFFE4E4E7)
-                            "PAUSED" -> Color(0xFFA1A1AA)
-                            else -> AppCard
-                        }
-                    } else {
-                        when (status) {
-                            "SUCCESS" -> SuccessGreen
-                            "REST" -> SuccessGreen.copy(alpha = 0.14f)
-                            "FAILED" -> ErrorRed
-                            "PENDING" -> HabitYellow
-                            "PAUSED" -> accentColor.copy(alpha = 0.15f)
-                            else -> ProgressTrack
-                        }
+                    val isPastPending = status == "PENDING" && dateStr != null && dateStr < todayStr
+                    val isTodayPending = status == "PENDING" && !isPastPending
+                    val cellColor = when {
+                        status == "SUCCESS" -> SuccessGreen
+                        status == "REST" -> restBlue.copy(alpha = if (isEInk) 0.12f else 0.16f)
+                        status == "FAILED" -> ErrorRed
+                        isPastPending -> pastPendingAmber.copy(alpha = if (isLightSurface) 0.18f else 0.22f)
+                        isTodayPending -> palette.elevatedBg
+                        status == "PAUSED" -> HabitOrange
+                        else -> if (isEInk) palette.cardBg else palette.elevatedBg
                     }
 
                     Column(
@@ -206,21 +212,23 @@ fun HabitStatItem(
                     ) {
                         Text(
                             text = dayName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            fontSize = 9.sp
+                            fontFamily = FrequencyBodyFontFamily,
+                            color = palette.mutedMeta,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(cellColor)
                                 .then(
                                     when {
-                                        isRest -> Modifier.border(1.2.dp, if (isEInk) Color(0xFF111115) else SuccessGreen, RoundedCornerShape(6.dp))
-                                        isEInk && status in listOf("SUCCESS", "FAILED", "PENDING", "PAUSED") -> Modifier.border(1.dp, Color(0xFF111115), RoundedCornerShape(6.dp))
-                                        isEInk -> Modifier.border(0.8.dp, Color(0xFF111115).copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                                        isRest -> Modifier.border(1.2.dp, restBlue, RoundedCornerShape(8.dp))
+                                        isPastPending -> Modifier.border(1.4.dp, pastPendingAmber, RoundedCornerShape(8.dp))
+                                        isTodayPending -> Modifier.border(1.dp, if (isEInk) palette.border else palette.border, RoundedCornerShape(8.dp))
+                                        status !in listOf("SUCCESS", "FAILED", "PAUSED") -> Modifier.border(0.8.dp, if (isEInk) palette.borderSubtle else palette.borderSubtle, RoundedCornerShape(8.dp))
                                         else -> Modifier
                                     }
                                 ),
@@ -228,23 +236,16 @@ fun HabitStatItem(
                         ) {
                             Text(
                                 text = dayNum,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isEInk) {
-                                    when (status) {
-                                        "SUCCESS", "FAILED" -> Color.White
-                                        "REST", "PENDING", "PAUSED" -> Color(0xFF111115)
-                                        else -> TextSecondary
-                                    }
-                                } else {
-                                    when (status) {
-                                        "SUCCESS", "FAILED" -> Color.White
-                                        "REST" -> SuccessGreen
-                                        "PENDING" -> Color(0xFF111115)
-                                        else -> TextPrimary
-                                    }
+                                fontFamily = FrequencyDisplayFontFamily,
+                                color = when {
+                                    status == "SUCCESS" || status == "FAILED" || status == "PAUSED" -> Color.White
+                                    status == "REST" -> restBlue
+                                    isPastPending -> if (isLightSurface) Color(0xFF92400E) else Color(0xFFFDE047)
+                                    status == "INACTIVE" -> palette.mutedMeta
+                                    else -> TextPrimary
                                 },
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = 10.5.sp
                             )
                         }
                     }

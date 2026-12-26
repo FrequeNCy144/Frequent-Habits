@@ -1,21 +1,22 @@
 package com.example.ui.screens.today
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,30 +39,29 @@ import kotlinx.coroutines.launch
 fun HabitSymbolLegendDialog(
     language: String,
     isFirstHabitIntro: Boolean = false,
+    accentColor: Color = PrimaryViolet,
     onDismiss: () -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
     val entries = remember(language) { buildLegendEntries(language) }
     val pagerState = rememberPagerState(pageCount = { entries.size })
     val coroutineScope = rememberCoroutineScope()
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else PrimaryViolet
+    val effectiveAccent = palette.accent
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        FrequencyDialogSurface(
+            accentColor = accentColor,
+            shape = FrequencyShapes.DialogShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp)
                 .widthIn(max = 420.dp)
-                .testTag("habit_symbol_legend_popup"),
-            shape = RoundedCornerShape(24.dp),
-            color = AppBg,
-            border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, borderColor),
-            tonalElevation = 0.dp
-        ) {
+                .testTag("habit_symbol_legend_popup")
+        ) { _ ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -70,7 +70,6 @@ fun HabitSymbolLegendDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Clean Onboarding-style header (neutral background, accent only on button/dots)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -98,6 +97,7 @@ fun HabitSymbolLegendDialog(
                                 "Légende des symboles"
                             )
                         },
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
@@ -113,8 +113,9 @@ fun HabitSymbolLegendDialog(
                                 "Reopen anytime in Settings → Tracking.",
                                 "Retrouvez ce guide dans Paramètres → Suivi."
                             ),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = palette.mutedMeta,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -130,31 +131,42 @@ fun HabitSymbolLegendDialog(
                 ) { page ->
                     LegendSwipeCard(
                         entry = entries[page],
-                        isEInk = isEInk,
-                        borderColor = borderColor
+                        palette = palette
                     )
                 }
 
-                // Onboarding-style dot indicator row with accessible prev/next arrows
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(
-                        onClick = {
-                            if (pagerState.currentPage > 0) {
+                    val canGoPrev = pagerState.currentPage > 0
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(FrequencyShapes.ControlShape)
+                            .background(
+                                when {
+                                    isEInk && canGoPrev -> palette.cardBg
+                                    canGoPrev -> palette.elevatedBg
+                                    else -> palette.elevatedBg.copy(alpha = 0.45f)
+                                },
+                                FrequencyShapes.ControlShape
+                            )
+                            .border(
+                                width = if (isEInk) 1.5.dp else 1.dp,
+                                color = if (canGoPrev) palette.border else palette.borderSubtle,
+                                shape = FrequencyShapes.ControlShape
+                            )
+                            .clickable(enabled = canGoPrev) {
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(pagerState.currentPage - 1)
                                 }
                             }
-                        },
-                        enabled = pagerState.currentPage > 0,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_legend_prev")
+                            .testTag("btn_legend_prev"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
@@ -166,7 +178,7 @@ fun HabitSymbolLegendDialog(
                                 "Previous card",
                                 "Carte précédente"
                             ),
-                            tint = if (pagerState.currentPage > 0) TextPrimary else TextSecondary.copy(alpha = 0.3f)
+                            tint = if (canGoPrev) TextPrimary else palette.mutedMeta.copy(alpha = 0.38f)
                         )
                     }
 
@@ -180,7 +192,7 @@ fun HabitSymbolLegendDialog(
                             val dotColor = when {
                                 isSelected -> effectiveAccent
                                 isPassed -> effectiveAccent.copy(alpha = 0.45f)
-                                else -> TextSecondary.copy(alpha = 0.25f)
+                                else -> palette.mutedMeta.copy(alpha = 0.25f)
                             }
                             Box(
                                 modifier = Modifier
@@ -198,18 +210,31 @@ fun HabitSymbolLegendDialog(
                         }
                     }
 
-                    IconButton(
-                        onClick = {
-                            if (pagerState.currentPage < entries.lastIndex) {
+                    val canGoNext = pagerState.currentPage < entries.lastIndex
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(FrequencyShapes.ControlShape)
+                            .background(
+                                when {
+                                    isEInk && canGoNext -> palette.cardBg
+                                    canGoNext -> palette.elevatedBg
+                                    else -> palette.elevatedBg.copy(alpha = 0.45f)
+                                },
+                                FrequencyShapes.ControlShape
+                            )
+                            .border(
+                                width = if (isEInk) 1.5.dp else 1.dp,
+                                color = if (canGoNext) palette.border else palette.borderSubtle,
+                                shape = FrequencyShapes.ControlShape
+                            )
+                            .clickable(enabled = canGoNext) {
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(pagerState.currentPage + 1)
                                 }
                             }
-                        },
-                        enabled = pagerState.currentPage < entries.lastIndex,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_legend_next")
+                            .testTag("btn_legend_next"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -221,29 +246,20 @@ fun HabitSymbolLegendDialog(
                                 "Next card",
                                 "Carte suivante"
                             ),
-                            tint = if (pagerState.currentPage < entries.lastIndex) TextPrimary else TextSecondary.copy(alpha = 0.3f)
+                            tint = if (canGoNext) TextPrimary else palette.mutedMeta.copy(alpha = 0.38f)
                         )
                     }
                 }
 
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(language, "Verstanden", "გასაგებია", "我知道了", "Got it", "Compris"),
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = effectiveAccent
-                    ),
-                    shape = RoundedCornerShape(14.dp),
+                    accentColor = accentColor,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_close_symbol_legend")
-                ) {
-                    Text(
-                        text = tr(language, "Verstanden", "გასაგებია", "我知道了", "Got it", "Compris"),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                        .padding(horizontal = 20.dp),
+                    testTag = "btn_close_symbol_legend"
+                )
             }
         }
     }

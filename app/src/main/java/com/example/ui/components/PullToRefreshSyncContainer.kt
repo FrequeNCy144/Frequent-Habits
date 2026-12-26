@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +46,7 @@ fun PullToRefreshSyncContainer(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    indicatorTopOffset: Dp = 0.dp,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -187,7 +189,7 @@ fun PullToRefreshSyncContainer(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = indicatorTop)
+                    .padding(top = indicatorTopOffset + indicatorTop)
             ) {
                 if (isEInk) {
                     EInkSyncIndicator(

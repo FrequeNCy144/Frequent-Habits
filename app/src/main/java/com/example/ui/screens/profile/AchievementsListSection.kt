@@ -28,16 +28,14 @@ fun LazyListScope.achievementsTabSection(
 ) {
     if (displayedHabitStreaks.isEmpty() && displayedCompletions.isEmpty() && displayedPerfectDays.isEmpty()) {
         item {
-            val isEInk = LocalEInkMode.current
-            Card(
-                colors = CardDefaults.cardColors(containerColor = AppCard),
-                shape = RoundedCornerShape(16.dp),
+            val palette = rememberFrequencyPalette()
+            val isEInk = palette.isEInk
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        width = if (isEInk) 1.5.dp else 1.dp,
-                        color = if (isEInk) Color(0xFF111115) else AppBorder,
-                        shape = RoundedCornerShape(16.dp)
+                    .frequencyCardSurface(
+                        palette = palette,
+                        shape = FrequencyShapes.CardShape
                     )
             ) {
                 Column(
@@ -49,12 +47,13 @@ fun LazyListScope.achievementsTabSection(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_trophy),
                         contentDescription = null,
-                        tint = if (isEInk) TextPrimary else HabitYellow.copy(alpha = 0.35f),
-                        modifier = Modifier.size(64.dp)
+                        tint = if (isEInk) Color(0xFFD97706) else HabitYellow.copy(alpha = 0.65f),
+                        modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = tr(language, "Noch keine Erfolge", "მიღწევები ჯერ არ არის", "暂无成就", "No Achievements Yet", "Aucun succès pour le moment"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -69,8 +68,9 @@ fun LazyListScope.achievementsTabSection(
                             "Work on your habits to unlock your first milestone!",
                             "Travaillez sur vos habitudes pour débloquer votre premier palier !"
                         ),
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = palette.mutedMeta,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -84,7 +84,7 @@ fun LazyListScope.achievementsTabSection(
                 val explanationText = AchievementExplanations.habitStreaksText(language)
                 CategoryHeader(
                     title = explanationTitle,
-                    icon = painterResource(id = R.drawable.ic_fire),
+                    icon = painterResource(id = R.drawable.ic_streak_habit_active),
                     color = HabitStreakFlame,
                     explanationTitle = explanationTitle,
                     explanationText = explanationText,
@@ -152,7 +152,7 @@ fun LazyListScope.achievementsTabSection(
                 val explanationText = AchievementExplanations.perfectDaysText(language)
                 CategoryHeader(
                     title = explanationTitle,
-                    icon = painterResource(id = R.drawable.ic_fire),
+                    icon = painterResource(id = R.drawable.ic_streak_perfect_active),
                     color = PerfectStreakFlame,
                     explanationTitle = explanationTitle,
                     explanationText = explanationText,

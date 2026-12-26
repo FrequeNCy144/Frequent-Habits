@@ -2,10 +2,10 @@ package com.example.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Description
@@ -14,7 +14,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -30,11 +33,18 @@ import com.example.ui.theme.*
 fun ObsidianDateFormatSection(
     dateFormat: String,
     onDateFormatChange: (String) -> Unit,
-    language: String
+    language: String,
+    accentColor: Color = PrimaryViolet
 ) {
     val context = LocalContext.current
-    val isEInk = LocalEInkMode.current
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val selectedRim = if (isEInk) lerp(effectiveAccent, Color.Black, 0.35f) else lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    val iconTint = palette.accentLuminous
+    val borderColor = palette.border
+    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
     var dateLocale by remember { mutableStateOf(ObsidianDailyNotesManager.getDateLocale(context)) }
 
     val standardPresets = listOf(
@@ -59,6 +69,7 @@ fun ObsidianDateFormatSection(
                 "File Date Format",
                 "Format de date du fichier"
             ),
+            fontFamily = FrequencyDisplayFontFamily,
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
             fontWeight = FontWeight.Bold
@@ -72,68 +83,63 @@ fun ObsidianDateFormatSection(
         ) {
             standardPresets.forEach { (formatKey, label) ->
                 val isSelected = !isCustomSelected && dateFormat.equals(formatKey, ignoreCase = true)
-                FilterChip(
-                    selected = isSelected,
-                    onClick = {
-                        isCustomSelected = false
-                        onDateFormatChange(formatKey)
-                        ObsidianDailyNotesManager.setDateFormat(context, formatKey)
-                    },
-                    label = {
-                        Text(
-                            text = label,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = borderColor,
-                        selectedBorderColor = PrimaryViolet
+                Surface(
+                    shape = FrequencyShapes.ChipShape,
+                    color = if (isSelected) effectiveAccent else palette.elevatedBg,
+                    border = BorderStroke(
+                        width = if (isSelected || isEInk) 1.5.dp else 1.dp,
+                        color = if (isSelected) selectedRim else borderColor
                     ),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = AppCard,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = PrimaryViolet.copy(alpha = 0.16f),
-                        selectedLabelColor = PrimaryViolet
+                    modifier = Modifier
+                        .clip(FrequencyShapes.ChipShape)
+                        .clickable {
+                            isCustomSelected = false
+                            onDateFormatChange(formatKey)
+                            ObsidianDailyNotesManager.setDateFormat(context, formatKey)
+                        }
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (isSelected) onAccentColor else TextPrimary,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
                     )
-                )
+                }
             }
 
-            FilterChip(
-                selected = isCustomSelected,
-                onClick = { isCustomSelected = true },
-                leadingIcon = {
+            Surface(
+                shape = FrequencyShapes.ChipShape,
+                color = if (isCustomSelected) effectiveAccent else palette.elevatedBg,
+                border = BorderStroke(
+                    width = if (isCustomSelected || isEInk) 1.5.dp else 1.dp,
+                    color = if (isCustomSelected) selectedRim else borderColor
+                ),
+                modifier = Modifier
+                    .clip(FrequencyShapes.ChipShape)
+                    .clickable { isCustomSelected = true }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = null,
-                        tint = if (isCustomSelected) PrimaryViolet else TextSecondary,
+                        tint = if (isCustomSelected) onAccentColor else TextPrimary,
                         modifier = Modifier.size(15.dp)
                     )
-                },
-                label = {
                     Text(
                         text = tr(language, "Eigenes Format", "საკუთარი", "自定义", "Custom", "Personnalisé"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         fontSize = 12.sp,
-                        fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.Medium
+                        fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (isCustomSelected) onAccentColor else TextPrimary
                     )
-                },
-                shape = RoundedCornerShape(10.dp),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isCustomSelected,
-                    borderColor = borderColor,
-                    selectedBorderColor = PrimaryViolet
-                ),
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = AppCard,
-                    labelColor = TextSecondary,
-                    selectedContainerColor = PrimaryViolet.copy(alpha = 0.16f),
-                    selectedLabelColor = PrimaryViolet
-                )
-            )
+                }
+            }
         }
 
         AnimatedVisibility(visible = isCustomSelected) {
@@ -143,6 +149,7 @@ fun ObsidianDateFormatSection(
                     onDateFormatChange(newFormat)
                     ObsidianDailyNotesManager.setDateFormat(context, newFormat)
                 },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FrequencyBodyFontFamily),
                 label = {
                     Text(
                         tr(
@@ -153,12 +160,29 @@ fun ObsidianDateFormatSection(
                             "Custom Format",
                             "Format personnalisé"
                         ),
+                        fontFamily = FrequencyBodyFontFamily,
                         fontSize = 12.sp
                     )
                 },
-                placeholder = { Text("dddd, MMMM Do YYYY", fontSize = 12.sp) },
+                placeholder = {
+                    Text(
+                        "dddd, MMMM Do YYYY",
+                        fontFamily = FrequencyBodyFontFamily,
+                        color = palette.mutedMeta,
+                        fontSize = 12.sp
+                    )
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = FrequencyShapes.InputShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = palette.inputBg,
+                    unfocusedContainerColor = palette.inputBg,
+                    focusedBorderColor = effectiveAccent,
+                    unfocusedBorderColor = borderColor,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    cursorColor = effectiveAccent
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {
                     if (dateFormat.isNotBlank()) {
@@ -170,6 +194,7 @@ fun ObsidianDateFormatSection(
                             Icon(
                                 imageVector = Icons.Default.Clear,
                                 contentDescription = tr(language, "Zurücksetzen", "გასუფთავება", "重置", "Reset", "Réinitialiser"),
+                                tint = TextPrimary.copy(alpha = 0.78f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -187,8 +212,9 @@ fun ObsidianDateFormatSection(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = tr(language, "Sprache für ausgeschriebene Daten", "ენის თარიღი", "日期文本语言", "Date Name Language", "Langue de date"),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
+                    color = palette.mutedMeta
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -199,36 +225,34 @@ fun ObsidianDateFormatSection(
                     listOf(
                         "app" to tr(language, "App-Standard", "აპლიკაცია", "应用语言", "App Default", "Par défaut"),
                         "en" to "English",
-                        "de" to "Deutsch"
+                        "de" to "Deutsch",
+                        "fr" to "Français",
+                        "ru" to "Русский"
                     ).forEach { (code, label) ->
                         val isLocSelected = dateLocale.equals(code, ignoreCase = true)
-                        FilterChip(
-                            selected = isLocSelected,
-                            onClick = {
-                                dateLocale = code
-                                ObsidianDailyNotesManager.setDateLocale(context, code)
-                            },
-                            label = {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isLocSelected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isLocSelected,
-                                borderColor = borderColor,
-                                selectedBorderColor = PrimaryViolet
+                        Surface(
+                            shape = FrequencyShapes.ChipShape,
+                            color = if (isLocSelected) effectiveAccent else palette.elevatedBg,
+                            border = BorderStroke(
+                                width = if (isLocSelected || isEInk) 1.5.dp else 1.dp,
+                                color = if (isLocSelected) selectedRim else borderColor
                             ),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = AppCard,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = PrimaryViolet.copy(alpha = 0.16f),
-                                selectedLabelColor = PrimaryViolet
+                            modifier = Modifier
+                                .clip(FrequencyShapes.ChipShape)
+                                .clickable {
+                                    dateLocale = code
+                                    ObsidianDailyNotesManager.setDateLocale(context, code)
+                                }
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = FrequencyDisplayFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isLocSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isLocSelected) onAccentColor else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -239,9 +263,9 @@ fun ObsidianDateFormatSection(
         }
 
         Surface(
-            color = PrimaryViolet.copy(alpha = 0.08f),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, if (isEInk) borderColor else PrimaryViolet.copy(alpha = 0.28f)),
+            color = palette.elevatedBg,
+            shape = FrequencyShapes.ControlShape,
+            border = BorderStroke(strokeWidth, borderColor),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -252,7 +276,7 @@ fun ObsidianDateFormatSection(
                 Icon(
                     imageVector = Icons.Default.Description,
                     contentDescription = null,
-                    tint = PrimaryViolet,
+                    tint = iconTint,
                     modifier = Modifier.size(18.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -265,8 +289,9 @@ fun ObsidianDateFormatSection(
                             "Today's Filename Preview",
                             "Aperçu du fichier (aujourd'hui)"
                         ),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = palette.mutedMeta
                     )
                     Text(
                         text = previewName,

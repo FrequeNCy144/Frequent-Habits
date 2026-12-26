@@ -1,15 +1,12 @@
 package com.example.ui.screens.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VideogameAsset
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -27,23 +24,58 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.tr
 import com.example.ui.HabitsViewModel
+import com.example.ui.components.AppSegmentedButton
 import com.example.ui.resetOnboarding
 import com.example.ui.screens.today.HabitSymbolLegendDialog
-import com.example.ui.setGameMode
-import com.example.ui.setInfoCardsEnabled
-import com.example.ui.setVibrationEnabled
+import com.example.ui.screens.today.MissedDayGuideDialog
+import com.example.ui.leaveStoryModePermanently
 import com.example.ui.theme.*
 
 fun LazyListScope.behaviorSettingsSection(
     language: String,
     isVibrationEnabled: Boolean,
     isInfoCardsEnabled: Boolean,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
     // 1. Tagesbeginn (Nachteulen-Modus 0..16 Uhr)
     item {
         DayStartSettingsCard(
             language = language,
+            accentColor = accentColor,
+            viewModel = viewModel
+        )
+    }
+
+    item { Spacer(modifier = Modifier.height(10.dp)) }
+
+    // 1b. Gleitendes Nachtrage-Zeitfenster (1..30 Tage, Standard 7)
+    item {
+        PendingWindowSettingsCard(
+            language = language,
+            accentColor = accentColor,
+            viewModel = viewModel
+        )
+    }
+
+    item { Spacer(modifier = Modifier.height(10.dp)) }
+
+    // 1c. Frequency-Presets (Harmonic / Focused / Locked-In + Custom)
+    item {
+        BehaviorFrequencyPresetCard(
+            language = language,
+            accentColor = accentColor,
+            viewModel = viewModel
+        )
+    }
+
+    item { Spacer(modifier = Modifier.height(10.dp)) }
+
+    // 1d. Pause-System (Frei vs Verdient)
+    item {
+        BehaviorPauseSystemCard(
+            language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
@@ -54,6 +86,7 @@ fun LazyListScope.behaviorSettingsSection(
     item {
         BehaviorGameModeCard(
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
@@ -66,6 +99,7 @@ fun LazyListScope.behaviorSettingsSection(
             isInfoCardsEnabled = isInfoCardsEnabled,
             isVibrationEnabled = isVibrationEnabled,
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
@@ -76,6 +110,7 @@ fun LazyListScope.behaviorSettingsSection(
     item {
         BehaviorOnboardingRestartCard(
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
@@ -84,23 +119,86 @@ fun LazyListScope.behaviorSettingsSection(
 @Composable
 fun BehaviorGameModeCard(
     language: String,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val iconTint = palette.accentLuminous
 
-    val gameMode by viewModel.gameMode.collectAsStateWithLifecycle()
-    val unlockedSlots by viewModel.unlockedStorySlots.collectAsStateWithLifecycle()
-    val allHabitsList by viewModel.allHabits.collectAsStateWithLifecycle()
-    val activeCount = remember(allHabitsList) { allHabitsList.filter { !it.isArchived }.size }
+    val storyProgress by viewModel.storyModeProgress.collectAsStateWithLifecycle()
+    val storySelected = storyProgress.isStoryActive
+    val isCompleted = storyProgress.isCompleted
+    var showLeaveConfirm by remember { mutableStateOf(false) }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    if (showLeaveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLeaveConfirm = false },
+            containerColor = palette.cardBg,
+            title = {
+                Text(
+                    text = tr(
+                        language,
+                        "Story-Modus wirklich beenden?",
+                        "დავასრულოთ Story რეჟიმი?",
+                        "确定退出故事模式？",
+                        "Leave Story Mode permanently?",
+                        "Quitter le Mode Histoire ?"
+                    ),
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = tr(
+                        language,
+                        "Du wechselst damit dauerhaft ins Freie Spiel mit unbegrenzten Gewohnheiten.\n\nDer Story-Modus lässt sich danach nicht mehr nachträglich einschalten.",
+                        "გადახვალ თავისუფალ თამაშზე ულიმიტო ჩვევებით. Story რეჟიმში დაბრუნება ვეღარ მოხდება.",
+                        "你将永久切换为无槽位限制的自由模式。\n\n切换后将无法再重新开启故事模式。",
+                        "You will permanently switch to Free Play with unlimited habits.\n\nStory Mode cannot be re-enabled afterwards.",
+                        "Vous passerez définitivement en Jeu libre sans limite.\n\nLe Mode Histoire ne pourra plus être réactivé."
+                    ),
+                    fontFamily = FrequencyBodyFontFamily,
+                    color = palette.mutedMeta
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveConfirm = false
+                        viewModel.leaveStoryModePermanently()
+                    },
+                    modifier = Modifier.testTag("settings_leave_story_confirm_button")
+                ) {
+                    Text(
+                        text = tr(language, "Ins Freie Spiel wechseln", "თავისუფალზე გადასვლა", "切换至自由模式", "Switch to Free Play", "Passer en Jeu libre"),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isEInk) TextPrimary else HabitOrange
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveConfirm = false }) {
+                    Text(
+                        text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        color = palette.mutedMeta
+                    )
+                }
+            }
+        )
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -111,208 +209,210 @@ fun BehaviorGameModeCard(
                 Icon(
                     imageVector = Icons.Default.VideogameAsset,
                     contentDescription = null,
-                    tint = PrimaryViolet,
+                    tint = iconTint,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = tr(language, "App-Spielmodus", "Game Mode"),
+                    text = tr(language, "App-Spielmodus", "თამაშის რეჟიმი", "游戏模式", "Game Mode", "Mode de jeu"),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = tr(
-                    language,
-                    "Wähle zwischen dem schrittweisen Story-Modus (30-Tage Challenge für Slot-Freischaltungen) und dem Freien Spiel (unbegrenzte Gewohnheiten).",
-                    "Choose between Story Mode (30-day challenges to unlock slots) and Free Play (unlimited habits)."
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                FilterChip(
-                    selected = gameMode == "STORY",
-                    onClick = { viewModel.setGameMode("STORY", activeCount) },
-                    label = {
-                        Text(text = tr(language, "🎮 Story-Modus", "🎮 Story Mode"))
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryViolet.copy(alpha = 0.2f),
-                        selectedLabelColor = PrimaryViolet
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
+            when {
+                storySelected -> {
+                    Surface(
+                        color = palette.elevatedBg,
+                        shape = FrequencyShapes.ControlShape,
+                        border = BorderStroke(
+                            if (isEInk) 1.25.dp else 1.dp,
+                            palette.accent.copy(alpha = if (isEInk) 0.7f else 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "🎮 Story-Modus · Kapitel ${storyProgress.currentChapter}/3",
+                                        "🎮 Story რეჟიმი · თავი ${storyProgress.currentChapter}/3",
+                                        "🎮 故事模式 · 第 ${storyProgress.currentChapter}/3 章",
+                                        "🎮 Story Mode · Chapter ${storyProgress.currentChapter}/3",
+                                        "🎮 Mode Histoire · Chapitre ${storyProgress.currentChapter}/3"
+                                    ),
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = iconTint,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${storyProgress.totalXpDays}/90 " + tr(language, "Tage", "დღე", "天", "days", "j"),
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Slots: ${storyProgress.activeHabitCount}/${storyProgress.unlockedSlots} · Zyklus: ${storyProgress.cycleDaysElapsed}/30 Tage · Quote: ${storyProgress.roundedSuccessRate}% (Ziel ≥ ${storyProgress.targetSuccessRate}%)",
+                                    "სლოტები: ${storyProgress.activeHabitCount}/${storyProgress.unlockedSlots} · ციკლი: ${storyProgress.cycleDaysElapsed}/30 დღე · ${storyProgress.roundedSuccessRate}% (მიზანი ≥ ${storyProgress.targetSuccessRate}%)",
+                                    "槽位：${storyProgress.activeHabitCount}/${storyProgress.unlockedSlots} · 周期：${storyProgress.cycleDaysElapsed}/30 天 · 成功率：${storyProgress.roundedSuccessRate}%（目标 ≥ ${storyProgress.targetSuccessRate}%）",
+                                    "Slots: ${storyProgress.activeHabitCount}/${storyProgress.unlockedSlots} · Cycle: ${storyProgress.cycleDaysElapsed}/30 days · Score: ${storyProgress.roundedSuccessRate}% (Target ≥ ${storyProgress.targetSuccessRate}%)",
+                                    "Slots : ${storyProgress.activeHabitCount}/${storyProgress.unlockedSlots} · Cycle : ${storyProgress.cycleDaysElapsed}/30 j · Score : ${storyProgress.roundedSuccessRate} % (cible ≥ ${storyProgress.targetSuccessRate} %)"
+                                ),
+                                fontFamily = FrequencyBodyFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedMeta,
+                                lineHeight = 16.sp
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Nach Abschluss von Kapitel 3 (90 Tage) schaltet sich das Freie Spiel automatisch frei.",
+                                    "მე-3 თავის დასრულების შემდეგ თავისუფალი თამაში ავტომატურად იხსნება.",
+                                    "完成第 3 章（共 90 天）后，自由模式将自动解锁。",
+                                    "Completing Chapter 3 (90 days) automatically unlocks Free Play.",
+                                    "Terminer le chapitre 3 (90 jours) débloque automatiquement le Jeu libre."
+                                ),
+                                fontFamily = FrequencyBodyFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedMeta,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
 
-                FilterChip(
-                    selected = gameMode == "FREE",
-                    onClick = { viewModel.setGameMode("FREE", activeCount) },
-                    label = {
-                        Text(text = tr(language, "🔓 Freies Spiel", "🔓 Free Play"))
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryViolet.copy(alpha = 0.2f),
-                        selectedLabelColor = PrimaryViolet
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+                    Spacer(modifier = Modifier.height(10.dp))
 
-            if (gameMode == "STORY") {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    color = PrimaryViolet.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = tr(language, "Status: $activeCount / $unlockedSlots Slots belegt", "Status: $activeCount / $unlockedSlots Slots occupied"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PrimaryViolet,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { showLeaveConfirm = true },
+                        border = BorderStroke(1.dp, palette.border),
+                        shape = FrequencyShapes.ControlShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_leave_story_mode_button")
+                    ) {
                         Text(
                             text = tr(
                                 language,
-                                "Bestehende Gewohnheiten bleiben vollständig erhalten. Deine Freischaltungen passen sich automatisch an deinen aktuellen Stand an.",
-                                "Existing habits are fully preserved. Your unlocked slots automatically adjust to your current habit count."
+                                "Vorzeitig ins Freie Spiel wechseln",
+                                "თავისუფალ თამაშზე გადასვლა",
+                                "提前切换至自由模式",
+                                "Switch to Free Play early",
+                                "Passer en Jeu libre maintenant"
                             ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            lineHeight = 16.sp
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
                         )
                     }
                 }
-            }
-        }
-    }
-}
 
-@Composable
-fun BehaviorTogglesSection(
-    isInfoCardsEnabled: Boolean,
-    isVibrationEnabled: Boolean,
-    language: String,
-    viewModel: HabitsViewModel
-) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
-
-    // Card 1: Vibration
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Vibration,
-                        contentDescription = "Vibration",
-                        tint = PrimaryViolet,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = tr(language, "Vibration beim Abhaken", "Haptic Feedback"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = tr(language, "Haptischer Impuls beim Erledigen von Aufgaben", "Short vibration pulse on task completion"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
+                isCompleted -> {
+                    Surface(
+                        color = palette.elevatedBg,
+                        shape = FrequencyShapes.ControlShape,
+                        border = BorderStroke(
+                            if (isEInk) 1.25.dp else 1.dp,
+                            if (isEInk) palette.border else SuccessGreen.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "🏆 Story-Modus gemeistert · Freies Spiel aktiv",
+                                    "🏆 Story რეჟიმი დასრულებულია · თავისუფალი თამაში",
+                                    "🏆 故事模式已通关 · 自由模式已开启",
+                                    "🏆 Story Mode Mastered · Free Play Active",
+                                    "🏆 Mode Histoire réussi · Jeu libre actif"
+                                ),
+                                fontFamily = FrequencyDisplayFontFamily,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isEInk) TextPrimary else SuccessGreen,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Du hast alle 3 Story-Kapitel (90/90 Tage) erfolgreich abgeschlossen und kannst nun unbegrenzt Gewohnheiten aufbauen.",
+                                    "3-ვე თავი წარმატებით დასრულდა — ახლა ულიმიტოდ შეგიძლია ჩვევების შექმნა.",
+                                    "你已完成全部 3 个故事章节（90 天），现在可以无限制创建习惯。",
+                                    "You completed all 3 Story chapters (90/90 days) and can now build unlimited habits.",
+                                    "Vous avez terminé les 3 chapitres (90/90 jours) et pouvez créer des habitudes sans limite."
+                                ),
+                                fontFamily = FrequencyBodyFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedMeta,
+                                lineHeight = 16.sp
+                            )
+                        }
                     }
                 }
-                Switch(
-                    checked = isVibrationEnabled,
-                    onCheckedChange = { viewModel.setVibrationEnabled(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = PrimaryViolet,
-                        uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = ProgressTrack
-                    )
-                )
-            }
-        }
-    }
 
-    Spacer(modifier = Modifier.height(10.dp))
-
-    // Card 2: Infokarten
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Info Cards",
-                        tint = PrimaryViolet,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = tr(language, "Infokarten & Hinweise", "Info Cards & Tips"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = tr(language, "Blendet Erklärungen und Info-Buttons ein", "Display explanatory cards and info icons"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
+                else -> {
+                    Surface(
+                        color = palette.elevatedBg,
+                        shape = FrequencyShapes.ControlShape,
+                        border = BorderStroke(
+                            if (isEInk) 1.25.dp else 1.dp,
+                            palette.border
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "🔓 Freies Spiel aktiv",
+                                    "🔓 თავისუფალი თამაში აქტიურია",
+                                    "🔓 自由模式运行中",
+                                    "🔓 Free Play Active",
+                                    "🔓 Jeu libre actif"
+                                ),
+                                fontFamily = FrequencyDisplayFontFamily,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = iconTint,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Unbegrenzte Gewohnheiten ohne Slot-Limit. Der Story-Modus lässt sich nur zu Beginn im Onboarding wählen und nicht nachträglich aktivieren.",
+                                    "ულიმიტო ჩვევები. Story რეჟიმი ირჩევა მხოლოდ თავიდან, Onboarding-ში.",
+                                    "可无限制创建习惯。故事模式仅在初次引导时选择，无法在之后重新开启。",
+                                    "Unlimited habits with no slot cap. Story Mode can only be chosen during initial onboarding and cannot be re-enabled later.",
+                                    "Habitudes illimitées. Le Mode Histoire se choisit uniquement lors de l'accueil initial."
+                                ),
+                                fontFamily = FrequencyBodyFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedMeta,
+                                lineHeight = 16.sp
+                            )
+                        }
                     }
                 }
-                Switch(
-                    checked = isInfoCardsEnabled,
-                    onCheckedChange = { viewModel.setInfoCardsEnabled(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = PrimaryViolet,
-                        uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = ProgressTrack
-                    )
-                )
             }
         }
     }
@@ -321,19 +421,22 @@ fun BehaviorTogglesSection(
 @Composable
 fun BehaviorOnboardingRestartCard(
     language: String,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val iconTint = palette.accentLuminous
+    val pendingWindowDays by viewModel.pendingWindowDays.collectAsStateWithLifecycle()
     var showSymbolLegend by remember { mutableStateOf(false) }
+    var showMissedDayGuide by remember { mutableStateOf(false) }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -344,7 +447,7 @@ fun BehaviorOnboardingRestartCard(
                 Icon(
                     imageVector = Icons.Default.HelpOutline,
                     contentDescription = null,
-                    tint = PrimaryViolet,
+                    tint = iconTint,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
@@ -356,6 +459,7 @@ fun BehaviorOnboardingRestartCard(
                         "Introduction & Symbol Legend",
                         "Introduction et légende"
                     ),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -365,85 +469,71 @@ fun BehaviorOnboardingRestartCard(
             Text(
                 text = tr(
                     language,
-                    "Starte die Einführung erneut oder schaue dir jederzeit die Bedeutung aller Status-Symbole an.",
-                    "ხელახლა გაუშვით გაცნობა ან ნებისმიერ დროს ნახეთ სტატუსის სიმბოლოების მნიშვნელობა.",
-                    "重新查看应用引导，或随时查阅所有习惯状态符号的含义。",
-                    "Restart the introduction or review what every habit status symbol means at any time.",
-                    "Relancez la présentation ou consultez à tout moment la signification des symboles d'état."
+                    "Starte die Einführung erneut oder schaue dir jederzeit die Bedeutung aller Status-Symbole sowie der hohlen Flammen an.",
+                    "ხელახლა გაუშვით გაცნობა ან ნებისმიერ დროს ნახეთ სტატუსის სიმბოლოებისა და ალების მნიშვნელობა.",
+                    "重新查看应用引导，或随时查阅状态符号与空心火焰补录机制的说明。",
+                    "Restart the introduction or review every status symbol and how hollow flames & catch-up work anytime.",
+                    "Relancez la présentation ou consultez à tout moment les symboles d'état et le guide des flammes."
                 ),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = palette.mutedMeta,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
+                FrequencySecondaryButton(
+                    text = tr(
+                        language,
+                        "Einführung neu starten",
+                        "გაცნობის ხელახლა გაშვება",
+                        "重新开始新手引导",
+                        "Restart Introduction",
+                        "Relancer l'introduction"
+                    ),
                     onClick = { viewModel.resetOnboarding() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isEInk) AppCard else ProgressTrack
-                    ),
-                    border = if (isEInk) BorderStroke(1.2.dp, borderColor) else null,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_restart_onboarding")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.RestartAlt,
-                        contentDescription = null,
-                        tint = TextPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(
-                            language,
-                            "Einführung neu starten",
-                            "გაცნობის ხელახლა გაშვება",
-                            "重新开始新手引导",
-                            "Restart Introduction",
-                            "Relancer l'introduction"
-                        ),
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.RestartAlt,
+                    iconTint = iconTint,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "btn_restart_onboarding"
+                )
 
-                Button(
-                    onClick = { showSymbolLegend = true },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isEInk) AppCard else ProgressTrack
+                FrequencySecondaryButton(
+                    text = tr(
+                        language,
+                        "Symbol-Legende anzeigen",
+                        "სიმბოლოების ლეგენდის ნახვა",
+                        "查看符号说明",
+                        "Show Symbol Legend",
+                        "Afficher la légende"
                     ),
-                    border = if (isEInk) BorderStroke(1.2.dp, borderColor) else null,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_open_symbol_legend_settings")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.HelpOutline,
-                        contentDescription = null,
-                        tint = PrimaryViolet,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(
-                            language,
-                            "Symbol-Legende anzeigen",
-                            "სიმბოლოების ლეგენდის ნახვა",
-                            "查看符号说明",
-                            "Show Symbol Legend",
-                            "Afficher la légende"
-                        ),
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                    onClick = { showSymbolLegend = true },
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.HelpOutline,
+                    iconTint = iconTint,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "btn_open_symbol_legend_settings"
+                )
+
+                FrequencySecondaryButton(
+                    text = tr(
+                        language,
+                        "Nachhol- & Flammen-Guide",
+                        "შევსების და ალის გზამკვლევი",
+                        "补录与火焰说明",
+                        "Catch-Up & Flame Guide",
+                        "Guide rattrapage & flammes"
+                    ),
+                    onClick = { showMissedDayGuide = true },
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.History,
+                    iconTint = iconTint,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "btn_open_missed_day_guide_settings"
+                )
             }
         }
     }
@@ -452,7 +542,18 @@ fun BehaviorOnboardingRestartCard(
         HabitSymbolLegendDialog(
             language = language,
             isFirstHabitIntro = false,
+            accentColor = accentColor,
             onDismiss = { showSymbolLegend = false }
+        )
+    }
+
+    if (showMissedDayGuide) {
+        MissedDayGuideDialog(
+            language = language,
+            pendingWindowDays = pendingWindowDays,
+            isFirstMissedIntro = false,
+            accentColor = accentColor,
+            onDismiss = { showMissedDayGuide = false }
         )
     }
 }

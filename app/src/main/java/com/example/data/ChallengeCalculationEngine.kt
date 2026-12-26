@@ -17,8 +17,12 @@ data class ChallengeStats(
 
 object ChallengeCalculationEngine {
 
-    fun calculateTotalAchieved(habit: Habit, logs: List<HabitLog>): Float {
-        val stats = getChallengeStats(habit, logs)
+    fun calculateTotalAchieved(
+        habit: Habit,
+        logs: List<HabitLog>,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
+    ): Float {
+        val stats = getChallengeStats(habit, logs, pendingWindowDays)
         return when (habit.challengeMode) {
             "STREAK" -> stats.currentStreak.toFloat()
             "SUCCESS_RATE" -> stats.cleanDays.toFloat()
@@ -29,12 +33,16 @@ object ChallengeCalculationEngine {
         }
     }
 
-    fun isGoalTargetReached(habit: Habit, logs: List<HabitLog>): Boolean {
+    fun isGoalTargetReached(
+        habit: Habit,
+        logs: List<HabitLog>,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
+    ): Boolean {
         if (!habit.isFinishable) return false
         val totalTarget = habit.totalTargetValue ?: return false
         if (totalTarget <= 0f) return false
 
-        val stats = getChallengeStats(habit, logs)
+        val stats = getChallengeStats(habit, logs, pendingWindowDays)
         return when (habit.challengeMode) {
             "STREAK" -> stats.currentStreak >= totalTarget.toInt()
             "SUCCESS_RATE" -> {
@@ -51,7 +59,11 @@ object ChallengeCalculationEngine {
         }
     }
 
-    fun getChallengeStats(habit: Habit, logs: List<HabitLog>): ChallengeStats {
+    fun getChallengeStats(
+        habit: Habit,
+        logs: List<HabitLog>,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
+    ): ChallengeStats {
         val habitLogs = logs.filter { it.habitId == habit.id }
         val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
         val habitStartDate = try {
@@ -90,16 +102,17 @@ object ChallengeCalculationEngine {
             val dStr = cur.toString()
             val log = logByDate[dStr]
             val isPaused = log?.isPaused == true
-            val isScheduled = isHabitActiveOnDate(habit, dStr, habitLogs)
+            val isScheduled = isHabitActiveOnDate(habit, dStr, habitLogs, todayStr)
             val isBonus = !isScheduled && HabitScheduleExceptionHelper.isBonusOnDate(habit, dStr)
             if (isScheduled && !isPaused) {
-                val isBufferOptional = isPeriodic && PeriodicStreakCalculator.isPeriodicBufferDay(habit, dStr, habitLogs)
+                val isBufferOptional = isPeriodic && PeriodicStreakCalculator.isPeriodicBufferDay(habit, dStr, habitLogs, todayStr)
                 if (!isBufferOptional) {
                     val isExplicitlyFailed = log != null && log.value == -1f
-                    val isPeriodicMet = isPeriodic && PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dStr, habitLogs)
+                    val isPeriodicMet = isPeriodic && PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dStr, habitLogs, todayStr)
                     val isSuccessful = !isExplicitlyFailed && (isDaySuccessful(habit, log) || isPeriodicMet)
-                    val isPendingToday = dStr == todayStr && !isExplicitlyFailed && !isSuccessful
-                    if (!isPendingToday) {
+                    val isPendingDay = !isExplicitlyFailed && !isSuccessful &&
+                        isHabitDateInPendingWindow(habit, dStr, todayStr, pendingWindowDays)
+                    if (!isPendingDay) {
                         totalActiveDays++
                         if (isSuccessful) {
                             successfulDays++
@@ -121,7 +134,7 @@ object ChallengeCalculationEngine {
             100
         }
 
-        val (currentStreak, _) = HabitCalculationEngine.calculateStreak(habit, logs)
+        val (currentStreak, _) = HabitCalculationEngine.calculateStreak(habit, logs, pendingWindowDays = pendingWindowDays)
 
         val reached = when (habit.challengeMode) {
             "STREAK" -> target > 0 && currentStreak >= target

@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val crashPrefs = getSharedPreferences("crash_logs", Context.MODE_PRIVATE)
-        val previousCrash = crashPrefs.getString("last_crash", null)
+        val previousCrash = try { crashPrefs.getString("last_crash", null) } catch (_: Throwable) { null }
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -66,20 +66,29 @@ class MainActivity : ComponentActivity() {
         }
 
         try { com.example.ui.HabitIconMapping.initSystemAccentColor(this) } catch (_: Throwable) {}
-        com.example.data.EInkPreferences.init(applicationContext)
-        com.example.data.EffectiveDateHelper.init(applicationContext)
-        val initialEInk = com.example.data.EInkPreferences.isEInkModeEnabled(applicationContext)
+        try { com.example.data.EInkPreferences.init(applicationContext) } catch (_: Throwable) {}
+        try { com.example.data.EffectiveDateHelper.init(applicationContext) } catch (_: Throwable) {}
+        val initialEInk = try { com.example.data.EInkPreferences.isEInkModeEnabled(applicationContext) } catch (_: Throwable) { false }
         val initialDark = if (initialEInk) false else {
-            val p = getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
-            val mode = p.getString("theme_mode", null)
-            if (mode == "LIGHT") false else if (mode == "DARK") true else p.getBoolean("dark_mode_enabled", true)
+            try {
+                val p = getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
+                val mode = try { p.getString("theme_mode", null) } catch (_: Throwable) { null }
+                if (mode == "LIGHT") false else if (mode == "DARK") true else try { p.getBoolean("dark_mode_enabled", true) } catch (_: Throwable) { true }
+            } catch (_: Throwable) {
+                true
+            }
         }
+        try { com.example.ui.theme.updateThemeColors(initialDark, isEInk = initialEInk) } catch (_: Throwable) {}
         val isInitialLightBars = initialEInk || !initialDark
         try {
             val barStyle = if (isInitialLightBars) androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) else androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
             enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
         } catch (_: Throwable) {
-            enableEdgeToEdge()
+            try { enableEdgeToEdge() } catch (_: Throwable) {}
         }
 
         var initError: Throwable? = null
@@ -153,6 +162,10 @@ class MainActivity : ComponentActivity() {
                 try {
                     val barStyle = if (isLightBars) androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) else androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        window.isStatusBarContrastEnforced = false
+                        window.isNavigationBarContrastEnforced = false
+                    }
                 } catch (_: Throwable) {}
             }
             val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
@@ -180,8 +193,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        try { com.example.data.EffectiveDateHelper.reload(applicationContext) } catch (_: Throwable) {}
+        try { com.example.data.PendingWindowPreferences.reload(applicationContext) } catch (_: Throwable) {}
         try { androidx.lifecycle.ViewModelProvider(this)[HabitsViewModel::class.java].onAppResumed() } catch (_: Throwable) {}
-        HabitWidgetProvider.triggerUpdate(applicationContext)
+        try {
+            val stale = com.example.widget.WidgetAlarmHelper.isWidgetDateStale(applicationContext)
+            HabitWidgetProvider.triggerUpdate(applicationContext, fullUpdate = stale)
+        } catch (_: Throwable) {}
         try { com.example.data.sync.WebDavAutoSyncObserver.onAppForegrounded(applicationContext) } catch (_: Throwable) {}
     }
 
@@ -193,9 +211,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val viewModel = androidx.lifecycle.ViewModelProvider(this)[HabitsViewModel::class.java]
-        handleWidgetIntent(intent, viewModel)
-        handleReviewIntent(intent, viewModel)
+        try {
+            val viewModel = androidx.lifecycle.ViewModelProvider(this)[HabitsViewModel::class.java]
+            handleWidgetIntent(intent, viewModel)
+            handleReviewIntent(intent, viewModel)
+        } catch (_: Throwable) {}
     }
 
     private fun handleWidgetIntent(intent: Intent?, viewModel: HabitsViewModel) {
@@ -234,10 +254,28 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
     val pendingWidgetHabitId by viewModel.pendingWidgetHabitId.collectAsStateWithLifecycle()
     val newlyUnlockedAchievement by viewModel.newlyUnlockedAchievement.collectAsStateWithLifecycle()
     val hasOnboarded by viewModel.hasOnboarded.collectAsStateWithLifecycle()
+    val hasCompletedInitialOnboarding by viewModel.hasCompletedInitialOnboarding.collectAsStateWithLifecycle()
     var showCreateFirstHabitHint by remember { mutableStateOf(false) }
+    var showOnboardingCelebration by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        FeedbackHelper.init(context.applicationContext)
+        try { FeedbackHelper.init(context.applicationContext) } catch (_: Throwable) {}
+    }
+
+    if (!hasOnboarded) {
+        OnboardingScreen(
+            viewModel = viewModel,
+            language = language,
+            onFinish = {
+                val isFirstTime = !hasCompletedInitialOnboarding
+                viewModel.setOnboarded(true)
+                if (isFirstTime) {
+                    showOnboardingCelebration = true
+                    showCreateFirstHabitHint = true
+                }
+            }
+        )
+        return@CompositionLocalProvider
     }
 
     LaunchedEffect(pendingWidgetHabitId) {
@@ -260,13 +298,16 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
     val allLogsForPopup by viewModel.allLogs.collectAsStateWithLifecycle()
 
     val nyPrefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
-    val isNYPopupWindow = remember { isNewYearPopupPeriod() }
-    val currentYearVal = remember { com.example.data.EffectiveDateHelper.today(context).year }
-    val reviewYearVal = remember { if (com.example.data.EffectiveDateHelper.today(context).monthValue == 1) currentYearVal - 1 else currentYearVal }
+    val isNYPopupWindow = remember { isNewYearPopupPeriod(context) }
+    val todayForPopup = remember { com.example.data.EffectiveDateHelper.today(context) }
+    val currentYearVal = todayForPopup.year
+    val reviewYearVal = remember(todayForPopup) { if (todayForPopup.monthValue == 1) currentYearVal - 1 else currentYearVal }
     val nyPopupKey = "has_seen_ny_popup_$reviewYearVal"
 
     var showNewYearPopup by remember {
-        mutableStateOf(isNYPopupWindow && !nyPrefs.getBoolean(nyPopupKey, false))
+        mutableStateOf(
+            isNYPopupWindow && try { !nyPrefs.getBoolean(nyPopupKey, false) } catch (_: Throwable) { false }
+        )
     }
     var popupReviewYearState by remember { mutableStateOf<Int?>(null) }
 
@@ -318,37 +359,6 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
         )
     }
 
-    if (activeMonthlyReviewState != null) {
-        val (year, month) = activeMonthlyReviewState!!
-        MonthlyReviewDialog(
-            year = year,
-            month = month,
-            allHabits = allHabitsForPopup,
-            allLogs = allLogsForPopup,
-            language = language,
-            viewModel = viewModel,
-            onDismiss = {
-                viewModel.dismissReview("monthly_${year}_${month}")
-                activeMonthlyReviewState = null
-            }
-        )
-    }
-
-    if (popupReviewYearState != null) {
-        val year = popupReviewYearState!!
-        YearlyReviewDialog(
-            year = year,
-            allHabits = allHabitsForPopup,
-            allLogs = allLogsForPopup,
-            language = language,
-            viewModel = viewModel,
-            onDismiss = {
-                viewModel.dismissReview("yearly_${year}")
-                popupReviewYearState = null
-            }
-        )
-    }
-
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
 
@@ -375,16 +385,29 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
     }
     val gameMode by viewModel.gameMode.collectAsStateWithLifecycle()
     val unlockedStorySlots by viewModel.unlockedStorySlots.collectAsStateWithLifecycle()
+    val suppressTooManyHabitsWarning by viewModel.suppressTooManyHabitsWarning.collectAsStateWithLifecycle()
+    val disciplineSettings by viewModel.disciplineSettings.collectAsStateWithLifecycle()
     var showStorySlotLockedDialog by remember { mutableStateOf(false) }
+    var showTooManyHabitsDialog by remember { mutableStateOf(false) }
+
+    val navigateToCreateHabit: () -> Unit = {
+        viewModel.setEditingHabit(null)
+        navController.navigate("CREATE") {
+            launchSingleTop = true
+        }
+    }
 
     val handleAddHabit: () -> Unit = {
         val activeCount = allHabitsForPopup.filter { !it.isArchived }.size
-        if (gameMode == "STORY" && activeCount >= unlockedStorySlots) {
-            showStorySlotLockedDialog = true
-        } else {
-            viewModel.setEditingHabit(null)
-            navController.navigate("CREATE") {
-                launchSingleTop = true
+        when {
+            gameMode == "STORY" && activeCount >= unlockedStorySlots -> {
+                showStorySlotLockedDialog = true
+            }
+            activeCount >= disciplineSettings.tooManyHabitsThreshold && !suppressTooManyHabitsWarning -> {
+                showTooManyHabitsDialog = true
+            }
+            else -> {
+                navigateToCreateHabit()
             }
         }
     }
@@ -394,16 +417,97 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
         onDismiss = { showStorySlotLockedDialog = false },
         onNavigateToSettings = {
             showStorySlotLockedDialog = false
-            navController.navigate("MORE?subpage=appearance") {
+            navController.navigate("MORE?subpage=behavior") {
                 launchSingleTop = true
             }
         },
         accentColor = accentColor,
         activeCount = allHabitsForPopup.count { !it.isArchived },
         unlockedStorySlots = unlockedStorySlots,
-        language = language
+        language = language,
+        targetSuccessRate = disciplineSettings.defaultChallengeSuccessRate
     )
 
+    TooManyHabitsWarningDialog(
+        show = showTooManyHabitsDialog,
+        activeCount = allHabitsForPopup.count { !it.isArchived },
+        threshold = disciplineSettings.tooManyHabitsThreshold,
+        accentColor = accentColor,
+        language = language,
+        onDismiss = { showTooManyHabitsDialog = false },
+        onContinue = { dontShowAgain ->
+            if (dontShowAgain) {
+                viewModel.setSuppressTooManyHabitsWarning(true)
+            }
+            showTooManyHabitsDialog = false
+            navigateToCreateHabit()
+        }
+    )
+
+    val storyMilestoneEvent by viewModel.storyMilestoneEvent.collectAsStateWithLifecycle()
+    storyMilestoneEvent?.let { event ->
+        val (dialogTitle, dialogBody) = when (event) {
+            is com.example.data.StoryMilestoneEvent.SlotUnlocked -> {
+                tr(
+                    language,
+                    "Neuer Slot freigeschaltet!",
+                    "ახალი სლოტი გაიხსნა!",
+                    "新槽位已解锁！",
+                    "New Slot Unlocked!",
+                    "Nouvel emplacement débloqué !"
+                ) to tr(
+                    language,
+                    "Stark durchgezogen! Du hast Kapitel ${event.completedChapter} erfolgreich abgeschlossen.\n\nAb sofort hast du ${event.newSlotCount} Gewohnheits-Slots frei — starte jetzt deine nächste Routine.",
+                    "შესანიშნავია! თავი ${event.completedChapter} დასრულებულია — ახლა ${event.newSlotCount} სლოტი გაქვს.",
+                    "干得漂亮！你已成功完成第 ${event.completedChapter} 章。\n\n现在已解锁 ${event.newSlotCount} 个习惯槽位，可以开始你的下一个习惯了。",
+                    "Awesome consistency! You completed Chapter ${event.completedChapter}.\n\nYou now have ${event.newSlotCount} habit slots unlocked — ready for your next routine.",
+                    "Bravo ! Chapitre ${event.completedChapter} terminé.\n\nVous avez maintenant ${event.newSlotCount} emplacements débloqués."
+                )
+            }
+            com.example.data.StoryMilestoneEvent.GraduatedToFreePlay -> {
+                tr(
+                    language,
+                    "Story-Modus gemeistert!",
+                    "Story რეჟიმი დასრულებულია!",
+                    "故事模式已通关！",
+                    "Story Mode Mastered!",
+                    "Mode Histoire réussi !"
+                ) to tr(
+                    language,
+                    "Herzlichen Glückwunsch! Du hast alle 3 Story-Kapitel (90/90 Tage) erfolgreich abgeschlossen.\n\nDas Freie Spiel ist ab sofort dauerhaft freigeschaltet — wachse jetzt ohne Slot-Limit weiter.",
+                    "გილოცავთ! 3-ვე თავი დასრულებულია. თავისუფალი თამაში გახსნილია ლიმიტის გარეშე.",
+                    "恭喜你！你已完成全部 3 个故事章节（90 天）。\n\n自由模式现已永久解锁，可以无限制培养习惯。",
+                    "Congratulations! You completed all 3 Story chapters (90/90 days).\n\nFree Play is now permanently unlocked — grow without slot limits.",
+                    "Félicitations ! Vous avez terminé les 3 chapitres (90/90 jours).\n\nLe Jeu libre est désormais débloqué sans limite."
+                )
+            }
+        }
+        com.example.ui.dialogs.ExplanationDialog(
+            title = dialogTitle,
+            explanation = dialogBody,
+            language = language,
+            accentColor = accentColor,
+            onDismiss = { viewModel.dismissStoryMilestoneEvent() }
+        )
+    }
+
+    val isTodayRoute = currentRoute == "TODAY" || (currentRoute == null && selectedTab == "TODAY")
+    val isFrequencyFullBleedRoute = isTodayRoute ||
+        currentRoute == "STATS" ||
+        currentRoute == "OVERALL_STATS" ||
+        currentRoute == "PROFILE" ||
+        currentRoute?.startsWith("DETAIL") == true ||
+        currentRoute == "CREATE" ||
+        currentRoute == "REORDER" ||
+        currentRoute?.startsWith("MORE") == true
+    val frequencyPalette = rememberFrequencyPalette(accentColor)
+    val rootCanvasBg = if (isFrequencyFullBleedRoute) frequencyPalette.canvasBg else AppBg
+    val topSafePadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
@@ -413,13 +517,17 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
                     contentAlignment = Alignment.Center
                 ) {
                     Box(modifier = Modifier.widthIn(max = 680.dp)) {
+                        val navMilestoneRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle(initialValue = emptyList())
+                        val redeemableRewardsCount = remember(navMilestoneRewards) {
+                            navMilestoneRewards.count { it.unlockedAt > 0L && !it.isRedeemed }
+                        }
                         HabitBottomNavigation(
                             selectedTab = selectedTab,
                             onTabSelected = { tab ->
                                 if (tab == "STATS" && allHabitsForPopup.none { !it.isArchived }) {
                                     Toast.makeText(
                                         context,
-                                        tr(language, "Erstelle zuerst eine Gewohnheit, um Statistiken zu sehen.", "შექმენით ჩვევა ჯერ სტატისტიკის სანახავად.", "请先创建一个习惯以查看统计数据。", "Create a habit first to view statistics."),
+                                        tr(language, "Erstelle zuerst eine Gewohnheit, um Statistiken zu sehen.", "შექმენით ჩვევა ჯერ სტატისტიკის სანახავად.", "请先创建一个习惯以查看统计数据。", "Create a habit first to view statistics.", "Créez d'abord une habitude pour voir les statistiques."),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 } else {
@@ -429,34 +537,48 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
                                         "PROFILE" -> profileListState
                                         else -> null
                                     }
+                                    val isSameTab = selectedTab == tab
                                     selectedTab = tab
-                                    navController.navigate(tab) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+                                    if (isSameTab) {
+                                        coroutineScope.launch {
+                                            targetState?.scrollToItem(0, 0)
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                    coroutineScope.launch {
-                                        targetState?.scrollToItem(0, 0)
+                                    } else {
+                                        navController.navigate(tab) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
                                 }
                             },
                             onAddClick = handleAddHabit,
-                            language = language
+                            language = language,
+                            redeemableRewardsCount = redeemableRewardsCount
                         )
                     }
                 }
             }
         },
-        containerColor = AppBg,
+        containerColor = rootCanvasBg,
         contentWindowInsets = WindowInsets.systemBars
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(AppBg)
-                .padding(top = innerPadding.calculateTopPadding()),
+                .then(
+                    if (isFrequencyFullBleedRoute) {
+                        Modifier.frequencyAmbientBackdrop(
+                            palette = frequencyPalette,
+                            topInset = topSafePadding
+                        )
+                    } else {
+                        Modifier.background(AppBg)
+                    }
+                )
+                .padding(top = if (isFrequencyFullBleedRoute) 0.dp else innerPadding.calculateTopPadding()),
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
@@ -493,8 +615,8 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
                             brush = Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    AppBg.copy(alpha = 0.8f),
-                                    AppBg
+                                    rootCanvasBg.copy(alpha = 0.85f),
+                                    rootCanvasBg
                                 )
                             )
                         )
@@ -506,10 +628,42 @@ fun MainAppScreen(viewModel: HabitsViewModel) {
     MainRootOverlays(
         pendingWidgetHabitId = pendingWidgetHabitId,
         newlyUnlockedAchievement = newlyUnlockedAchievement,
-        hasOnboarded = hasOnboarded,
+        showOnboardingCelebration = showOnboardingCelebration,
+        onDismissOnboardingCelebration = { showOnboardingCelebration = false },
         viewModel = viewModel,
-        language = language,
-        onSetShowCreateFirstHabitHint = { showCreateFirstHabitHint = it }
+        language = language
     )
+
+    if (activeMonthlyReviewState != null) {
+        val (year, month) = activeMonthlyReviewState!!
+        MonthlyReviewDialog(
+            year = year,
+            month = month,
+            allHabits = allHabitsForPopup,
+            allLogs = allLogsForPopup,
+            language = language,
+            viewModel = viewModel,
+            onDismiss = {
+                viewModel.dismissReview("monthly_${year}_${month}")
+                activeMonthlyReviewState = null
+            }
+        )
+    }
+
+    if (popupReviewYearState != null) {
+        val year = popupReviewYearState!!
+        YearlyReviewDialog(
+            year = year,
+            allHabits = allHabitsForPopup,
+            allLogs = allLogsForPopup,
+            language = language,
+            viewModel = viewModel,
+            onDismiss = {
+                viewModel.dismissReview("yearly_${year}")
+                popupReviewYearState = null
+            }
+        )
+    }
+    }
     }
 }

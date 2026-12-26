@@ -7,7 +7,7 @@ val FRENCH_TRANSLATIONS_PART1: Map<String, String> = mapOf(
     "Days Longest Streak" to "Plus longue série (jours)",
     "Your Dedication in \${reviewData.monthName}" to "Votre engagement en \${reviewData.monthName}",
     "Restart the introduction to review all app tips." to "Redémarrer l'introduction pour revoir tous les conseils.",
-    "Strictly local storage" to "Stockage strictly local",
+    "Strictly local storage" to "Stockage strictement local",
     "Select a local folder. The app will automatically save daily JSON exports there (retaining only the 3 latest). You can also back up or restore manually." to "Sélectionnez un dossier local. L'application y enregistrera automatiquement les sauvegardes quotidiennes au format JSON (seules les 3 plus récentes sont conservées). Vous pouvez également sauvegarder ou restaurer manuellement.",
     "Achievements & Trophies" to "Succès & Trophées",
     "Build" to "Créer",

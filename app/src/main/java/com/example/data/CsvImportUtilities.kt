@@ -71,7 +71,12 @@ object CsvImportUtilities {
 
         // Try YYYY-MM-DD
         if (clean.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
-            return clean
+            return try {
+                java.time.LocalDate.parse(clean)
+                clean
+            } catch (_: Exception) {
+                null
+            }
         }
 
         val dateFormats = listOf(

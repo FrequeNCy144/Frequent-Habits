@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
@@ -34,22 +36,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.StreakFlameIcon
 import com.example.ui.theme.*
 import com.frequent.habits.R
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LegendSwipeCard(
     entry: LegendEntry,
-    isEInk: Boolean,
-    borderColor: Color
+    palette: FrequencyPalette
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = AppCard,
-        border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, borderColor),
-        tonalElevation = 0.dp,
+    val isEInk = palette.isEInk
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
             .heightIn(min = 212.dp)
             .testTag("legend_card_${entry.type.name.lowercase()}")
     ) {
@@ -62,16 +66,20 @@ internal fun LegendSwipeCard(
         ) {
             if (!entry.badge.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isEInk) AppCard else ProgressTrack,
-                    border = BorderStroke(1.dp, borderColor)
+                    shape = FrequencyShapes.ChipShape,
+                    color = palette.accent.copy(alpha = if (isEInk) 0.12f else 0.16f),
+                    border = BorderStroke(
+                        if (isEInk) 1.5.dp else 1.dp,
+                        palette.accent.copy(alpha = if (isEInk) 0.65f else 0.45f)
+                    )
                 ) {
                     Text(
                         text = entry.badge,
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextSecondary,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accentLuminous,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
@@ -82,7 +90,8 @@ internal fun LegendSwipeCard(
             LegendSymbolGlyph(
                 type = entry.type,
                 isEInk = isEInk,
-                size = 52.dp
+                size = 52.dp,
+                palette = palette
             )
 
             Column(
@@ -91,6 +100,7 @@ internal fun LegendSwipeCard(
             ) {
                 Text(
                     text = entry.title,
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
@@ -98,8 +108,9 @@ internal fun LegendSwipeCard(
                 )
                 Text(
                     text = entry.description,
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = palette.mutedMeta,
                     textAlign = TextAlign.Center,
                     lineHeight = 18.sp
                 )
@@ -107,54 +118,88 @@ internal fun LegendSwipeCard(
 
             if (entry.tapSteps.isNotEmpty() || !entry.hint.isNullOrBlank()) {
                 HorizontalDivider(
-                    color = if (isEInk) Color(0xFF111115).copy(alpha = 0.25f) else AppBorder.copy(alpha = 0.7f)
+                    color = palette.borderSubtle
                 )
             }
 
             if (entry.tapSteps.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    entry.tapSteps.forEachIndexed { idx, step ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            LegendSymbolGlyph(
-                                type = step.symbol,
-                                isEInk = isEInk,
-                                size = 18.dp
-                            )
-                            Text(
-                                text = step.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 11.sp,
-                                fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
-                                color = if (idx == 0) TextPrimary else TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                if (entry.showStepArrows) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        entry.tapSteps.forEachIndexed { idx, step ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                LegendSymbolGlyph(
+                                    type = step.symbol,
+                                    isEInk = isEInk,
+                                    size = 18.dp,
+                                    palette = palette
+                                )
+                                Text(
+                                    text = step.label,
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (idx == 0) TextPrimary else palette.mutedMeta,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (idx < entry.tapSteps.lastIndex) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = palette.mutedMeta.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp)
+                                        .size(12.dp)
+                                )
+                            }
                         }
-                        if (idx < entry.tapSteps.lastIndex) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = TextSecondary.copy(alpha = 0.6f),
-                                modifier = Modifier
-                                    .padding(horizontal = 6.dp)
-                                    .size(12.dp)
-                            )
+                    }
+                } else {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        entry.tapSteps.forEach { step ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                LegendSymbolGlyph(
+                                    type = step.symbol,
+                                    isEInk = isEInk,
+                                    size = 17.dp,
+                                    palette = palette
+                                )
+                                Text(
+                                    text = step.label,
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             } else if (!entry.hint.isNullOrBlank()) {
                 Text(
                     text = entry.hint,
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 11.sp,
-                    color = TextSecondary,
+                    color = palette.mutedMeta,
                     textAlign = TextAlign.Center
                 )
             }
@@ -166,7 +211,8 @@ internal fun LegendSwipeCard(
 internal fun LegendSymbolGlyph(
     type: LegendSymbolType,
     isEInk: Boolean,
-    size: Dp
+    size: Dp,
+    palette: FrequencyPalette = rememberFrequencyPalette()
 ) {
     val scaleFactor = size.value / 36f
     val borderStroke = (2f * scaleFactor).coerceAtLeast(1.3f).dp
@@ -184,6 +230,16 @@ internal fun LegendSymbolGlyph(
                     modifier = Modifier
                         .fillMaxSize()
                         .border(borderStroke, if (isEInk) Color(0xFF111115) else TextSecondary.copy(alpha = 0.6f), CircleShape)
+                )
+            }
+            LegendSymbolType.PAST_PENDING -> {
+                val isLightMode = !isEInk && AppBg.red > 0.5f
+                val amber = if (isEInk || isLightMode) Color(0xFFD97706) else Color(0xFFFACC15)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(amber.copy(alpha = 0.16f), CircleShape)
+                        .border(borderStroke, amber, CircleShape)
                 )
             }
             LegendSymbolType.OPTIONAL_BUFFER -> {
@@ -206,11 +262,11 @@ internal fun LegendSymbolGlyph(
                 }
             }
             LegendSymbolType.PERIOD_TARGET_REACHED -> {
-                val fg = if (isEInk) Color(0xFF111115) else SuccessGreen
+                val fg = if (isEInk) Color(0xFF047857) else SuccessGreen
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isEInk) AppCard else SuccessGreen.copy(alpha = 0.15f), CircleShape)
+                        .background(SuccessGreen.copy(alpha = 0.15f), CircleShape)
                         .border(borderStroke, fg, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -223,29 +279,31 @@ internal fun LegendSymbolGlyph(
                 }
             }
             LegendSymbolType.PERIOD_REST_DAY -> {
-                val fg = if (isEInk) Color(0xFF111115) else SuccessGreen
+                val isLightMode = !isEInk && AppBg.red > 0.5f
+                val moonBlue = if (isEInk || isLightMode) RestBlueLight else RestBlue
+                val borderCol = if (isEInk) Color(0xFF047857) else SuccessGreen
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isEInk) AppCard else SuccessGreen.copy(alpha = 0.15f), CircleShape)
-                        .border(borderStroke, fg, CircleShape),
+                        .background(moonBlue.copy(alpha = 0.15f), CircleShape)
+                        .border(borderStroke, borderCol, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_moon),
                         contentDescription = null,
-                        tint = fg,
+                        tint = moonBlue,
                         modifier = Modifier.size(size * 0.48f)
                     )
                 }
             }
             LegendSymbolType.COMPLETED_TODAY -> {
-                val bg = if (isEInk) Color(0xFF111115) else SuccessGreen
+                val bg = SuccessGreen
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(bg, CircleShape)
-                        .border(borderStroke, bg, CircleShape),
+                        .border(borderStroke, if (isEInk) Color(0xFF047857) else bg, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -257,8 +315,8 @@ internal fun LegendSymbolGlyph(
                 }
             }
             LegendSymbolType.FAILED_TODAY -> {
-                val bg = if (isEInk) Color(0xFF3F3F46) else FailedRed
-                val borderCol = if (isEInk) Color(0xFF111115) else FailedRed
+                val bg = FailedRed
+                val borderCol = if (isEInk) Color(0xFFB91C1C) else FailedRed
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -275,8 +333,8 @@ internal fun LegendSymbolGlyph(
                 }
             }
             LegendSymbolType.PAUSED -> {
-                val bg = if (isEInk) Color(0xFFA1A1AA) else HabitOrange
-                val borderCol = if (isEInk) Color(0xFF111115) else HabitOrange
+                val bg = HabitOrange
+                val borderCol = if (isEInk) Color(0xFFC2410C) else HabitOrange
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -287,18 +345,18 @@ internal fun LegendSymbolGlyph(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_pause),
                         contentDescription = null,
-                        tint = if (isEInk) Color(0xFF111115) else Color.White,
+                        tint = Color.White,
                         modifier = Modifier.size(size * 0.48f)
                     )
                 }
             }
             LegendSymbolType.NUMERIC_RING -> {
-                val ringAccent = if (isEInk) Color(0xFF111115) else PrimaryViolet
+                val ringAccent = palette.accent
                 val ringStroke = (3f * scaleFactor).coerceAtLeast(1.8f).dp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ringAccent.copy(alpha = if (isEInk) 0.08f else 0.12f), CircleShape),
+                        .background(ringAccent.copy(alpha = 0.12f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -335,6 +393,42 @@ internal fun LegendSymbolGlyph(
                         modifier = Modifier.size(size * 0.5f)
                     )
                 }
+            }
+            LegendSymbolType.STREAK_HABIT -> {
+                StreakFlameIcon(
+                    streak = 5,
+                    hasPendingPastDays = false,
+                    isPerfectDay = false,
+                    contentDescription = null,
+                    size = size * 0.86f
+                )
+            }
+            LegendSymbolType.STREAK_HABIT_PENDING -> {
+                StreakFlameIcon(
+                    streak = 5,
+                    hasPendingPastDays = true,
+                    isPerfectDay = false,
+                    contentDescription = null,
+                    size = size * 0.86f
+                )
+            }
+            LegendSymbolType.STREAK_PERFECT -> {
+                StreakFlameIcon(
+                    streak = 5,
+                    hasPendingPastDays = false,
+                    isPerfectDay = true,
+                    contentDescription = null,
+                    size = size * 0.86f
+                )
+            }
+            LegendSymbolType.STREAK_PERFECT_PENDING -> {
+                StreakFlameIcon(
+                    streak = 5,
+                    hasPendingPastDays = true,
+                    isPerfectDay = true,
+                    contentDescription = null,
+                    size = size * 0.86f
+                )
             }
         }
     }

@@ -7,16 +7,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +28,7 @@ import com.example.ui.components.HabitScoreTrendCard
 import com.example.ui.components.HabitVolumeProgressionCard
 import com.example.ui.components.ModernBackButton
 import com.example.ui.dialogs.ExplanationDialog
+import com.example.ui.dialogs.PendingCatchUpSheet
 import com.example.ui.screens.habitdetail.*
 import com.example.ui.screens.stats.*
 import com.example.ui.theme.*
@@ -51,21 +52,50 @@ fun HabitDetailScreen(
 
     val totalCount = state?.totalCount ?: 0
 
-    val allHabits by viewModel.allHabits.collectAsStateWithLifecycle()
     val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    val pendingWindowDays by viewModel.pendingWindowDays.collectAsStateWithLifecycle()
+    val pendingCatchUpSummary by viewModel.pendingCatchUpSummary.collectAsStateWithLifecycle()
+    val pauseCreditState by viewModel.pauseCreditState.collectAsStateWithLifecycle()
+    val todayDateString by viewModel.todayDateString.collectAsStateWithLifecycle()
     val habitLogs = remember(habit.id, allLogs) {
         allLogs.filter { it.habitId == habit.id }
     }
     var activeExplanation by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val isEInk = LocalEInkMode.current
+    var showCatchUpSheet by remember { mutableStateOf(false) }
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val topSafePadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val headerScrimRampPx = with(density) { 28.dp.toPx() }.coerceAtLeast(1f)
+    val headerScrimAlpha by remember(listState, headerScrimRampPx) {
+        derivedStateOf {
+            when {
+                listState.firstVisibleItemIndex > 0 -> 1f
+                listState.firstVisibleItemScrollOffset > 0 ->
+                    (listState.firstVisibleItemScrollOffset / headerScrimRampPx).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        }
+    }
 
-    Box(modifier = Modifier.fillMaxSize().background(AppBg)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .frequencyTopScrollFade(
+                    listState = listState,
+                    topSafePadding = topSafePadding,
+                    isEInk = isEInk,
+                    extraFade = 68.dp
+                )
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 40.dp, top = 84.dp)
+            contentPadding = PaddingValues(top = topSafePadding + 84.dp, bottom = 40.dp)
         ) {
 
         // Strength score card
@@ -74,6 +104,7 @@ fun HabitDetailScreen(
                 habit = habit,
                 strength = strength,
                 language = language,
+                accentColor = accentColor,
                 onInfoClick = { title, explanation -> activeExplanation = title to explanation }
             )
         }
@@ -81,44 +112,52 @@ fun HabitDetailScreen(
         // Description card (direkt unter dem Stärke-Feld)
         if (habit.description.isNotBlank()) {
             item(key = "detail_description") {
-                val badgeAccent = if (isEInk) Color(0xFF111115) else PrimaryViolet
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = AppCard),
-                    shape = RoundedCornerShape(20.dp),
+                val badgeAccent = accentColor
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(if (isEInk) 1.5.dp else 1.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(20.dp))
+                        .frequencyCardSurface(
+                            palette = palette,
+                            shape = FrequencyShapes.HeroCardShape
+                        )
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
-                                    .background(badgeAccent.copy(alpha = if (isEInk) 0.12f else 0.15f), CircleShape),
+                                    .size(30.dp)
+                                    .background(badgeAccent.copy(alpha = if (isEInk) 0.12f else 0.16f), CircleShape)
+                                    .border(
+                                        1.dp,
+                                        badgeAccent.copy(alpha = if (isEInk) 0.65f else 0.30f),
+                                        CircleShape
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_description),
                                     contentDescription = "Beschreibung",
                                     tint = badgeAccent,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                             Text(
                                 text = tr(language, "BESCHREIBUNG", "აღწერა", "描述说明", "DESCRIPTION", "DESCRIPTION"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary,
+                                fontFamily = FrequencyDisplayFontFamily,
+                                fontSize = 11.sp,
+                                color = palette.mutedMeta,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp
+                                letterSpacing = 0.85.sp
                             )
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = habit.description,
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FrequencyBodyFontFamily,
+                            fontSize = 14.sp,
                             color = TextPrimary,
                             lineHeight = 20.sp
                         )
@@ -134,13 +173,14 @@ fun HabitDetailScreen(
                 currentStreak = currentStreak,
                 longestStreak = longestStreak,
                 language = language,
+                accentColor = accentColor,
+                hasPendingPastDays = state?.hasPendingPastDays == true,
+                onPendingFlameClick = { showCatchUpSheet = true },
                 onInfoClick = { t, e -> activeExplanation = t to e }
             )
         }
 
-
-
-        // 3. Interactive Monthly Calendar History Card (Placed right after Total Completions)
+        // 3. Monthly Calendar History Card (read-only)
         if (state != null) {
             item(key = "detail_month_calendar") {
                 HabitCalendarCard(
@@ -154,33 +194,10 @@ fun HabitDetailScreen(
                     canNextMonth = state.canNextMonth,
                     onPrevMonth = { viewModel.navigateCalendarMonth(-1) },
                     onNextMonth = { viewModel.navigateCalendarMonth(1) },
-                    onDayClick = { dateStr ->
-                        viewModel.toggleBinaryHabit(habit.id, dateStr, false)
-                    },
-                    onInfoClick = { t, e -> activeExplanation = t to e }
+                    onInfoClick = { t, e -> activeExplanation = t to e },
+                    todayDateString = todayDateString
                 )
             }
-        }
-
-        // Schedule Exceptions Card (Swap & Bonus)
-        item(key = "detail_schedule_exceptions") {
-            HabitDetailExceptionCard(
-                habit = habit,
-                allHabits = allHabits,
-                logs = allLogs,
-                accentColor = accentColor,
-                language = language,
-                onAddSwap = { hId, activeDate, replacedDate ->
-                    viewModel.addSwapException(hId, activeDate, replacedDate)
-                },
-                onAddBonus = { hId, activeDate ->
-                    viewModel.addBonusException(hId, activeDate)
-                },
-                onRemoveException = { hId, dateStr ->
-                    viewModel.removeScheduleException(hId, dateStr)
-                },
-                onInfoClick = { t, e -> activeExplanation = t to e }
-            )
         }
 
         // Finishable / Milestone Horizon Card with Prognosis
@@ -191,6 +208,7 @@ fun HabitDetailScreen(
                     totalCount = totalCount,
                     logs = habitLogs,
                     language = language,
+                    accentColor = accentColor,
                     onInfoClick = { t, e -> activeExplanation = t to e }
                 )
             }
@@ -204,6 +222,7 @@ fun HabitDetailScreen(
                 HabitTargetSection(
                     state = state,
                     language = language,
+                    accentColor = accentColor,
                     onInfoClick = { t, e -> activeExplanation = t to e }
                 )
             }
@@ -213,11 +232,13 @@ fun HabitDetailScreen(
         item(key = "detail_success_rate") {
             var selectedTimeframeIndex by remember { mutableIntStateOf(0) }
 
-            val stats = remember(selectedTimeframeIndex, habit, habitLogs) {
+            val stats = remember(selectedTimeframeIndex, habit, habitLogs, pendingWindowDays, todayDateString) {
                 calculateHabitSuccessStatsForPeriod(
                     habit = habit,
                     logs = habitLogs,
-                    periodIndex = selectedTimeframeIndex
+                    periodIndex = selectedTimeframeIndex,
+                    pendingWindowDays = pendingWindowDays,
+                    todayStr = todayDateString
                 )
             }
 
@@ -226,21 +247,33 @@ fun HabitDetailScreen(
                 doneCount = stats.doneCount,
                 missedCount = stats.missedCount,
                 skippedCount = stats.skippedCount,
-                pendingCount = stats.pendingCount,
+                restCount = stats.restCount,
                 language = language,
                 infoTitle = tr(language, "Erfolgsquote", "წარმატების მაჩვენებელი", "成功率", "Success Rate", "Taux de réussite"),
-                infoExplanation = tr(
-                    language,
-                    "Aufschlüsselung aller gewerteten Tage im gewählten Zeitraum nach Status (Erreicht, Gescheitert, Skipped/Pausiert, Ausstehend). Ruhetage (Mond) nach erreichtem Periodenziel und offene Puffer-Tage werden dabei nicht als gescheitert gezählt.",
-                    "არჩეულ პერიოდში შეფასებული დღეების დაყოფა სტატუსის მიხედვით. პერიოდული მიზნის მიღწევის შემდეგ დასვენების დღეები (მთვარე) არ ითვლება გაცდენილად.",
-                    "按状态统计所选期间内计入评估的天数。周期达标后的休息日（月亮）和缓冲日不会计为未达成。",
-                    "Breakdown of evaluated days in the selected period by status (Done, Missed, Skipped/Paused, Pending). Rest days (moon) after reaching a periodic goal and open buffer days are never counted as Missed.",
-                    "Répartition des jours évalués sur la période par statut (Terminé, Échoué, Ignoré, En attente). Les jours de repos (lune) après un objectif atteint ne comptent pas comme Échoué."
-                ),
+                infoExplanation = if (isPeriodicHabit && stats.restCount > 0) {
+                    tr(
+                        language,
+                        "Aufschlüsselung der gewerteten Tage im gewählten Zeitraum nach Status (Erreicht, Gescheitert, Skipped/Pausiert, Ruhetag).\n\nDer Prozentwert in der Mitte berechnet sich rein aus abgeschlossenen Tagen (Erreicht / (Erreicht + Gescheitert)). Noch offene Tage im Nachholfenster erscheinen in der Statistik-Übersicht oder direkt über die gestrichelte Flamme.",
+                        "არჩეულ პერიოდში შეფასებული დღეების დაყოფა სტატუსის მიხედვით (შესრულებული, ვერ მოხერხდა, გამოტოვებული, დასვენება).\n\nცენტრალური პროცენტი ითვლება დასრულებული დღეებიდან (შესრულებული / (შესრულებული + ვერ მოხერხდა)). ღია დღეები ნაჩვენებია სტატისტიკის მიმოხილვაში ან წყვეტილ ცეცხლზე დაჭერით.",
+                        "按状态统计所选期间内已评估的天数（完成、未达成、跳过、休息日）。\n\n中心百分比仅基于已结算天数计算（完成 / (完成 + 未达成)）。待补录的开放天数可在统计概览卡片或点击虚线火焰查看。",
+                        "Breakdown of evaluated days in the selected period by status (Done, Missed, Skipped/Paused, Rest).\n\nThe center percentage is computed solely from settled days (Done / (Done + Missed)). Still-open days inside the catch-up window are managed from the Statistics overview or via the dashed flame.",
+                        "Répartition des jours évalués sur la période par statut (Terminé, Échoué, Ignoré, Repos).\n\nLe pourcentage central est calculé uniquement sur les jours clôturés (Terminé / (Terminé + Échoué)). Les jours ouverts sont accessibles dans l'aperçu des statistiques ou via la flamme pointillée."
+                    )
+                } else {
+                    tr(
+                        language,
+                        "Aufschlüsselung der gewerteten Tage im gewählten Zeitraum nach Status (Erreicht, Gescheitert, Skipped/Pausiert).\n\nDer Prozentwert in der Mitte berechnet sich rein aus abgeschlossenen Tagen (Erreicht / (Erreicht + Gescheitert)). Noch offene Tage im Nachholfenster erscheinen in der Statistik-Übersicht oder direkt über die gestrichelte Flamme.",
+                        "არჩეულ პერიოდში შეფასებული დღეების დაყოფა სტატუსის მიხედვით (შესრულებული, ვერ მოხერხდა, გამოტოვებული).\n\nცენტრალური პროცენტი ითვლება დასრულებული დღეებიდან (შესრულებული / (შესრულებული + ვერ მოხერხდა)). ღია დღეები ნაჩვენებია სტატისტიკის მიმოხილვაში ან წყვეტილ ცეცხლზე დაჭერით.",
+                        "按状态统计所选期间内已评估的天数（完成、未达成、跳过）。\n\n中心百分比仅基于已结算天数计算（完成 / (完成 + 未达成)）。待补录的开放天数可在统计概览卡片或点击虚线火焰查看。",
+                        "Breakdown of evaluated days in the selected period by status (Done, Missed, Skipped/Paused).\n\nThe center percentage is computed solely from settled days (Done / (Done + Missed)). Still-open days inside the catch-up window are managed from the Statistics overview or via the dashed flame.",
+                        "Répartition des jours évalués sur la période par statut (Terminé, Échoué, Ignoré).\n\nLe pourcentage central est calculé uniquement sur les jours clôturés (Terminé / (Terminé + Échoué)). Les jours ouverts sont accessibles dans l'aperçu des statistiques ou via la flamme pointillée."
+                    )
+                },
                 onInfoClick = { t, e -> activeExplanation = t to e },
                 showTimeframeSelector = true,
                 selectedTimeframeIndex = selectedTimeframeIndex,
                 accentColor = accentColor,
+                showRest = isPeriodicHabit && stats.restCount > 0,
                 onTimeframeSelected = { selectedTimeframeIndex = it }
             )
         }
@@ -251,6 +284,7 @@ fun HabitDetailScreen(
                 habit = habit,
                 logs = habitLogs,
                 language = language,
+                accentColor = accentColor,
                 onInfoClick = { t, e -> activeExplanation = t to e }
             )
         }
@@ -274,7 +308,11 @@ fun HabitDetailScreen(
                 weeksWithMonthLabels = state?.weeksWithMonthLabels ?: emptyList(),
                 language = language,
                 isPeriodicHabit = isPeriodicHabit,
-                onInfoClick = { t, e -> activeExplanation = t to e }
+                accentColor = accentColor,
+                onInfoClick = { t, e -> activeExplanation = t to e },
+                habit = habit,
+                habitLogs = habitLogs,
+                pendingWindowDays = pendingWindowDays
             )
         }
     }
@@ -283,46 +321,60 @@ fun HabitDetailScreen(
         ExplanationDialog(
             title = activeExplanation!!.first,
             explanation = activeExplanation!!.second,
+            language = language,
+            accentColor = accentColor,
             onDismiss = { activeExplanation = null }
         )
     }
 
-    // Floating Header Overlay with vertical gradient fade-out
+    if (showCatchUpSheet) {
+        PendingCatchUpSheet(
+            summary = pendingCatchUpSummary,
+            allLogs = allLogs,
+            language = language,
+            accentColor = accentColor,
+            initialFilterHabitId = habit.id,
+            todayDateString = todayDateString,
+            pauseCreditState = pauseCreditState,
+            onDismiss = { showCatchUpSheet = false },
+            onComplete = { viewModel.completePendingEntry(it) },
+            onFail = { viewModel.failPendingEntry(it) },
+            onPause = { viewModel.pausePendingEntry(it) },
+            onRest = { viewModel.restPendingEntry(it) },
+            onLogNumeric = { entry, value -> viewModel.logPendingNumericEntry(entry, value) },
+            onNavigateToDate = { dateStr ->
+                showCatchUpSheet = false
+                viewModel.selectDateAndSyncWeek(dateStr)
+                onBack()
+            }
+        )
+    }
+
+    // Floating Header Overlay (shows ambient backdrop at rest, fades in smooth scrim when scrolled)
+    val effectiveScrimAlpha = if (palette.isEInk) 1f else headerScrimAlpha
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(84.dp)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        AppBg,
-                        AppBg,
-                        AppBg.copy(alpha = 0.9f),
-                        AppBg.copy(alpha = 0.5f),
+                        palette.canvasBg.copy(alpha = 0.96f * effectiveScrimAlpha),
+                        palette.canvasBg.copy(alpha = 0.84f * effectiveScrimAlpha),
+                        palette.canvasBg.copy(alpha = 0.38f * effectiveScrimAlpha),
                         Color.Transparent
                     )
                 )
             )
             .align(Alignment.TopCenter)
+            .padding(start = 16.dp, top = topSafePadding + 20.dp, end = 16.dp, bottom = 14.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ModernBackButton(onClick = onBack)
-            Spacer(modifier = Modifier.width(16.dp))
-            Text(
-                text = habit.name,
-                style = MaterialTheme.typography.displayMedium,
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        FrequencySubpageHeader(
+            title = habit.name,
+            accentColor = accentColor,
+            leadingContent = {
+                ModernBackButton(onClick = onBack, accentColor = accentColor)
+            }
+        )
     }
 }
 }

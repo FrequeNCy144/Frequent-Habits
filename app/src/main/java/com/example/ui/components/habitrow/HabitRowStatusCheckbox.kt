@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,9 +51,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.Habit
 import com.example.ui.components.FeedbackHelper
+import com.example.ui.theme.AppBg
 import com.example.ui.theme.FailedRed
 import com.example.ui.theme.HabitOrange
+import com.example.ui.theme.HabitTeal
 import com.example.ui.theme.LocalEInkMode
+import com.example.ui.theme.RestBlue
+import com.example.ui.theme.RestBlueLight
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -76,6 +82,11 @@ fun HabitRowStatusCheckbox(
     animatedProgressRatio: Float,
     isPeriodicOptional: Boolean = false,
     isRest: Boolean = false,
+    isSick: Boolean = false,
+    isSwappedOutDay: Boolean = false,
+    isAutoDeferred: Boolean = false,
+    isPendingHighlight: Boolean = true,
+    isPastDate: Boolean = false,
     vibrationEnabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
@@ -83,13 +94,17 @@ fun HabitRowStatusCheckbox(
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
     val isEInk = LocalEInkMode.current
+    val isLightMode = !isEInk && AppBg.red > 0.5f
+    val pastPendingAmber = if (isLightMode || isEInk) Color(0xFFD97706) else Color(0xFFFACC15)
+    val restBlue = if (isLightMode || isEInk) RestBlueLight else RestBlue
     val coroutineScope = rememberCoroutineScope()
-    val bounceScale = remember { Animatable(1f) }
-    var floatingDeltaText by remember { mutableStateOf<String?>(null) }
-    val deltaAnim = remember { Animatable(0f) }
+    val bounceScale = remember(habit.id) { Animatable(1f) }
+    var floatingDeltaText by remember(habit.id) { mutableStateOf<String?>(null) }
+    val deltaAnim = remember(habit.id) { Animatable(0f) }
 
-    val showOptionalDashed = !isPaused && !isCompleted && !isFailed && !isRest && !isWeeklyTargetReached && isPeriodicOptional
-    val isPeriodicType = habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY"
+    val showOptionalDashed = !isSwappedOutDay && !isPaused && !isCompleted && !isFailed && !isRest && !isWeeklyTargetReached && isPeriodicOptional
+    val isPeriodicType = com.example.data.PeriodicStreakCalculator.isPeriodicHabit(habit)
+    val isPastPending = !isSwappedOutDay && isPastDate && isPendingHighlight && !isCompleted && !isFailed && !isPaused && !isRest && !(isPeriodicType && isWeeklyTargetReached)
 
     fun formatStepDelta(step: Float): String {
         return if (step % 1f == 0f) {
@@ -205,18 +220,34 @@ fun HabitRowStatusCheckbox(
                 }
 
                 // 3. Circular Progress Ring for numerical / quantity habits
-                if (isNumerical && !isCompleted && !isPaused && !isFailed && !isRest) {
+                if (isSwappedOutDay) {
+                    val strokeWidthPx = 1.8.dp.toPx()
+                    val inset = strokeWidthPx / 2f
+                    drawArc(
+                        color = if (isEInk) Color(0xFF71717A) else TextSecondary.copy(alpha = 0.55f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - strokeWidthPx, size.height - strokeWidthPx),
+                        style = Stroke(
+                            width = strokeWidthPx,
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f)
+                        )
+                    )
+                } else if (isNumerical && !isCompleted && !isPaused && !isFailed && !isRest) {
                     val strokeWidthPx = 3.dp.toPx()
                     val inset = strokeWidthPx / 2f
                     val arcSize = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
-                    val ringColor = if (isEInk) Color(0xFF111115) else habitColor
+                    val ringColor = habitColor
 
-                    // Base track ring (dashed when in periodic on-track buffer)
+                    // Base track ring (dashed when in periodic on-track buffer; amber when past pending)
                     drawArc(
-                        color = if (showOptionalDashed) {
-                            if (isEInk) Color(0xFF111115).copy(alpha = 0.72f) else habitColor.copy(alpha = 0.45f)
-                        } else {
-                            if (isEInk) Color(0xFF111115).copy(alpha = 0.25f) else habitColor.copy(alpha = 0.25f)
+                        color = when {
+                            isPastPending -> pastPendingAmber.copy(alpha = 0.82f)
+                            showOptionalDashed -> habitColor.copy(alpha = if (isEInk) 0.65f else 0.45f)
+                            else -> habitColor.copy(alpha = if (isEInk) 0.30f else 0.25f)
                         },
                         startAngle = 0f,
                         sweepAngle = 360f,
@@ -252,7 +283,11 @@ fun HabitRowStatusCheckbox(
                     val strokeWidthPx = 2.dp.toPx()
                     val inset = strokeWidthPx / 2f
                     drawArc(
-                        color = if (isEInk) Color(0xFF111115).copy(alpha = 0.78f) else TextSecondary.copy(alpha = 0.65f),
+                        color = when {
+                            isPastPending -> pastPendingAmber
+                            isEInk -> Color(0xFF111115).copy(alpha = 0.78f)
+                            else -> TextSecondary.copy(alpha = 0.65f)
+                        },
                         startAngle = 0f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -268,32 +303,25 @@ fun HabitRowStatusCheckbox(
             }
             .background(
                 when {
-                    isEInk && isPaused -> Color(0xFFA1A1AA)
-                    isEInk && isCompleted -> Color(0xFF111115)
-                    isEInk && isFailed -> Color(0xFF3F3F46)
-                    isEInk && (isRest || (isPeriodicType && isWeeklyTargetReached)) -> Color(0xFFFFFFFF)
-                    isEInk && isNumerical -> Color(0xFF111115).copy(alpha = 0.08f)
-                    isEInk -> Color.Transparent
+                    isSwappedOutDay -> Color.Transparent
+                    isSick -> if (isEInk) Color(0xFF0F766E) else HabitTeal
                     isPaused -> HabitOrange
                     isCompleted -> SuccessGreen
                     isFailed -> FailedRed
-                    isRest -> SuccessGreen.copy(alpha = 0.15f)
-                    isPeriodicType && isWeeklyTargetReached -> SuccessGreen.copy(alpha = 0.15f)
+                    isRest -> restBlue.copy(alpha = if (isEInk) 0.12f else 0.15f)
+                    isPeriodicType && isWeeklyTargetReached -> SuccessGreen.copy(alpha = if (isEInk) 0.12f else 0.15f)
+                    isPastPending && isNumerical -> pastPendingAmber.copy(alpha = 0.14f)
                     isNumerical -> habitColor.copy(alpha = 0.12f)
+                    isPastPending -> pastPendingAmber.copy(alpha = 0.14f)
                     else -> Color.Transparent
                 },
                 CircleShape
             )
             .border(
-                width = 2.dp,
+                width = if (isPastPending && !isNumerical && !showOptionalDashed) 2.2.dp else 2.dp,
                 color = when {
-                    isEInk && isPaused -> Color(0xFF111115)
-                    isEInk && isCompleted -> Color(0xFF111115)
-                    isEInk && isFailed -> Color(0xFF111115)
-                    isEInk && (isRest || (isPeriodicType && isWeeklyTargetReached)) -> Color(0xFF111115)
-                    isEInk && isNumerical -> Color.Transparent
-                    isEInk && showOptionalDashed -> Color.Transparent
-                    isEInk -> Color(0xFF111115)
+                    isSwappedOutDay -> Color.Transparent
+                    isSick -> if (isEInk) Color(0xFF0F766E) else HabitTeal
                     isPaused -> HabitOrange
                     isCompleted -> SuccessGreen
                     isFailed -> FailedRed
@@ -301,12 +329,15 @@ fun HabitRowStatusCheckbox(
                     isPeriodicType && isWeeklyTargetReached -> SuccessGreen
                     isNumerical -> Color.Transparent
                     showOptionalDashed -> Color.Transparent
+                    isPastPending -> pastPendingAmber
+                    isEInk -> Color(0xFF111115)
                     else -> TextSecondary.copy(alpha = 0.5f)
                 },
                 shape = CircleShape
             )
             .let { m ->
-                if (isNumerical && onLongClick != null) {
+                val isLockedSwappedOut = isSwappedOutDay && !isAutoDeferred
+                if (isNumerical && !isLockedSwappedOut && onLongClick != null) {
                     m.combinedClickable(
                         enabled = !isPaused,
                         onClick = handleTapped,
@@ -319,11 +350,27 @@ fun HabitRowStatusCheckbox(
         contentAlignment = Alignment.Center
     ) {
         when {
+            isSwappedOutDay -> {
+                Icon(
+                    imageVector = Icons.Default.SwapHoriz,
+                    contentDescription = "Moved to another day",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            isSick -> {
+                Icon(
+                    imageVector = Icons.Default.Healing,
+                    contentDescription = "Sick day",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             isPaused -> {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_pause),
                     contentDescription = "Paused",
-                    tint = if (isEInk) Color(0xFF111115) else Color.White,
+                    tint = Color.White,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -334,7 +381,7 @@ fun HabitRowStatusCheckbox(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_moon),
                     contentDescription = "Rest day",
-                    tint = if (isEInk) Color(0xFF111115) else SuccessGreen,
+                    tint = restBlue,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -342,11 +389,7 @@ fun HabitRowStatusCheckbox(
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Increment",
-                    tint = when {
-                        isCompleted -> Color.White
-                        isEInk -> Color(0xFF111115)
-                        else -> habitColor
-                    },
+                    tint = if (isCompleted) Color.White else habitColor,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -357,7 +400,7 @@ fun HabitRowStatusCheckbox(
                 Icon(
                     Icons.Default.Check,
                     contentDescription = "Target Reached",
-                    tint = if (isEInk) Color(0xFF111115) else SuccessGreen,
+                    tint = SuccessGreen,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -368,7 +411,7 @@ fun HabitRowStatusCheckbox(
                 text = floatingDeltaText!!,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (isEInk) TextPrimary else if (isCompleted) SuccessGreen else habitColor,
+                color = if (isCompleted) SuccessGreen else habitColor,
                 modifier = Modifier
                     .offset(y = (-24).dp * deltaAnim.value)
                     .graphicsLayer {

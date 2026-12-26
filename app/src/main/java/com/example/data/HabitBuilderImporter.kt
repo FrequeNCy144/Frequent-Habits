@@ -108,6 +108,7 @@ object HabitBuilderImporter {
                     unit = "",
                     targetValue = 1.0f,
                     frequency = "DAILY",
+                    isArchived = isArchived,
                     logs = logs
                 )
             )

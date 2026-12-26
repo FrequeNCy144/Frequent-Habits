@@ -24,32 +24,56 @@ import com.example.ui.theme.*
 fun HabitScheduleExceptionBadge(
     isBonusDay: Boolean,
     isSwappedDay: Boolean,
+    isSwappedOutDay: Boolean = false,
+    isAutoDeferred: Boolean = false,
+    swapReplacedDate: String? = null,
     language: String,
     modifier: Modifier = Modifier
 ) {
-    val isEInk = LocalEInkMode.current
-    val isDark = !isEInk && AppBg.luminance() < 0.5f
+    val palette = rememberFrequencyPalette()
+    val isEInk = palette.isEInk
+    val isDark = palette.isDark
     val label = when {
+        isSwappedOutDay -> "⇄ " + tr(language, "Verschoben", "გადატანილი", "已调出", "Moved", "Déplacé")
         isBonusDay -> "★ " + tr(language, "Bonus", "ბონუსი", "奖励", "Bonus", "Bonus")
+        isSwappedDay && isAutoDeferred && !swapReplacedDate.isNullOrBlank() -> {
+            val fromDate = com.example.data.HabitScheduleExceptionHelper.formatShortDateWithWeekday(swapReplacedDate, language)
+            "⇄ " + tr(language, "Von", "დან", "自", "From", "Depuis") + " $fromDate"
+        }
         isSwappedDay -> "⇄ " + tr(language, "Tausch", "გაცვლა", "调换", "Swapped", "Échangé")
         else -> return
     }
-    val tint = if (isBonusDay) HabitYellow else HabitTeal
+    val tint = when {
+        isSwappedOutDay -> palette.mutedMeta
+        isBonusDay -> HabitYellow
+        else -> HabitTeal
+    }
     val textColor = when {
-        isEInk -> Color(0xFF111115)
-        isBonusDay && !isDark -> Color(0xFF92400E)
-        isSwappedDay && !isDark -> Color(0xFF0F766E)
+        isSwappedOutDay -> palette.mutedMeta
+        isBonusDay && (!isDark || isEInk) -> Color(0xFF92400E)
+        isSwappedDay && (!isDark || isEInk) -> Color(0xFF0F766E)
         else -> tint
     }
+    val bgColor = when {
+        isEInk -> Color.White
+        isSwappedOutDay -> palette.elevatedBg
+        else -> tint.copy(alpha = 0.16f)
+    }
+    val borderCol = when {
+        isSwappedOutDay -> palette.border
+        isEInk -> textColor
+        else -> tint.copy(alpha = 0.45f)
+    }
     Surface(
-        color = if (isEInk) Color.White else tint.copy(alpha = 0.16f),
+        color = bgColor,
         shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, if (isEInk) Color(0xFF111115) else tint.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, borderCol),
         modifier = modifier
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontFamily = FrequencyDisplayFontFamily,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = textColor,
@@ -63,12 +87,19 @@ fun HabitScheduleExceptionBadge(
 fun HabitActionExceptionButton(
     language: String,
     isBonusDay: Boolean,
+    isSwappedOutDay: Boolean = false,
     onRemoveException: () -> Unit
 ) {
+    val palette = rememberFrequencyPalette()
+    val isEInk = palette.isEInk
+    val effectiveTeal = if (isEInk) Color(0xFF0F766E) else HabitTeal
+    val effectiveYellow = if (isEInk) Color(0xFFD97706) else HabitYellow
+    val iconTint = if (isBonusDay) effectiveYellow else effectiveTeal
     Surface(
         onClick = onRemoveException,
-        shape = RoundedCornerShape(16.dp),
-        color = HabitTeal.copy(alpha = 0.12f),
+        shape = FrequencyShapes.CardShape,
+        border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, iconTint.copy(alpha = if (isEInk) 0.78f else 0.45f)),
+        color = if (isEInk) palette.cardBg else palette.elevatedBg,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("btn_remove_habit_exception_action")
@@ -82,25 +113,26 @@ fun HabitActionExceptionButton(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(HabitTeal.copy(alpha = 0.2f), CircleShape),
+                    .background(iconTint.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Undo,
                     contentDescription = null,
-                    tint = HabitTeal,
+                    tint = iconTint,
                     modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isBonusDay) {
-                        tr(language, "Bonus-Tag entfernen", "ბონუს დღის წაშლა", "取消今日奖励日", "Remove Bonus Day", "Retirer le jour bonus")
-                    } else {
-                        tr(language, "Tag-Tausch rückgängig", "გაცვლის გაუქმება", "撤销日期调换", "Undo Day Swap", "Annuler l'échange")
+                    text = when {
+                        isSwappedOutDay -> tr(language, "Verschiebung rückgängig", "გადატანის გაუქმება", "撤销日期调换", "Undo Move", "Annuler le déplacement")
+                        isBonusDay -> tr(language, "Bonus-Tag entfernen", "ბონუს დღის წაშლა", "取消今日奖励日", "Remove Bonus Day", "Retirer le jour bonus")
+                        else -> tr(language, "Tag-Tausch rückgängig", "გაცვლის გაუქმება", "撤销日期调换", "Undo Day Swap", "Annuler l'échange")
                     },
                     style = MaterialTheme.typography.titleMedium,
+                    fontFamily = FrequencyDisplayFontFamily,
                     color = TextPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -114,6 +146,7 @@ fun HabitActionExceptionButton(
                         "Revenir au rythme normal"
                     ),
                     style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FrequencyBodyFontFamily,
                     color = TextSecondary
                 )
             }

@@ -12,15 +12,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,14 +55,17 @@ fun StatsScreen(
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
     val isEInk = LocalEInkMode.current
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
-    val effectivePrimary = if (isEInk) Color(0xFF111115) else PrimaryViolet
-    val effectiveFlame = if (isEInk) Color(0xFF111115) else HabitStreakFlame
+    val palette = rememberFrequencyPalette(accentColor)
+    val effectiveAccent = accentColor
+    val topSafePadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
 
-    val allMilestoneRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle(initialValue = emptyList())
-    val redeemableRewardsCount = remember(allMilestoneRewards) {
-        allMilestoneRewards.count { it.unlockedAt > 0L && !it.isRedeemed }
-    }
+    val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val profileImageUri by viewModel.profileImageUri.collectAsStateWithLifecycle()
+    val perfectDaysStats by viewModel.perfectDaysStats.collectAsStateWithLifecycle()
+    val isDarkMode = LocalDarkMode.current
 
     var longPressedHabit by remember { mutableStateOf<Habit?>(null) }
     var showDeleteConfirmHabit by remember { mutableStateOf<Habit?>(null) }
@@ -73,30 +81,16 @@ fun StatsScreen(
 
     val allHabits by viewModel.allHabits.collectAsStateWithLifecycle()
     val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    val allMilestoneRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle()
+    val todayDateString by viewModel.todayDateString.collectAsStateWithLifecycle()
+    val pendingWindowDays by viewModel.pendingWindowDays.collectAsStateWithLifecycle()
 
-    var selectedReviewYear by remember { mutableStateOf<Int?>(null) }
-    var selectedReviewMonth by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var showStatsShareDialog by remember { mutableStateOf(false) }
     var showReviewArchive by remember { mutableStateOf(false) }
-    var showRewardsOverview by remember { mutableStateOf(false) }
     var showReviewExplanation by remember { mutableStateOf(false) }
-
-    val deepLinkReviewMonth by viewModel.deepLinkReviewMonth.collectAsStateWithLifecycle()
-    val deepLinkReviewYear by viewModel.deepLinkReviewYear.collectAsStateWithLifecycle()
-
-    LaunchedEffect(deepLinkReviewMonth) {
-        deepLinkReviewMonth?.let {
-            selectedReviewMonth = it
-            viewModel.setDeepLinkReviewMonth(null)
-        }
+    val currentYear = remember(todayDateString) {
+        try { java.time.LocalDate.parse(todayDateString).year } catch (_: Exception) { EffectiveDateHelper.today().year }
     }
-
-    LaunchedEffect(deepLinkReviewYear) {
-        deepLinkReviewYear?.let {
-            selectedReviewYear = it
-            viewModel.setDeepLinkReviewYear(null)
-        }
-    }
-    val currentYear = remember { EffectiveDateHelper.today().year }
     val availableYears = remember(allLogs, currentYear) {
         val logYears = allLogs.mapNotNull {
             if (it.date.length >= 4) it.date.substring(0, 4).toIntOrNull() else null
@@ -106,8 +100,8 @@ fun StatsScreen(
             .sortedDescending()
     }
 
-    val currentYearMonth = remember {
-        val t = EffectiveDateHelper.today()
+    val currentYearMonth = remember(todayDateString) {
+        val t = try { java.time.LocalDate.parse(todayDateString) } catch (_: Exception) { EffectiveDateHelper.today() }
         t.year to t.monthValue
     }
     val availableMonths = remember(allLogs, currentYearMonth) {
@@ -140,111 +134,63 @@ fun StatsScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(AppBg)
+                .frequencyTopScrollFade(
+                    listState = listState,
+                    topSafePadding = topSafePadding,
+                    isEInk = palette.isEInk
+                )
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 140.dp, top = 28.dp)
+            contentPadding = PaddingValues(top = topSafePadding + 20.dp, bottom = 140.dp)
         ) {
             item(key = "stats_top_row") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                        .defaultMinSize(minHeight = 44.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .border(1.dp, if (isEInk) AppBorder else effectivePrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .background(if (isEInk) AppCard else effectivePrimary.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                            .clickable { showRewardsOverview = true }
-                            .align(Alignment.CenterStart)
-                            .testTag("btn_milestones_overview"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_trophy),
-                            contentDescription = tr(language, "Meilensteine", "ეტაპები", "里程碑", "Milestones", "Jalons"),
-                            tint = effectivePrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-
-                        if (redeemableRewardsCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 4.dp, y = (-4).dp)
-                                    .size(18.dp)
-                                    .background(effectiveFlame, CircleShape)
-                                    .border(1.5.dp, AppBg, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (redeemableRewardsCount > 9) "9+" else "$redeemableRewardsCount",
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                FrequencySubpageHeader(
+                    title = tr(language, "Statistiken", "სტატისტიკა", "统计", "Statistics", "Statistiques"),
+                    accentColor = accentColor,
+                    isMainTabTitle = true,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                    leadingContent = {
+                        FrequencyIconButton(
+                            onClick = { showStatsShareDialog = true },
+                            accentColor = accentColor,
+                            testTag = "btn_stats_share"
+                        ) { _ ->
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = tr(language, "Statistiken teilen", "სტატისტიკის გაზიარება", "分享统计", "Share Statistics", "Partager les statistiques"),
+                                tint = palette.accentLuminous,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    },
+                    trailingContent = {
+                        FrequencyIconButton(
+                            onClick = { showReviewArchive = true },
+                            accentColor = accentColor,
+                            testTag = "btn_review_archive"
+                        ) { _ ->
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_sparkle),
+                                contentDescription = tr(language, "Rückblicke", "მიმოხილვები", "回顾", "Reviews", "Bilans"),
+                                tint = palette.accentLuminous,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
-
-                    Text(
-                        text = tr(language, "Statistiken", "სტატისტიკა", "统计", "Statistics", "Statistiques"),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .border(1.dp, if (isEInk) AppBorder else effectiveAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .background(if (isEInk) AppCard else effectiveAccent.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                            .clickable { showReviewArchive = true }
-                            .align(Alignment.CenterEnd)
-                            .testTag("btn_review_archive"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_sparkle),
-                            contentDescription = tr(language, "Rückblicke", "მიმოხილვები", "回顾", "Reviews", "Bilans"),
-                            tint = effectiveAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                )
             }
 
             // Subheading: Overall Statistiken
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(4.dp)
-                            .height(16.dp)
-                            .background(effectiveAccent, RoundedCornerShape(2.dp))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(language, "Overall Statistiken", "საერთო სტატისტიკა", "综合统计", "Overall Statistics", "Statistiques globales"),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            item(key = "stats_section_overall") {
+                StatsFrequencySectionHeader(
+                    title = tr(language, "Overall Statistiken", "საერთო სტატისტიკა", "综合统计", "Overall Statistics", "Statistiques globales"),
+                    palette = palette,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                )
             }
 
             // Beautifully designed Overall Statistics Card with enlarged semi-circle gauge
-            item {
+            item(key = "stats_overall_card") {
                 StatsOverallCard(
                     strength = strength,
                     language = language,
@@ -254,64 +200,40 @@ fun StatsScreen(
             }
 
             // Subheading 2: Habits im Detail
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(4.dp)
-                            .height(16.dp)
-                            .background(effectiveAccent, RoundedCornerShape(2.dp))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(language, "Habits im Detail", "ჩვევები დეტალურად", "习惯明细", "Habits in Detail", "Habitudes en détail"),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            item(key = "stats_section_habits") {
+                StatsFrequencySectionHeader(
+                    title = tr(language, "Habits im Detail", "ჩვევები დეტალურად", "习惯明细", "Habits in Detail", "Habitudes en détail"),
+                    palette = palette,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                )
             }
 
             if (habitsWithStats.isEmpty()) {
-                item {
+                item(key = "stats_empty") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 16.dp),
+                            .frequencyCardSurface(
+                                palette = palette,
+                                shape = FrequencyShapes.CardShape
+                            )
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = tr(language, "Keine Gewohnheiten verfügbar", "არ არის ხელმისაწვდომი ჩვევები", "暂无可用习惯", "No habits available", "Aucune habitude disponible"),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = TextSecondary,
+                            color = palette.mutedMeta,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
+                        Spacer(modifier = Modifier.height(14.dp))
+                        FrequencyPrimaryButton(
+                            text = tr(language, "Gewohnheit erstellen", "შექმენი ჩვევა", "创建习惯", "Create Habit", "Créer une habitude"),
                             onClick = onAddClick,
-                            colors = ButtonDefaults.buttonColors(containerColor = effectiveAccent),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = tr(language, "Gewohnheit erstellen", "შექმენი ჩვევა", "创建习惯", "Create Habit", "Créer une habitude"),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            accentColor = accentColor,
+                            iconVector = Icons.Default.Add
+                        )
                     }
                 }
             } else {
@@ -327,6 +249,7 @@ fun StatsScreen(
                         language = language,
                         accentColor = accentColor,
                         allFolders = allFolders,
+                        todayDateString = todayDateString,
                         onClick = onStatItemClick,
                         onLongClick = { habit ->
                             longPressedHabit = habit
@@ -340,38 +263,9 @@ fun StatsScreen(
             ExplanationDialog(
                 title = activeExplanation!!.first,
                 explanation = activeExplanation!!.second,
+                language = language,
+                accentColor = accentColor,
                 onDismiss = { activeExplanation = null }
-            )
-        }
-
-        if (selectedReviewYear != null) {
-            val year = selectedReviewYear!!
-            YearlyReviewDialog(
-                year = year,
-                allHabits = allHabits,
-                allLogs = allLogs,
-                language = language,
-                viewModel = viewModel,
-                onDismiss = {
-                    viewModel.dismissReview("yearly_${year}")
-                    selectedReviewYear = null
-                }
-            )
-        }
-
-        if (selectedReviewMonth != null) {
-            val (year, month) = selectedReviewMonth!!
-            MonthlyReviewDialog(
-                year = year,
-                month = month,
-                allHabits = allHabits,
-                allLogs = allLogs,
-                language = language,
-                viewModel = viewModel,
-                onDismiss = {
-                    viewModel.dismissReview("monthly_${year}_${month}")
-                    selectedReviewMonth = null
-                }
             )
         }
 
@@ -406,6 +300,8 @@ fun StatsScreen(
 • Le score correspond à la moyenne de la force de toutes les habitudes à ce moment-là.
 • Vous pouvez activer indépendamment les bilans mensuels et annuels dans les paramètres."""
                 ),
+                language = language,
+                accentColor = accentColor,
                 onDismiss = { showReviewExplanation = false }
             )
         }
@@ -419,23 +315,18 @@ fun StatsScreen(
             language = language,
             onShowReviewExplanation = { showReviewExplanation = true },
             onSelectReviewMonth = { (y, m) ->
-                selectedReviewMonth = y to m
+                viewModel.setDeepLinkReviewMonth(y to m)
                 showReviewArchive = false
             },
             onSelectReviewYear = { y ->
-                selectedReviewYear = y
+                viewModel.setDeepLinkReviewYear(y)
                 showReviewArchive = false
             },
-            onDismiss = { showReviewArchive = false }
+            onDismiss = { showReviewArchive = false },
+            allMilestoneRewards = allMilestoneRewards,
+            pendingWindowDays = pendingWindowDays,
+            todayDateString = todayDateString
         )
-
-        if (showRewardsOverview) {
-            com.example.ui.dialogs.RewardsOverviewSheet(
-                viewModel = viewModel,
-                language = language,
-                onDismiss = { showRewardsOverview = false }
-            )
-        }
 
         com.example.ui.screens.stats.StatsHabitActionDialogs(
             longPressedHabit = longPressedHabit,
@@ -451,6 +342,70 @@ fun StatsScreen(
             onDismissArchiveDialog = { showArchiveConfirmHabit = null },
             onRequestDelete = { showDeleteConfirmHabit = it },
             onRequestArchive = { showArchiveConfirmHabit = it }
+        )
+
+        if (showStatsShareDialog) {
+            com.example.ui.share.ProfileShareDialog(
+                userName = userName,
+                profileImageUri = profileImageUri,
+                habits = allHabits,
+                logs = allLogs,
+                language = language,
+                onDismiss = { showStatsShareDialog = false },
+                accentColor = accentColor,
+                overallStrength = strength,
+                perfectDaysTotal = perfectDaysStats.totalPerfectDays,
+                defaultDarkStyle = isDarkMode && !isEInk
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatsFrequencySectionHeader(
+    title: String,
+    palette: FrequencyPalette,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            fontFamily = FrequencySerifFontFamily,
+            fontStyle = FontStyle.Italic,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.5.sp,
+            letterSpacing = 0.15.sp,
+            color = palette.sectionTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(
+                    brush = if (palette.isEInk) {
+                        Brush.horizontalGradient(
+                            listOf(palette.sectionRuleStart, palette.sectionRuleStart)
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                palette.sectionRuleStart,
+                                palette.accent.copy(alpha = if (palette.isDark) 0.14f else 0.10f),
+                                Color.Transparent
+                            )
+                        )
+                    }
+                )
         )
     }
 }

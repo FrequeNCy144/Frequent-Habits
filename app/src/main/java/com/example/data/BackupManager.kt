@@ -185,14 +185,16 @@ object BackupManager {
             put("dark_mode_enabled", darkEnabled)
             put("theme_mode", pStr("theme_mode", if (darkEnabled) "DARK" else "LIGHT"))
             put("e_ink_mode_enabled", EInkPreferences.isEInkModeEnabled(context))
-            put("widget_scale", WidgetPreferences.getWidgetScale(context).toDouble())
             put("widget_opacity", pFloat("widget_opacity", 1.0f).toDouble())
             put("vibration_enabled", pBool("vibration_enabled", true))
             put("info_cards_enabled", pBool("info_cards_enabled", true))
             put("colored_folder_cards_enabled", pBool("colored_folder_cards_enabled", true))
+            put("move_completed_to_bottom", pBool("move_completed_to_bottom", false))
+            put("widget_configs", com.example.widget.WidgetConfigPreferences.exportToJsonArray(context))
             put("notifications_enabled", pBool("notifications_enabled", true))
             put("insight_notifications_enabled", pBool("insight_notifications_enabled", true))
             put("smart_insights_in_app_enabled", pBool("smart_insights_in_app_enabled", true))
+            put("catch_up_insights_enabled", pBool("catch_up_insights_enabled", true))
             put("monthly_review_enabled", pBool("monthly_review_enabled", true))
             put("yearly_review_enabled", pBool("yearly_review_enabled", true))
             put("reminder_enabled", pBool("reminder_enabled", false))
@@ -201,11 +203,49 @@ object BackupManager {
             put("is_saskia_unlocked", pBool("is_saskia_unlocked", false))
             put("smart_insight_dismissed_date", pStr("smart_insight_dismissed_date", ""))
             put("has_onboarded", pBool("has_onboarded", false))
+            put("has_shown_first_habit_symbol_legend", pBool("has_shown_first_habit_symbol_legend", false))
+            put("has_shown_first_missed_day_guide", pBool("has_shown_first_missed_day_guide", false))
             put("game_mode", pStr("game_mode", "FREE"))
             put("unlocked_story_slots", pInt("unlocked_story_slots", 1))
             put("backup_folder_uri", pStr("backup_folder_uri", ""))
             put("current_perfect_streak", pInt("current_perfect_streak", 0))
-            put("day_start_hour", prefs.getInt("day_start_hour", 0).coerceIn(0, 16))
+            put("day_start_hour", EffectiveDateHelper.getDayStartHour(context).coerceIn(EffectiveDateHelper.MIN_HOUR, EffectiveDateHelper.MAX_HOUR))
+            put(
+                PendingWindowPreferences.KEY_PENDING_WINDOW_DAYS,
+                PendingWindowPreferences.getWindowDays(context)
+                    .coerceIn(PendingWindowPreferences.MIN_WINDOW_DAYS, PendingWindowPreferences.MAX_WINDOW_DAYS)
+            )
+            val discipline = FrequencyDisciplinePreferences.currentSettings()
+            put(FrequencyDisciplinePreferences.KEY_FREQUENCY_PRESET, discipline.resolvedPreset.id)
+            put(FrequencyDisciplinePreferences.KEY_DEFAULT_CARRY_OVER, discipline.defaultCarryOverEnabled)
+            put(FrequencyDisciplinePreferences.KEY_MINIMAL_VIABLE_PROMPT, discipline.minimalViablePromptEnabled)
+            put(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_RATE, discipline.defaultChallengeSuccessRate)
+            put(FrequencyDisciplinePreferences.KEY_REQUIRE_WHY_ON_CREATE, discipline.requireWhyOnCreate)
+            put(FrequencyDisciplinePreferences.KEY_TOO_MANY_HABITS_THRESHOLD, discipline.tooManyHabitsThreshold)
+            put(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_MODE, discipline.defaultChallengeModeEnabled)
+            put(FrequencyDisciplinePreferences.KEY_CUSTOM_PRESET_NAME, discipline.customPresetName)
+            discipline.savedCustomSnapshot?.let { snap ->
+                put(FrequencyDisciplinePreferences.KEY_CUSTOM_SNAPSHOT_JSON, snap.toJsonString())
+            }
+            put(FrequencyDisciplinePreferences.KEY_PAUSE_MODE, discipline.pauseMode.id)
+            put(FrequencyDisciplinePreferences.KEY_PAUSE_DAYS_PER_CREDIT, discipline.pauseDaysPerCredit)
+            put(FrequencyDisciplinePreferences.KEY_PAUSE_MAX_CREDITS, discipline.pauseMaxCredits)
+            put("story_mode_completed", pBool("story_mode_completed", false))
+            put(StoryModeEngine.PREF_STORY_EXITED, pBool(StoryModeEngine.PREF_STORY_EXITED, false))
+            put(StoryModeEngine.PREF_CYCLE_START_DATE, pStr(StoryModeEngine.PREF_CYCLE_START_DATE, ""))
+            put(
+                "has_completed_initial_onboarding",
+                pBool("has_completed_initial_onboarding", false) || pBool("has_onboarded", false)
+            )
+            put("onboarding_version_completed", pInt("onboarding_version_completed", 0))
+            put("suppress_too_many_habits_warning", pBool("suppress_too_many_habits_warning", false))
+            put("christmas_decor_enabled", pBool("christmas_decor_enabled", true))
+            put("new_years_eve_decor_enabled", pBool("new_years_eve_decor_enabled", true))
+            put(FrequencyDisciplinePreferences.KEY_BANKED_EARNED_PAUSES, discipline.bankedEarnedPauses)
+            put(FrequencyDisciplinePreferences.KEY_LAST_STREAK_CHUNK, discipline.lastSyncedStreakChunk)
+            val spentPauseArr = JSONArray()
+            discipline.spentPauseDates.forEach { spentPauseArr.put(it) }
+            put(FrequencyDisciplinePreferences.KEY_SPENT_PAUSE_DATES, spentPauseArr)
 
             val dismissedSet = pSet("dismissed_reviews")
             val dismissedArr = JSONArray()
@@ -236,6 +276,12 @@ object BackupManager {
             put("obsidian_evening_sync_hour", obsidianPrefs.getInt("evening_sync_hour", 22))
             put("obsidian_evening_sync_minute", obsidianPrefs.getInt("evening_sync_minute", 30))
             put("obsidian_folder_uri", obsidianPrefs.getString("folder_uri", ""))
+            put("obsidian_sync_frontmatter", obsidianPrefs.getBoolean("sync_frontmatter", true))
+            put("obsidian_sync_checklist", obsidianPrefs.getBoolean("sync_checklist", true))
+            put("obsidian_sync_individual_habits", obsidianPrefs.getBoolean("sync_individual_habits", true))
+            val obsHabitIdsArr = JSONArray()
+            (obsidianPrefs.getStringSet("synced_habit_ids", emptySet()) ?: emptySet()).forEach { obsHabitIdsArr.put(it) }
+            put("obsidian_synced_habit_ids", obsHabitIdsArr)
 
             // Non-secret WebDAV schedule & behavior preferences (no credentials)
             put("webdav_scheduled_sync_enabled", com.example.data.sync.WebDavSyncPreferences.isScheduledSyncEnabled(context))
@@ -255,7 +301,11 @@ object BackupManager {
             } catch (e: Exception) {
                 put("saved_habit_folders", JSONArray())
             }
-            put("settings_updated_at", prefs.getLong("settings_updated_at", System.currentTimeMillis()))
+            val updatedAt = maxOf(
+                prefs.getLong("settings_updated_at", 0L),
+                appPrefs.getLong("settings_updated_at", 0L)
+            ).takeIf { it > 0L } ?: System.currentTimeMillis()
+            put("settings_updated_at", updatedAt)
         }
         rootJson.put("settings", settingsJson)
         val loadedFolders = com.example.data.FolderStorageHelper.loadFolders(context)
@@ -370,18 +420,18 @@ object BackupManager {
                     if (settingsJson.has("e_ink_mode_enabled")) {
                         EInkPreferences.setEInkModeEnabled(context, settingsJson.optBoolean("e_ink_mode_enabled", false))
                     }
-                    if (settingsJson.has("widget_scale")) {
-                        val ws = settingsJson.optDouble("widget_scale", WidgetPreferences.SCALE_STANDARD.toDouble()).toFloat()
-                        WidgetPreferences.setWidgetScale(context, ws)
-                        appEditor.putFloat("widget_scale", ws.coerceIn(1.0f, 1.5f))
+                    settingsJson.optJSONArray("widget_configs")?.let {
+                        com.example.widget.WidgetConfigPreferences.restoreFromJsonArray(context, it)
                     }
                 }
                 if (settingsJson.has("vibration_enabled")) putBoolBoth("vibration_enabled", settingsJson.optBoolean("vibration_enabled", true))
                 if (settingsJson.has("info_cards_enabled")) putBoolBoth("info_cards_enabled", settingsJson.optBoolean("info_cards_enabled", true))
                 if (settingsJson.has("colored_folder_cards_enabled")) putBoolBoth("colored_folder_cards_enabled", settingsJson.optBoolean("colored_folder_cards_enabled", true))
+                if (settingsJson.has("move_completed_to_bottom")) putBoolBoth("move_completed_to_bottom", settingsJson.optBoolean("move_completed_to_bottom", false))
                 if (settingsJson.has("notifications_enabled")) putBoolBoth("notifications_enabled", settingsJson.optBoolean("notifications_enabled", true))
                 if (settingsJson.has("insight_notifications_enabled")) putBoolBoth("insight_notifications_enabled", settingsJson.optBoolean("insight_notifications_enabled", true))
                 if (settingsJson.has("smart_insights_in_app_enabled")) putBoolBoth("smart_insights_in_app_enabled", settingsJson.optBoolean("smart_insights_in_app_enabled", true))
+                if (settingsJson.has("catch_up_insights_enabled")) putBoolBoth("catch_up_insights_enabled", settingsJson.optBoolean("catch_up_insights_enabled", true))
                 if (settingsJson.has("monthly_review_enabled")) putBoolBoth("monthly_review_enabled", settingsJson.optBoolean("monthly_review_enabled", true))
                 if (settingsJson.has("yearly_review_enabled")) putBoolBoth("yearly_review_enabled", settingsJson.optBoolean("yearly_review_enabled", true))
                 if (settingsJson.has("reminder_enabled")) putBoolBoth("reminder_enabled", settingsJson.optBoolean("reminder_enabled", false))
@@ -390,12 +440,145 @@ object BackupManager {
                 if (settingsJson.has("is_saskia_unlocked")) putBoolBoth("is_saskia_unlocked", settingsJson.optBoolean("is_saskia_unlocked", false))
                 if (settingsJson.has("smart_insight_dismissed_date")) putStrBoth("smart_insight_dismissed_date", settingsJson.optString("smart_insight_dismissed_date", ""))
                 if (settingsJson.has("has_onboarded")) putBoolBoth("has_onboarded", settingsJson.optBoolean("has_onboarded", false))
+                if (settingsJson.has("has_shown_first_habit_symbol_legend")) putBoolBoth("has_shown_first_habit_symbol_legend", settingsJson.optBoolean("has_shown_first_habit_symbol_legend", false))
+                if (settingsJson.has("has_shown_first_missed_day_guide")) putBoolBoth("has_shown_first_missed_day_guide", settingsJson.optBoolean("has_shown_first_missed_day_guide", false))
                 if (settingsJson.has("game_mode")) putStrBoth("game_mode", settingsJson.optString("game_mode", "FREE"))
                 if (settingsJson.has("unlocked_story_slots")) putIntBoth("unlocked_story_slots", settingsJson.optInt("unlocked_story_slots", 1).coerceAtLeast(1))
                 if (settingsJson.has("backup_folder_uri")) putStrBoth("backup_folder_uri", settingsJson.optString("backup_folder_uri", ""))
                 if (settingsJson.has("current_perfect_streak")) putIntBoth("current_perfect_streak", settingsJson.optInt("current_perfect_streak", 0))
                 if (settingsJson.has("day_start_hour")) putIntBoth("day_start_hour", settingsJson.optInt("day_start_hour", 0).coerceIn(0, 16))
-                if (settingsJson.has("settings_updated_at")) editor.putLong("settings_updated_at", settingsJson.optLong("settings_updated_at", System.currentTimeMillis()))
+                if (settingsJson.has(PendingWindowPreferences.KEY_PENDING_WINDOW_DAYS)) {
+                    putIntBoth(
+                        PendingWindowPreferences.KEY_PENDING_WINDOW_DAYS,
+                        settingsJson.optInt(
+                            PendingWindowPreferences.KEY_PENDING_WINDOW_DAYS,
+                            PendingWindowPreferences.DEFAULT_WINDOW_DAYS
+                        ).coerceIn(PendingWindowPreferences.MIN_WINDOW_DAYS, PendingWindowPreferences.MAX_WINDOW_DAYS)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_FREQUENCY_PRESET)) {
+                    putStrBoth(
+                        FrequencyDisciplinePreferences.KEY_FREQUENCY_PRESET,
+                        settingsJson.optString(FrequencyDisciplinePreferences.KEY_FREQUENCY_PRESET, FrequencyPreset.FOCUSED.id)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_DEFAULT_CARRY_OVER)) {
+                    putBoolBoth(
+                        FrequencyDisciplinePreferences.KEY_DEFAULT_CARRY_OVER,
+                        settingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_DEFAULT_CARRY_OVER, false)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_MINIMAL_VIABLE_PROMPT)) {
+                    putBoolBoth(
+                        FrequencyDisciplinePreferences.KEY_MINIMAL_VIABLE_PROMPT,
+                        settingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_MINIMAL_VIABLE_PROMPT, true)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_RATE)) {
+                    putIntBoth(
+                        FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_RATE,
+                        settingsJson.optInt(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_RATE, 85).coerceIn(50, 100)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_REQUIRE_WHY_ON_CREATE)) {
+                    putBoolBoth(
+                        FrequencyDisciplinePreferences.KEY_REQUIRE_WHY_ON_CREATE,
+                        settingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_REQUIRE_WHY_ON_CREATE, false)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_TOO_MANY_HABITS_THRESHOLD)) {
+                    putIntBoth(
+                        FrequencyDisciplinePreferences.KEY_TOO_MANY_HABITS_THRESHOLD,
+                        settingsJson.optInt(FrequencyDisciplinePreferences.KEY_TOO_MANY_HABITS_THRESHOLD, 5).coerceIn(2, 12)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_MODE)) {
+                    putBoolBoth(
+                        FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_MODE,
+                        settingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_MODE, false)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_CUSTOM_PRESET_NAME)) {
+                    putStrBoth(
+                        FrequencyDisciplinePreferences.KEY_CUSTOM_PRESET_NAME,
+                        settingsJson.optString(FrequencyDisciplinePreferences.KEY_CUSTOM_PRESET_NAME, "").take(24)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_CUSTOM_SNAPSHOT_JSON)) {
+                    putStrBoth(
+                        FrequencyDisciplinePreferences.KEY_CUSTOM_SNAPSHOT_JSON,
+                        settingsJson.optString(FrequencyDisciplinePreferences.KEY_CUSTOM_SNAPSHOT_JSON, "")
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_PAUSE_DAYS_PER_CREDIT)) {
+                    putIntBoth(
+                        FrequencyDisciplinePreferences.KEY_PAUSE_DAYS_PER_CREDIT,
+                        settingsJson.optInt(FrequencyDisciplinePreferences.KEY_PAUSE_DAYS_PER_CREDIT, 5).coerceIn(1, 30)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_PAUSE_MAX_CREDITS)) {
+                    putIntBoth(
+                        FrequencyDisciplinePreferences.KEY_PAUSE_MAX_CREDITS,
+                        settingsJson.optInt(FrequencyDisciplinePreferences.KEY_PAUSE_MAX_CREDITS, 3).coerceIn(1, 10)
+                    )
+                }
+                if (settingsJson.has("story_mode_completed")) {
+                    putBoolBoth("story_mode_completed", settingsJson.optBoolean("story_mode_completed", false))
+                }
+                if (settingsJson.has(StoryModeEngine.PREF_STORY_EXITED)) {
+                    putBoolBoth(StoryModeEngine.PREF_STORY_EXITED, settingsJson.optBoolean(StoryModeEngine.PREF_STORY_EXITED, false))
+                }
+                if (settingsJson.has(StoryModeEngine.PREF_CYCLE_START_DATE)) {
+                    putStrBoth(StoryModeEngine.PREF_CYCLE_START_DATE, settingsJson.optString(StoryModeEngine.PREF_CYCLE_START_DATE, ""))
+                }
+                if (settingsJson.has("has_completed_initial_onboarding")) {
+                    putBoolBoth("has_completed_initial_onboarding", settingsJson.optBoolean("has_completed_initial_onboarding", false))
+                }
+                if (settingsJson.has("onboarding_version_completed")) {
+                    putIntBoth(
+                        "onboarding_version_completed",
+                        settingsJson.optInt("onboarding_version_completed", 0).coerceAtLeast(0)
+                    )
+                }
+                if (settingsJson.has("suppress_too_many_habits_warning")) {
+                    putBoolBoth("suppress_too_many_habits_warning", settingsJson.optBoolean("suppress_too_many_habits_warning", false))
+                }
+                if (settingsJson.has("christmas_decor_enabled")) {
+                    putBoolBoth("christmas_decor_enabled", settingsJson.optBoolean("christmas_decor_enabled", true))
+                }
+                if (settingsJson.has("new_years_eve_decor_enabled")) {
+                    putBoolBoth("new_years_eve_decor_enabled", settingsJson.optBoolean("new_years_eve_decor_enabled", true))
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_PAUSE_MODE)) {
+                    putStrBoth(
+                        FrequencyDisciplinePreferences.KEY_PAUSE_MODE,
+                        settingsJson.optString(FrequencyDisciplinePreferences.KEY_PAUSE_MODE, PauseMode.FREE.id)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_BANKED_EARNED_PAUSES)) {
+                    putIntBoth(
+                        FrequencyDisciplinePreferences.KEY_BANKED_EARNED_PAUSES,
+                        settingsJson.optInt(FrequencyDisciplinePreferences.KEY_BANKED_EARNED_PAUSES, 0)
+                            .coerceIn(0, 10)
+                    )
+                }
+                if (settingsJson.has(FrequencyDisciplinePreferences.KEY_LAST_STREAK_CHUNK)) {
+                    putIntBoth(
+                        FrequencyDisciplinePreferences.KEY_LAST_STREAK_CHUNK,
+                        settingsJson.optInt(FrequencyDisciplinePreferences.KEY_LAST_STREAK_CHUNK, 0).coerceAtLeast(0)
+                    )
+                }
+                val spentPauseArr = settingsJson.optJSONArray(FrequencyDisciplinePreferences.KEY_SPENT_PAUSE_DATES)
+                if (spentPauseArr != null) {
+                    val set = mutableSetOf<String>()
+                    for (i in 0 until spentPauseArr.length()) set.add(spentPauseArr.getString(i))
+                    putSetBoth(FrequencyDisciplinePreferences.KEY_SPENT_PAUSE_DATES, set)
+                }
+                if (settingsJson.has("settings_updated_at")) {
+                    val ts = settingsJson.optLong("settings_updated_at", System.currentTimeMillis())
+                    editor.putLong("settings_updated_at", ts)
+                    appEditor.putLong("settings_updated_at", ts)
+                }
 
                 val dismissedArr = settingsJson.optJSONArray("dismissed_reviews")
                 if (dismissedArr != null) {
@@ -418,31 +601,8 @@ object BackupManager {
                     putSetBoth("dismissed_goal_dialog_ids", set)
                 }
 
-                val folderArray = parsed.foldersArray
-                if (folderArray != null) {
-                    val folderList = mutableListOf<HabitFolder>()
-                    for (f in 0 until folderArray.length()) {
-                        val fObj = folderArray.getJSONObject(f)
-                        folderList.add(
-                            HabitFolder(
-                                id = fObj.optInt("id", 0),
-                                name = fObj.optString("name", "Ordner"),
-                                icon = fObj.optString("icon", "folder"),
-                                color = fObj.optString("color", "purple"),
-                                isCollapsed = fObj.optBoolean("isCollapsed", false),
-                                sortOrder = fObj.optInt("sortOrder", f),
-                                syncUuid = fObj.optString("syncUuid", "").ifBlank { UUID.randomUUID().toString() },
-                                updatedAt = fObj.optLong("updatedAt", System.currentTimeMillis())
-                            )
-                        )
-                    }
-                    com.example.data.FolderStorageHelper.saveFolders(context, folderList)
-                }
-
                 editor.commit()
                 appEditor.commit()
-                com.example.data.FolderStorageHelper.init(context)
-                com.example.data.EffectiveDateHelper.reload(context)
 
                 if (settingsJson.has("user_saved_color_slots")) {
                     context.getSharedPreferences("habit_prefs", Context.MODE_PRIVATE)
@@ -456,18 +616,36 @@ object BackupManager {
                         .apply()
                 }
 
-                if (settingsJson.has("obsidian_date_format")) {
+                if (settingsJson.has("obsidian_date_format") || settingsJson.has("obsidian_sync_frontmatter")) {
                     val obsidianPrefs = context.getSharedPreferences("obsidian_sync_prefs", Context.MODE_PRIVATE)
                     val obsEditor = obsidianPrefs.edit()
-                        .putString("date_format", settingsJson.optString("obsidian_date_format", "yyyy-MM-dd"))
-                        .putString("date_locale", settingsJson.optString("obsidian_date_locale", "app"))
-                        .putString("file_prefix", settingsJson.optString("obsidian_file_prefix", ""))
-                        .putBoolean("evening_sync_enabled", settingsJson.optBoolean("obsidian_evening_sync_enabled", true))
-                        .putInt("evening_sync_hour", settingsJson.optInt("obsidian_evening_sync_hour", 22))
-                        .putInt("evening_sync_minute", settingsJson.optInt("obsidian_evening_sync_minute", 30))
-                    val folderUri = settingsJson.optString("obsidian_folder_uri", "")
-                    if (folderUri.isNotBlank()) {
-                        obsEditor.putString("folder_uri", folderUri)
+                    if (settingsJson.has("obsidian_date_format")) {
+                        obsEditor
+                            .putString("date_format", settingsJson.optString("obsidian_date_format", "yyyy-MM-dd"))
+                            .putString("date_locale", settingsJson.optString("obsidian_date_locale", "app"))
+                            .putString("file_prefix", settingsJson.optString("obsidian_file_prefix", ""))
+                            .putBoolean("evening_sync_enabled", settingsJson.optBoolean("obsidian_evening_sync_enabled", true))
+                            .putInt("evening_sync_hour", settingsJson.optInt("obsidian_evening_sync_hour", 22))
+                            .putInt("evening_sync_minute", settingsJson.optInt("obsidian_evening_sync_minute", 30))
+                        val folderUri = settingsJson.optString("obsidian_folder_uri", "")
+                        if (folderUri.isNotBlank()) {
+                            obsEditor.putString("folder_uri", folderUri)
+                        }
+                    }
+                    if (settingsJson.has("obsidian_sync_frontmatter")) {
+                        obsEditor.putBoolean("sync_frontmatter", settingsJson.optBoolean("obsidian_sync_frontmatter", true))
+                    }
+                    if (settingsJson.has("obsidian_sync_checklist")) {
+                        obsEditor.putBoolean("sync_checklist", settingsJson.optBoolean("obsidian_sync_checklist", true))
+                    }
+                    if (settingsJson.has("obsidian_sync_individual_habits")) {
+                        obsEditor.putBoolean("sync_individual_habits", settingsJson.optBoolean("obsidian_sync_individual_habits", true))
+                    }
+                    val obsHabitIdsArr = settingsJson.optJSONArray("obsidian_synced_habit_ids")
+                    if (obsHabitIdsArr != null) {
+                        val set = mutableSetOf<String>()
+                        for (i in 0 until obsHabitIdsArr.length()) set.add(obsHabitIdsArr.getString(i))
+                        obsEditor.putStringSet("synced_habit_ids", set)
                     }
                     obsEditor.apply()
                 }
@@ -521,6 +699,31 @@ object BackupManager {
                     )
                 }
             }
+
+            val folderArray = parsed.foldersArray
+            if (folderArray != null) {
+                val folderList = mutableListOf<HabitFolder>()
+                for (f in 0 until folderArray.length()) {
+                    val fObj = folderArray.getJSONObject(f)
+                    folderList.add(
+                        HabitFolder(
+                            id = fObj.optInt("id", 0),
+                            name = fObj.optString("name", "Ordner"),
+                            icon = fObj.optString("icon", "folder"),
+                            color = fObj.optString("color", "purple"),
+                            isCollapsed = fObj.optBoolean("isCollapsed", false),
+                            sortOrder = fObj.optInt("sortOrder", f),
+                            syncUuid = fObj.optString("syncUuid", "").ifBlank { UUID.randomUUID().toString() },
+                            updatedAt = fObj.optLong("updatedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                com.example.data.FolderStorageHelper.saveFolders(context, folderList)
+            }
+            com.example.data.FolderStorageHelper.reload(context)
+            com.example.data.EffectiveDateHelper.reload(context)
+            com.example.data.PendingWindowPreferences.reload(context)
+            com.example.data.FrequencyDisciplinePreferences.reload(context)
 
             try {
                 com.example.data.sync.WebDavScheduledSyncScheduler.scheduleAll(context)

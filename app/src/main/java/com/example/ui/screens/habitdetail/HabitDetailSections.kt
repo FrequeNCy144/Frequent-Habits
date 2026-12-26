@@ -1,8 +1,6 @@
 package com.example.ui.screens.habitdetail
 import com.frequent.habits.R
-
 import androidx.compose.ui.res.painterResource
-
 import androidx.compose.animation.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -19,16 +17,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.*
 import com.example.tr
+import com.example.ui.HabitDetailStatsEngine
 import com.example.ui.components.InfoIconButton
+import com.example.ui.components.TimeframeSelectorPills
+import com.example.ui.components.rememberChartViewportVisibility
 import com.example.ui.theme.*
 import java.util.Locale
 
@@ -39,30 +40,46 @@ fun WeekdayFrequencySection(
     weeksWithMonthLabels: List<String>,
     language: String,
     isPeriodicHabit: Boolean = false,
-    onInfoClick: (String, String) -> Unit
+    accentColor: Color = PrimaryViolet,
+    onInfoClick: (String, String) -> Unit,
+    habit: Habit? = null,
+    habitLogs: List<HabitLog> = emptyList(),
+    pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else PrimaryViolet
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    var selectedRangeIndex by rememberSaveable(habit?.id) { mutableIntStateOf(3) }
+    val displayedWeekdayStats = remember(habit, habitLogs, pendingWindowDays, selectedRangeIndex, weekdayStats) {
+        if (selectedRangeIndex == 3 || habit == null) {
+            weekdayStats
+        } else {
+            HabitDetailStatsEngine.calculateWeekdayStats(
+                habit = habit,
+                logs = habitLogs,
+                pendingWindowDays = pendingWindowDays,
+                timeframeIndex = selectedRangeIndex
+            )
+        }
+    }
     val daysAbbr = when (language) {
         "de" -> listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
         "fr" -> listOf("Lu", "Ma", "Me", "Je", "Ve", "Sa", "Di")
         "ka" -> listOf("ორ", "სა", "ოთ", "ხუ", "პა", "შა", "კვ")
         "zh" -> listOf("一", "二", "三", "四", "五", "六", "日")
+        "ru" -> listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
         else -> listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                if (isEInk) 1.5.dp else 1.dp,
-                if (isEInk) Color(0xFF111115) else AppBorder,
-                RoundedCornerShape(20.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
             )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             // Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -70,8 +87,13 @@ fun WeekdayFrequencySection(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
+                        .size(30.dp)
+                        .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.16f), CircleShape)
+                        .border(
+                            1.dp,
+                            effectiveAccent.copy(alpha = if (isEInk) 0.65f else 0.30f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -81,11 +103,13 @@ fun WeekdayFrequencySection(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = tr(language, "WOCHENTAGS-FREQUENZ", "კვირის სიხშირე", "星期频率统计", "WEEKDAY FREQUENCY", "FRÉQUENCE PAR JOUR"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.85.sp,
+                    color = palette.mutedMeta,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -93,17 +117,38 @@ fun WeekdayFrequencySection(
                     title = tr(language, "Wochentags-Frequenz", "სამუშაო დღეების სიხშირე", "星期频率统计", "Weekday Frequency", "Fréquence par jour"),
                     explanation = tr(
                         language,
-                        "Zeigt, an welchen Wochentagen du diese Gewohnheit historisch am häufigsten abgeschlossen hast. Je heller der Kreis, desto höher die Erfolgsquote.",
-                        "აჩვენებს, კვირის რომელ დღეებში ასრულებდით ამ ჩვევას ყველაზე ხშირად. რაც უფრო მკვეთრია წრე, მით მაღალია წარმატების მაჩვენებელი.",
-                        "显示您在历史上最常完成此习惯的星期几。圆圈越亮，完成率越高。",
-                        "Shows on which weekdays you have historically completed this habit most often. The brighter the circle, the higher your completion rate.",
-                        "Indique les jours de la semaine où vous avez le plus souvent accompli cette habitude. Plus le cercle est lumineux, plus le taux de réussite est élevé."
+                        "Zeigt oben deine Erfolgsquote je Wochentag und darunter die letzten 15 Wochen als Punktraster.\n\nIm Punktraster werden nur erreichte Tage farbig hervorgehoben – alle übrigen Tage erscheinen bewusst als dezente neutrale Punkte, damit dein Fokus auf deinen aktiven Erfolgen bleibt. Ruhetage (Mond), pausierte und noch offene Tage fließen nicht in die Prozentwerte oben ein.",
+                        "ზემოთ ნაჩვენებია კვირის დღეების მიხედვით შესრულების პროცენტი, ხოლო ქვემოთ — ბოლო 15 კვირის აქტივობის ბადე.\n\nწერტილების ბადეში ფერით მხოლოდ შესრულებული დღეები გამოიყოფა — ყველა დანარჩენი დღე ნეიტრალურ წერტილად ჩანს. დასვენების (მთვარის), დაპაუზებული და ღია დღეები ზედა პროცენტებში არ ითვლება.",
+                        "上方展示按星期统计的历史完成率，下方为最近 15 周的点阵视图。\n\n点阵中仅以主题色突出显示已完成的日期，其余日期均以低调的中性小点呈现，让您专注于达成规律。休息日（月亮）、暂停日与待补录日不计入上方百分比。",
+                        "Shows your completion rate per weekday above and a 15-week dot matrix below.\n\nIn the dot matrix, only completed days are highlighted in your accent color — all other days appear as subtle neutral dots so the focus stays on your active completion patterns. Rest (Moon), paused, and still-pending days are excluded from the percentages above.",
+                        "Affiche en haut votre taux de réussite par jour de la semaine et en dessous la grille des 15 dernières semaines.\n\nDans la grille, seuls les jours accomplis sont mis en couleur — tous les autres jours apparaissent comme de discrets points neutres afin de garder le focus sur vos réussites. Les jours de repos (Lune), en pause et encore ouverts sont exclus des pourcentages ci-dessus."
                     ),
                     onClick = onInfoClick
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (habit != null) {
+                val rangeLabels = remember(language) {
+                    when (language) {
+                        "de" -> listOf("Monat", "3 Mon.", "Jahr", "Gesamt")
+                        "fr" -> listOf("Mois", "3 mois", "An", "Total")
+                        "ka" -> listOf("თვე", "3 თვე", "წელი", "სულ")
+                        "zh" -> listOf("本月", "3个月", "今年", "总计")
+                        "ru" -> listOf("Месяц", "3 мес.", "Год", "Всего")
+                        else -> listOf("Month", "3 Mos.", "Year", "Total")
+                    }
+                }
+                TimeframeSelectorPills(
+                    selectedTimeframeIndex = selectedRangeIndex,
+                    onTimeframeSelected = { selectedRangeIndex = it },
+                    language = language,
+                    customLabels = rangeLabels,
+                    accentColor = effectiveAccent
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             // 1. Horizontal circles for each of the 7 weekdays
             Row(
@@ -111,79 +156,69 @@ fun WeekdayFrequencySection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                weekdayStats.forEach { (index, _, pct) ->
+                displayedWeekdayStats.forEach { (index, _, pct) ->
                     val dayName = daysAbbr[index]
-                    val circleBgColor = if (isEInk) {
-                        when {
-                            pct == 0 -> AppCard
-                            pct <= 25 -> Color(0xFFE4E4E7)
-                            pct <= 50 -> Color(0xFFA1A1AA)
-                            pct <= 75 -> Color(0xFF52525B)
-                            else -> Color(0xFF111115)
-                        }
-                    } else {
-                        when {
-                            pct == 0 -> ProgressTrack
-                            pct <= 25 -> PrimaryViolet.copy(alpha = 0.15f)
-                            pct <= 50 -> PrimaryViolet.copy(alpha = 0.40f)
-                            pct <= 75 -> PrimaryViolet.copy(alpha = 0.70f)
-                            else -> PrimaryViolet
-                        }
+                    val circleBgColor = when {
+                        pct == 0 -> palette.elevatedBg
+                        pct <= 25 -> effectiveAccent.copy(alpha = if (isEInk) 0.18f else 0.16f)
+                        pct <= 50 -> effectiveAccent.copy(alpha = if (isEInk) 0.44f else 0.42f)
+                        pct <= 75 -> effectiveAccent.copy(alpha = if (isEInk) 0.74f else 0.72f)
+                        else -> effectiveAccent
                     }
-                    val textColor = if (isEInk) {
-                        if (pct > 50) Color.White else Color(0xFF111115)
-                    } else {
-                        if (pct > 50) Color.White else TextPrimary
+                    val textColor = when {
+                        pct > 50 -> if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+                        else -> TextPrimary
                     }
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .background(circleBgColor)
                                 .border(
-                                    if (isEInk) 1.2.dp else 1.dp,
-                                    if (isEInk) Color(0xFF111115) else if (pct == 0) AppBorder else PrimaryViolet.copy(alpha = 0.5f),
-                                    CircleShape
+                                    width = if (isEInk) 1.2.dp else 1.dp,
+                                    color = if (pct == 0) palette.border else effectiveAccent.copy(alpha = if (isEInk) 0.80f else 0.55f),
+                                    shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = dayName.take(2),
-                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FrequencyDisplayFontFamily,
                                 color = textColor,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = 10.5.sp
                             )
                         }
                         Text(
                             text = "$pct%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium
+                            fontFamily = FrequencyDisplayFontFamily,
+                            color = palette.mutedMeta,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
+            Spacer(modifier = Modifier.height(22.dp))
             // 2. Git-style Weekly Heatmap (Last 15 Weeks)
             Text(
                 text = tr(language, "AKTIVITÄT (LETZTE 15 WOCHEN)", "აქტივობა (ბოლო 15 კვირა)", "近期活动（最近 15 周）", "ACTIVITY (LAST 15 WEEKS)", "ACTIVITÉ (15 DERNIÈRES SEMAINES)"),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                fontFamily = FrequencyDisplayFontFamily,
+                color = palette.mutedMeta,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
+                letterSpacing = 0.7.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
             Column(modifier = Modifier.fillMaxWidth()) {
+                val neutralDotColor = if (isEInk) Color(0xFFD4D4D8) else palette.elevatedBg
+                val neutralDotBorder = if (isEInk) Color(0xFF111115).copy(alpha = 0.4f) else palette.border
                 // 7 weekday rows with background line and evenly spaced circles
                 for (dayIndex in 0 until 7) {
                     Row(
@@ -201,7 +236,7 @@ fun WeekdayFrequencySection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(1.dp)
-                                    .background(AppBorder.copy(alpha = 0.4f))
+                                    .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.2f) else palette.borderSubtle)
                             )
 
                             // Row of circles for each week
@@ -213,35 +248,33 @@ fun WeekdayFrequencySection(
                                 gridData.forEach { weekDays ->
                                     val cell = weekDays[dayIndex]
                                     val status = cell.second
-
                                     val isSuccess = status == "SUCCESS"
-                                    val isRest = status == "REST"
-                                    val size = when {
-                                        isSuccess -> 14.dp
-                                        isRest -> 11.dp
-                                        else -> 4.dp
-                                    }
-                                    val color = when {
-                                        isSuccess -> if (isEInk) Color(0xFF111115) else PrimaryViolet
-                                        isRest -> if (isEInk) AppCard else SuccessGreen.copy(alpha = 0.15f)
-                                        status == "FAILED" -> if (isEInk) Color(0xFF71717A) else ProgressTrack
-                                        else -> ProgressTrack.copy(alpha = if (isEInk) 0.55f else 0.3f)
-                                    }
-                                    val restBorderColor = if (isEInk) Color(0xFF111115) else SuccessGreen
 
                                     Box(
-                                        modifier = Modifier.size(14.dp),
+                                        modifier = Modifier.size(16.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(size)
-                                                .background(color, CircleShape)
-                                                .then(
-                                                    if (isRest) Modifier.border(1.5.dp, restBorderColor, CircleShape)
-                                                    else Modifier
+                                        if (isSuccess) {
+                                            if (!isEInk) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .background(effectiveAccent.copy(alpha = 0.22f), CircleShape)
                                                 )
-                                        )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(12.dp)
+                                                    .background(effectiveAccent, CircleShape)
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .background(neutralDotColor, CircleShape)
+                                                    .border(0.6.dp, neutralDotBorder, CircleShape)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -256,9 +289,9 @@ fun WeekdayFrequencySection(
                         ) {
                             Text(
                                 text = daysAbbr[dayIndex].take(2),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                fontSize = 9.sp,
+                                fontFamily = FrequencyDisplayFontFamily,
+                                color = palette.mutedMeta,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -280,15 +313,15 @@ fun WeekdayFrequencySection(
                         gridData.forEachIndexed { index, _ ->
                             val label = weeksWithMonthLabels[index]
                             Box(
-                                modifier = Modifier.width(14.dp),
+                                modifier = Modifier.width(16.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 if (label.isNotEmpty()) {
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
-                                        fontSize = 8.sp,
+                                        fontFamily = FrequencyDisplayFontFamily,
+                                        color = palette.mutedMeta,
+                                        fontSize = 8.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         softWrap = false,
@@ -300,64 +333,44 @@ fun WeekdayFrequencySection(
                     }
                     Spacer(modifier = Modifier.width(40.dp)) // Matches 12.dp spacer + 28.dp label
                 }
-
                 Spacer(modifier = Modifier.height(10.dp))
-
-                // 4. Compact activity dot legend (Ruhetag only shown for periodic habits)
+                // 4. Compact activity dot legend (only completed days highlighted)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .background(if (isEInk) Color(0xFF111115) else PrimaryViolet, CircleShape)
+                                .background(effectiveAccent, CircleShape)
                         )
                         Text(
                             text = tr(language, "Erreicht", "შესრულებული", "已完成", "Completed", "Terminé"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            fontSize = 10.sp
+                            fontFamily = FrequencyBodyFontFamily,
+                            color = palette.mutedMeta,
+                            fontSize = 10.5.sp
                         )
-                    }
-                    if (isPeriodicHabit) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .background(if (isEInk) AppCard else SuccessGreen.copy(alpha = 0.15f), CircleShape)
-                                    .border(1.5.dp, if (isEInk) Color(0xFF111115) else SuccessGreen, CircleShape)
-                            )
-                            Text(
-                                text = tr(language, "Ruhetag", "დასვენება", "休息日", "Rest day", "Repos"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                fontSize = 10.sp
-                            )
-                        }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
-                                .background(if (isEInk) Color(0xFF71717A) else ProgressTrack, CircleShape)
+                                .size(5.dp)
+                                .background(neutralDotColor, CircleShape)
+                                .border(0.6.dp, neutralDotBorder, CircleShape)
                         )
                         Text(
-                            text = tr(language, "Verpasst / Offen", "გამოტოვებული / ღია", "未达成 / 待办", "Missed / Open", "Manqué / Ouvert"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            fontSize = 10.sp
+                            text = tr(language, "Sonstige Tage", "სხვა დღეები", "其他日期", "Other days", "Autres jours"),
+                            fontFamily = FrequencyBodyFontFamily,
+                            color = palette.mutedMeta,
+                            fontSize = 10.5.sp
                         )
                     }
                 }
@@ -370,25 +383,24 @@ fun WeekdayFrequencySection(
 fun HabitTargetSection(
     state: HabitDetailUiState?,
     language: String,
+    accentColor: Color = PrimaryViolet,
     onInfoClick: (String, String) -> Unit = { _, _ -> }
 ) {
     val stats = state?.targetStats ?: return
     val habit = state.habit
 
-    val isEInk = LocalEInkMode.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                if (isEInk) 1.5.dp else 1.dp,
-                if (isEInk) Color(0xFF111115) else AppBorder,
-                RoundedCornerShape(20.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
             )
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            val effectiveAccent = if (isEInk) Color(0xFF111115) else PrimaryViolet
+        Column(modifier = Modifier.padding(18.dp)) {
+            val effectiveAccent = accentColor
             // Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -396,8 +408,13 @@ fun HabitTargetSection(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
+                        .size(30.dp)
+                        .background(effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.16f), CircleShape)
+                        .border(
+                            1.dp,
+                            effectiveAccent.copy(alpha = if (isEInk) 0.65f else 0.30f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -407,11 +424,13 @@ fun HabitTargetSection(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = tr(language, "ZIELERFÜLLUNG (ZIEL)", "მიზნობრივი შესრულება", "目标达成表现", "TARGET PERFORMANCE", "OBJECTIF ATTEINT"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.85.sp,
+                    color = palette.mutedMeta,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -422,20 +441,13 @@ fun HabitTargetSection(
                 )
             }
 
-            // Today, Week, Month, Year rows (omit Quarter)
             val periodLabels = listOf(
                 tr(language, "Heute", "დღეს", "今天", "Today", "Aujourd'hui"),
                 tr(language, "Woche", "კვირა", "本周", "Week", "Semaine"),
                 tr(language, "Monat", "თვე", "本月", "Month", "Mois"),
                 tr(language, "Jahr", "წელი", "本年", "Year", "Année")
             )
-
-            val periodStatsList = listOf(
-                stats.today,
-                stats.week,
-                stats.month,
-                stats.year
-            )
+            val periodStatsList = listOf(stats.today, stats.week, stats.month, stats.year)
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 periodLabels.zip(periodStatsList).forEach { (label, periodStat) ->
@@ -446,7 +458,8 @@ fun HabitTargetSection(
                         isNumerical = periodStat.isNumerical,
                         isNegative = habit.isNegative,
                         unit = habit.unit,
-                        language = language
+                        language = language,
+                        accentColor = accentColor
                     )
                 }
             }
@@ -462,11 +475,16 @@ fun TargetProgressRow(
     isNumerical: Boolean,
     isNegative: Boolean = false,
     unit: String,
-    language: String
+    language: String,
+    accentColor: Color = PrimaryViolet
 ) {
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val (hasEnteredViewport, viewportModifier) = rememberChartViewportVisibility(minVisibleFraction = 0.25f)
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(viewportModifier)
     ) {
         val progressFraction = remember(actual, target) {
             if (target > 0f) (actual / target).coerceIn(0f, 1f) else 0f
@@ -474,21 +492,25 @@ fun TargetProgressRow(
         var hasAnimatedTargetRow by rememberSaveable(actual, target) { mutableStateOf(false) }
         val animFraction = remember { androidx.compose.animation.core.Animatable(if (hasAnimatedTargetRow) progressFraction else 0f) }
 
-        LaunchedEffect(progressFraction, isEInk) {
+        LaunchedEffect(progressFraction, isEInk, hasEnteredViewport) {
             if (isEInk) {
                 animFraction.snapTo(progressFraction)
                 hasAnimatedTargetRow = true
             } else if (!hasAnimatedTargetRow) {
-                animFraction.snapTo(0f)
-                animFraction.animateTo(
-                    targetValue = progressFraction,
-                    animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
-                )
-                hasAnimatedTargetRow = true
+                if (!hasEnteredViewport) {
+                    animFraction.snapTo(0f)
+                } else {
+                    animFraction.snapTo(0f)
+                    animFraction.animateTo(
+                        targetValue = progressFraction,
+                        animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing)
+                    )
+                    hasAnimatedTargetRow = true
+                }
             } else {
                 animFraction.animateTo(
                     targetValue = progressFraction,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)
                 )
             }
         }
@@ -516,8 +538,9 @@ fun TargetProgressRow(
             // Period label (e.g. Heute, Woche, etc.)
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                fontFamily = FrequencyDisplayFontFamily,
+                fontSize = 13.5.sp,
+                color = palette.mutedMeta,
                 fontWeight = FontWeight.Bold
             )
 
@@ -525,7 +548,8 @@ fun TargetProgressRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "$formattedActual$unitSuffix",
-                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 14.sp,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -543,9 +567,9 @@ fun TargetProgressRow(
                         }
                     }
                     val diffColor = when {
-                        isEInk -> TextPrimary
                         isNegative -> ErrorRed
-                        else -> Color(0xFF4ADE80)
+                        isEInk -> Color(0xFF047857)
+                        else -> SuccessGreen
                     }
 
                     Text(
@@ -557,16 +581,18 @@ fun TargetProgressRow(
                                 }
                             }
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(start = 4.dp)
                     )
                 } else {
                     Text(
                         text = tr(language, " (Kein Ziel)", "(სამიზნე არ არის)", "（无目标）", " (No Target)", " (Sans objectif)"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta,
                         fontWeight = FontWeight.Normal,
                         modifier = Modifier.padding(start = 4.dp)
                     )
@@ -582,15 +608,15 @@ fun TargetProgressRow(
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(ProgressTrack)
+                .background(palette.elevatedBg)
+                .border(0.8.dp, palette.borderSubtle, RoundedCornerShape(5.dp))
         ) {
             val barBrush = when {
-                isEInk -> SolidColor(if (hasExceeded && isNegative) Color(0xFF52525B) else Color(0xFF111115))
                 hasExceeded && isNegative -> SolidColor(ErrorRed)
-                hasExceeded -> Brush.horizontalGradient(colors = listOf(PrimaryViolet, SuccessGreen))
-                else -> SolidColor(PrimaryViolet)
+                isEInk && hasExceeded -> SolidColor(SuccessGreen)
+                hasExceeded -> Brush.horizontalGradient(colors = listOf(accentColor, SuccessGreen))
+                else -> SolidColor(accentColor)
             }
-            // Progress bar (colored portion)
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -601,4 +627,3 @@ fun TargetProgressRow(
         }
     }
 }
-

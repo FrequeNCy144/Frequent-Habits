@@ -6,10 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,7 +19,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +54,7 @@ fun OverallStatsScreen(
     val perfectDaysStats by viewModel.perfectDaysStats.collectAsStateWithLifecycle()
     val allHabits by viewModel.allHabits.collectAsStateWithLifecycle()
     val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    val allMilestoneRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle()
     val allDailyNotes by viewModel.allDailyNotes.collectAsStateWithLifecycle()
     val accentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
     val accentColor = remember(accentColorName) { HabitIconMapping.getColor(accentColorName) }
@@ -61,15 +66,26 @@ fun OverallStatsScreen(
     val activeCell by viewModel.activeHeatmapCell.collectAsStateWithLifecycle()
     val formattedDate by viewModel.formattedActiveCellDate.collectAsStateWithLifecycle()
     val firstHabitDateStr by viewModel.firstHabitDateStr.collectAsStateWithLifecycle()
+    val pendingWindowDays by viewModel.pendingWindowDays.collectAsStateWithLifecycle()
+    val pendingCatchUpSummary by viewModel.pendingCatchUpSummary.collectAsStateWithLifecycle()
+    val pauseCreditState by viewModel.pauseCreditState.collectAsStateWithLifecycle()
+    val todayDateString by viewModel.todayDateString.collectAsStateWithLifecycle()
+    val overallCalendarData by viewModel.overallCalendarData.collectAsStateWithLifecycle()
 
     var activeExplanation by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var selectedReviewYear by remember { mutableStateOf<Int?>(null) }
-    var selectedReviewMonth by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var showCatchUpSheet by remember { mutableStateOf(false) }
     var showReviewArchive by remember { mutableStateOf(false) }
     var showReviewExplanation by remember { mutableStateOf(false) }
-    val isNYReviewWindow = remember { isNewYearReviewPeriod() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isNYReviewWindow = remember { isNewYearReviewPeriod(context) }
 
-    val currentYear = remember { EffectiveDateHelper.today().year }
+    val currentYear = remember(todayDateString) {
+        try { java.time.LocalDate.parse(todayDateString).year } catch (_: Exception) { EffectiveDateHelper.today(context).year }
+    }
+    val bannerReviewYear = remember(todayDateString) {
+        val d = try { java.time.LocalDate.parse(todayDateString) } catch (_: Exception) { EffectiveDateHelper.today(context) }
+        if (d.monthValue == 1) d.year - 1 else d.year
+    }
     val availableYears = remember(allLogs, currentYear) {
         val logYears = allLogs.mapNotNull {
             if (it.date.length >= 4) it.date.substring(0, 4).toIntOrNull() else null
@@ -79,8 +95,8 @@ fun OverallStatsScreen(
             .sortedDescending()
     }
 
-    val currentYearMonth = remember {
-        val t = EffectiveDateHelper.today()
+    val currentYearMonth = remember(todayDateString) {
+        val t = try { java.time.LocalDate.parse(todayDateString) } catch (_: Exception) { EffectiveDateHelper.today() }
         t.year to t.monthValue
     }
     val availableMonths = remember(allLogs, currentYearMonth) {
@@ -105,109 +121,50 @@ fun OverallStatsScreen(
         .sortedWith(compareByDescending<Pair<Int, Int>> { it.first }.thenByDescending { it.second })
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(AppBg)) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val topSafePadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val headerScrimRampPx = with(density) { 28.dp.toPx() }.coerceAtLeast(1f)
+    val headerScrimAlpha by remember(listState, headerScrimRampPx) {
+        derivedStateOf {
+            when {
+                listState.firstVisibleItemIndex > 0 -> 1f
+                listState.firstVisibleItemScrollOffset > 0 ->
+                    (listState.firstVisibleItemScrollOffset / headerScrimRampPx).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .frequencyTopScrollFade(
+                    listState = listState,
+                    topSafePadding = topSafePadding,
+                    isEInk = palette.isEInk,
+                    extraFade = 68.dp
+                )
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 140.dp, top = 84.dp)
+            contentPadding = PaddingValues(top = topSafePadding + 84.dp, bottom = 140.dp)
         ) {
-            // Yearly Review Banner (Shown strictly during New Year period)
-            if (isNYReviewWindow) {
+            // Yearly Review Banner (Shown strictly during New Year period when logs exist for that year)
+            if (isNYReviewWindow && (availableYears.contains(bannerReviewYear) || allLogs.any { it.date.startsWith("$bannerReviewYear-") })) {
                 item(key = "yearly_review_banner") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.Transparent
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (isEInk) {
-                                    Modifier.background(AppCard, shape = RoundedCornerShape(20.dp))
-                                } else {
-                                    Modifier.background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                accentColor,
-                                                accentColor.copy(alpha = 0.85f),
-                                                accentColor.copy(alpha = 0.70f)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
-                                }
-                            )
-                            .border(if (isEInk) 1.5.dp else 1.dp, if (isEInk) Color(0xFF111115) else Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-                            .padding(18.dp)
-                    ) {
-                        val bannerFg = if (isEInk) TextPrimary else Color.White
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        color = if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else Color.White.copy(alpha = 0.2f),
-                                        shape = CircleShape
-                                    ) {
-                                        Text(
-                                            text = "✨ " + (tr(language, "RÜCKBLICK $currentYear", "$currentYear მიმოხილვა", "$currentYear 年度回顾", "$currentYear REVIEW", "BILAN $currentYear")),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = bannerFg,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = tr(language, "Dein Jahresrückblick $currentYear", "თქვენი $currentYear ამბავი", "你的 $currentYear 年度故事", "Your $currentYear Story", "Votre bilan $currentYear"),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = bannerFg,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = tr(language, "Highlights, Statistiken & Star-Gewohnheiten entdecken", "აღმოაჩინეთ თქვენი მაჩვენებლები, სტატისტიკა და ვარსკვლავების ჩვევები", "探索你的高光时刻、数据统计与明星习惯", "Discover your highlights, stats & star habits", "Découvrez vos temps forts, stats et habitudes phares"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isEInk) TextSecondary else Color.White.copy(alpha = 0.85f)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Button(
-                                onClick = { selectedReviewYear = currentYear },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isEInk) Color(0xFF111115) else Color.White,
-                                    contentColor = if (isEInk) Color.White else accentColor
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = if (isEInk) 0.dp else 2.dp)
-                            ) {
-                                val btnTextColor = if (isEInk) Color.White else accentColor
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = "Play",
-                                    tint = btnTextColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = tr(language, "Starten", "თამაში", "开始体验", "Play", "Lancer"),
-                                    fontWeight = FontWeight.Bold,
-                                    color = btnTextColor
-                                )
-                            }
-                        }
-                    }
+                    OverallReviewBannerCard(
+                        currentYear = bannerReviewYear,
+                        language = language,
+                        accentColor = accentColor,
+                        onStartReview = { viewModel.setDeepLinkReviewYear(bannerReviewYear) }
+                    )
                 }
-            }
             }
 
             // 1. Overall Account Strength Gauge
@@ -242,25 +199,28 @@ fun OverallStatsScreen(
                     }
                 }
 
-                val cardBorderColor = if (isEInk) Color(0xFF111115) else ringColor.copy(alpha = 0.85f)
-                val cardBorderWidth = 2.dp
+                val cardBorderColor = ringColor.copy(alpha = if (isEInk) 0.72f else 0.78f)
+                val cardBorderWidth = 1.5.dp
 
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = AppCard),
-                    shape = RoundedCornerShape(22.dp),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(22.dp))
+                        .frequencyCardSurface(
+                            palette = palette,
+                            shape = FrequencyShapes.HeroCardShape,
+                            borderColor = cardBorderColor,
+                            borderWidth = cardBorderWidth
+                        )
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // Title and info button above the semi-circle gauge
-                        val effectiveBadgeAccent = if (isEInk) Color(0xFF111115) else accentColor
-                        val effectiveRingColor = if (isEInk) Color(0xFF111115) else ringColor
+                        val effectiveBadgeAccent = accentColor
+                        val effectiveRingColor = if (isEInk && strength in 35..69) Color(0xFFD97706) else ringColor
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -271,8 +231,13 @@ fun OverallStatsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
-                                        .background(effectiveBadgeAccent.copy(alpha = if (isEInk) 0.12f else 0.18f), CircleShape),
+                                        .size(30.dp)
+                                        .background(effectiveBadgeAccent.copy(alpha = if (isEInk) 0.12f else 0.16f), CircleShape)
+                                        .border(
+                                            1.dp,
+                                            effectiveBadgeAccent.copy(alpha = if (isEInk) 0.60f else 0.30f),
+                                            CircleShape
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -282,13 +247,14 @@ fun OverallStatsScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = tr(language, "GESAMT-STÄRKE", "საერთო სიძლიერე", "综合稳固度", "OVERALL STRENGTH", "FORCE GLOBALE"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary,
+                                    fontFamily = FrequencyDisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontSize = 11.sp,
+                                    letterSpacing = 0.85.sp,
+                                    color = palette.mutedMeta
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 InfoIconButton(
@@ -315,18 +281,46 @@ fun OverallStatsScreen(
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             val sweepHalfVal = (animatedStrength / 100f) * 180f
+                            val trackColor = if (isEInk) Color(0xFFE4E4E7) else palette.elevatedBg
                             Canvas(
                                 modifier = Modifier
                                     .width(290.dp)
                                     .height(150.dp)
                             ) {
-                                val strokeWidth = 18.dp.toPx()
+                                val strokeWidth = 17.dp.toPx()
                                 val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                                val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
-                                val arcSize = Size(size.width - strokeWidth, (size.height * 2) - strokeWidth)
+                                val arcRadius = minOf((size.width - strokeWidth) / 2f, size.height - strokeWidth / 2f)
+                                val arcCenter = Offset(size.width / 2f, strokeWidth / 2f + arcRadius)
+                                val topLeft = Offset(arcCenter.x - arcRadius, arcCenter.y - arcRadius)
+                                val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
+
+                                // Instrument tick marks along inside curve
+                                val tickInnerR = arcRadius - strokeWidth * 0.92f
+                                val tickOuterR = arcRadius - strokeWidth * 0.65f
+                                val tickCount = 12
+                                for (i in 0..tickCount) {
+                                    val angleRad = PI + (i.toFloat() / tickCount.toFloat()) * PI
+                                    val p1 = Offset(
+                                        arcCenter.x + cos(angleRad).toFloat() * tickInnerR,
+                                        arcCenter.y + sin(angleRad).toFloat() * tickInnerR
+                                    )
+                                    val p2 = Offset(
+                                        arcCenter.x + cos(angleRad).toFloat() * tickOuterR,
+                                        arcCenter.y + sin(angleRad).toFloat() * tickOuterR
+                                    )
+                                    val isMajor = i % 3 == 0
+                                    drawLine(
+                                        color = if (isEInk) Color(0xFF111115).copy(alpha = if (isMajor) 0.5f else 0.22f)
+                                        else palette.border.copy(alpha = if (isMajor) 0.75f else 0.38f),
+                                        start = p1,
+                                        end = p2,
+                                        strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                }
 
                                 drawArc(
-                                    color = ProgressTrack,
+                                    color = trackColor,
                                     startAngle = 180f,
                                     sweepAngle = 180f,
                                     useCenter = false,
@@ -334,10 +328,40 @@ fun OverallStatsScreen(
                                     size = arcSize,
                                     style = stroke
                                 )
+                                drawArc(
+                                    color = if (isEInk) Color(0xFF111115).copy(alpha = 0.25f) else palette.borderSubtle,
+                                    startAngle = 180f,
+                                    sweepAngle = 180f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round)
+                                )
 
                                 if (sweepHalfVal > 0f) {
+                                    if (!isEInk) {
+                                        drawArc(
+                                            color = effectiveRingColor.copy(alpha = 0.26f),
+                                            startAngle = 180f,
+                                            sweepAngle = sweepHalfVal,
+                                            useCenter = false,
+                                            topLeft = topLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = strokeWidth + 8.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
                                     drawArc(
-                                        color = effectiveRingColor,
+                                        brush = if (isEInk) {
+                                            Brush.horizontalGradient(listOf(effectiveRingColor, effectiveRingColor))
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    effectiveRingColor.copy(alpha = 0.85f),
+                                                    effectiveRingColor,
+                                                    lerp(effectiveRingColor, Color.White, 0.28f)
+                                                )
+                                            )
+                                        },
                                         startAngle = 180f,
                                         sweepAngle = sweepHalfVal,
                                         useCenter = false,
@@ -345,6 +369,18 @@ fun OverallStatsScreen(
                                         size = arcSize,
                                         style = stroke
                                     )
+                                    if (!isEInk) {
+                                        val endRad = (180.0 + sweepHalfVal.toDouble()) * (PI / 180.0)
+                                        val tipCenter = Offset(
+                                            arcCenter.x + cos(endRad).toFloat() * arcRadius,
+                                            arcCenter.y + sin(endRad).toFloat() * arcRadius
+                                        )
+                                        drawCircle(
+                                            color = lerp(effectiveRingColor, Color.White, 0.65f),
+                                            radius = strokeWidth * 0.26f,
+                                            center = tipCenter
+                                        )
+                                    }
                                 }
                             }
 
@@ -354,8 +390,9 @@ fun OverallStatsScreen(
                             ) {
                                 Text(
                                     text = "${animatedStrength.toInt()}",
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    fontSize = 32.sp,
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    fontSize = 36.sp,
+                                    letterSpacing = (-1.0).sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = TextPrimary
                                 )
@@ -363,7 +400,8 @@ fun OverallStatsScreen(
                                 if (strLabel.isNotBlank()) {
                                     Text(
                                         text = strLabel,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        fontFamily = FrequencyDisplayFontFamily,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = effectiveRingColor
                                     )
@@ -384,21 +422,22 @@ fun OverallStatsScreen(
                         perfectDaysStats = perfectDaysStats,
                         language = language,
                         accentColor = accentColor,
+                        onPendingFlameClick = { showCatchUpSheet = true },
                         onInfoClick = { t, e -> activeExplanation = t to e }
                     )
                 }
             }
-            // 3. Activity Heatmap Card
+
+            // 3. Activity Calendar History Card
             item(key = "overall_calendar") {
                 OverallActivityHeatmapCard(
                     language = language,
                     viewModel = viewModel,
-                    heatmapYearGridData = heatmapYearGridData,
-                    heatmapYearMonthLabels = heatmapYearMonthLabels,
-                    activeCell = activeCell,
-                    formattedDate = formattedDate,
+                    overallCalendarData = overallCalendarData,
+                    todayDateString = todayDateString,
                     firstHabitDateStr = firstHabitDateStr,
                     allDailyNotes = allDailyNotes,
+                    pendingPastDates = remember(pendingCatchUpSummary) { pendingCatchUpSummary.pastEntries.map { it.dateStr }.toSet() },
                     accentColor = accentColor,
                     onNavigateToToday = onNavigateToToday,
                     onExplanationClick = { t, e -> activeExplanation = t to e }
@@ -410,14 +449,18 @@ fun OverallStatsScreen(
                 OverallFocusHighlightsCard(
                     habitsWithStats = habitsWithStats,
                     language = language,
+                    accentColor = accentColor,
                     onExplanationClick = { t, e -> activeExplanation = t to e }
                 )
             }
             // 5. Overall Success Rate Card (Donut Chart + Timeframe Switcher Tabs)
             item(key = "overall_success_rate") {
                 var selectedTimeframeIndex by rememberSaveable { mutableIntStateOf(0) }
-                val overallStats = remember(allHabits, allLogs, selectedTimeframeIndex) {
-                    calculateOverallSuccessStats(allHabits, allLogs, selectedTimeframeIndex)
+                val overallStats = remember(allHabits, allLogs, selectedTimeframeIndex, pendingWindowDays, todayDateString) {
+                    calculateOverallSuccessStats(allHabits, allLogs, selectedTimeframeIndex, pendingWindowDays, todayDateString)
+                }
+                val hasPeriodicOrRest = remember(overallStats.restCount) {
+                    overallStats.restCount > 0
                 }
 
                 SuccessRateCard(
@@ -425,21 +468,33 @@ fun OverallStatsScreen(
                     doneCount = overallStats.doneCount,
                     missedCount = overallStats.missedCount,
                     skippedCount = overallStats.skippedCount,
-                    pendingCount = overallStats.pendingCount,
+                    restCount = overallStats.restCount,
                     language = language,
                     infoTitle = tr(language, "Gesamt-Erfolgsquote", "საერთო წარმატების მაჩვენებელი", "综合成功率", "Overall Success Rate", "Taux de réussite global"),
-                    infoExplanation = tr(
-                        language,
-                        "Aufschlüsselung aller gewerteten Gewohnheitstage nach Status (Erreicht, Gescheitert, Skipped/Pausiert, Ausstehend). Leere Ruhetage (Mond) nach erreichtem Wochen-/Periodenziel und offene Puffer-Tage werden nicht als gescheitert gezählt.",
-                        "შეფასებული დღეების დაყოფა სტატუსის მიხედვით (შესრულებული, ვერ მოხერხდა, გამოტოვებული, მომლოდინე). მიზნის მიღწევის შემდეგ დასვენების დღეები (მთვარე) არ ითვლება გაცდენილად.",
-                        "按状态统计所有计入评估的习惯日期（已完成、未达成、已跳过、待完成）。周期达标后的休息日（月亮）和缓冲日不会计为未达成。",
-                        "Breakdown of evaluated scheduled days by status (Done, Missed, Skipped/Paused, Pending). Empty rest days (moon) after reaching a periodic goal and open buffer days are never counted as Missed.",
-                        "Répartition des jours évalués par statut (Terminé, Échoué, Ignoré, En attente). Les jours de repos (lune) après un objectif périodique atteint et les jours tampons ne comptent pas comme Échoué."
-                    ),
+                    infoExplanation = if (hasPeriodicOrRest) {
+                        tr(
+                            language,
+                            "Aufschlüsselung der gewerteten Gewohnheitstage nach Status (Erreicht, Gescheitert, Skipped/Pausiert, Ruhetag).\n\nDer Prozentwert in der Mitte berechnet sich rein aus abgeschlossenen Tagen (Erreicht / (Erreicht + Gescheitert)). Noch offene Tage im Nachholfenster siehst du direkt an den gelben Tageskreisen im Zeitstrahl sowie über die gestrichelte Flamme.",
+                            "შეფასებული დღეების დაყოფა სტატუსის მიხედვით (შესრულებული, ვერ მოხერხდა, გამოტოვებული, დასვენება).\n\nცენტრალური პროცენტი ითვლება დასრულებული დღეებიდან (შესრულებული / (შესრულებული + ვერ მოხერხდა)). ღია დღეები ჩანს ზედა ყვითელ რგოლებზე ან წყვეტილ ცეცხლზე დაჭერით.",
+                            "按状态统计已评估的习惯天数（完成、未达成、跳过、休息日）。\n\n中心百分比仅基于已结算天数计算（完成 / (完成 + 未达成)）。待补录的开放天数可直接查看顶部黄色时间轴圆圈或点击虚线火焰。",
+                            "Breakdown of evaluated habit days by status (Done, Missed, Skipped/Paused, Rest).\n\nThe center percentage is computed solely from settled days (Done / (Done + Missed)). Still-open days inside the catch-up window are shown by the yellow timeline rings and the dashed flame.",
+                            "Répartition des jours évalués par statut (Terminé, Échoué, Ignoré, Repos).\n\nLe pourcentage central est calculé uniquement sur les jours clôturés (Terminé / (Terminé + Échoué)). Les jours ouverts apparaissent sur les anneaux jaunes et via la flamme pointillée."
+                        )
+                    } else {
+                        tr(
+                            language,
+                            "Aufschlüsselung der gewerteten Gewohnheitstage nach Status (Erreicht, Gescheitert, Skipped/Pausiert).\n\nDer Prozentwert in der Mitte berechnet sich rein aus abgeschlossenen Tagen (Erreicht / (Erreicht + Gescheitert)). Noch offene Tage im Nachholfenster siehst du direkt an den gelben Tageskreisen im Zeitstrahl sowie über die gestrichelte Flamme.",
+                            "შეფასებული დღეების დაყოფა სტატუსის მიხედვით (შესრულებული, ვერ მოხერხდა, გამოტოვებული).\n\nცენტრალური პროცენტი ითვლება დასრულებული დღეებიდან (შესრულებული / (შესრულებული + ვერ მოხერხდა)). ღია დღეები ჩანს ზედა ყვითელ რგოლებზე ან წყვეტილ ცეცხლზე დაჭერით.",
+                            "按状态统计已评估的习惯天数（完成、未达成、跳过）。\n\n中心百分比仅基于已结算天数计算（完成 / (完成 + 未达成)）。待补录的开放天数可直接查看顶部黄色时间轴圆圈或点击虚线火焰。",
+                            "Breakdown of evaluated habit days by status (Done, Missed, Skipped/Paused).\n\nThe center percentage is computed solely from settled days (Done / (Done + Missed)). Still-open days inside the catch-up window are shown by the yellow timeline rings and the dashed flame.",
+                            "Répartition des jours évalués par statut (Terminé, Échoué, Ignoré).\n\nLe pourcentage central est calculé uniquement sur les jours clôturés (Terminé / (Terminé + Échoué)). Les jours ouverts apparaissent sur les anneaux jaunes et via la flamme pointillée."
+                        )
+                    },
                     onInfoClick = { t, e -> activeExplanation = t to e },
                     showTimeframeSelector = true,
                     selectedTimeframeIndex = selectedTimeframeIndex,
                     accentColor = accentColor,
+                    showRest = hasPeriodicOrRest,
                     onTimeframeSelected = { selectedTimeframeIndex = it }
                 )
             }
@@ -471,37 +526,30 @@ fun OverallStatsScreen(
             ExplanationDialog(
                 title = activeExplanation!!.first,
                 explanation = activeExplanation!!.second,
+                language = language,
+                accentColor = accentColor,
                 onDismiss = { activeExplanation = null }
             )
         }
 
-        if (selectedReviewYear != null) {
-            val year = selectedReviewYear!!
-            YearlyReviewDialog(
-                year = year,
-                allHabits = allHabits,
+        if (showCatchUpSheet) {
+            PendingCatchUpSheet(
+                summary = pendingCatchUpSummary,
                 allLogs = allLogs,
                 language = language,
-                viewModel = viewModel,
-                onDismiss = {
-                    viewModel.dismissReview("yearly_${year}")
-                    selectedReviewYear = null
-                }
-            )
-        }
-
-        if (selectedReviewMonth != null) {
-            val (year, month) = selectedReviewMonth!!
-            MonthlyReviewDialog(
-                year = year,
-                month = month,
-                allHabits = allHabits,
-                allLogs = allLogs,
-                language = language,
-                viewModel = viewModel,
-                onDismiss = {
-                    viewModel.dismissReview("monthly_${year}_${month}")
-                    selectedReviewMonth = null
+                accentColor = accentColor,
+                todayDateString = todayDateString,
+                pauseCreditState = pauseCreditState,
+                onDismiss = { showCatchUpSheet = false },
+                onComplete = { viewModel.completePendingEntry(it) },
+                onFail = { viewModel.failPendingEntry(it) },
+                onPause = { viewModel.pausePendingEntry(it) },
+                onRest = { viewModel.restPendingEntry(it) },
+                onLogNumeric = { entry, value -> viewModel.logPendingNumericEntry(entry, value) },
+                onNavigateToDate = { dateStr ->
+                    showCatchUpSheet = false
+                    viewModel.selectDateAndSyncWeek(dateStr)
+                    onNavigateToToday()
                 }
             )
         }
@@ -537,6 +585,8 @@ fun OverallStatsScreen(
 • Le score correspond à la moyenne de la force de toutes vos habitudes à ce moment-là.
 • Vous pouvez activer les bilans mensuels et annuels séparément dans les paramètres."""
                 ),
+                language = language,
+                accentColor = accentColor,
                 onDismiss = { showReviewExplanation = false }
             )
         }
@@ -550,52 +600,58 @@ fun OverallStatsScreen(
             language = language,
             onShowReviewExplanation = { showReviewExplanation = true },
             onSelectReviewMonth = { (y, m) ->
-                selectedReviewMonth = y to m
+                viewModel.setDeepLinkReviewMonth(y to m)
                 showReviewArchive = false
             },
             onSelectReviewYear = { y ->
-                selectedReviewYear = y
+                viewModel.setDeepLinkReviewYear(y)
                 showReviewArchive = false
             },
-            onDismiss = { showReviewArchive = false }
+            onDismiss = { showReviewArchive = false },
+            allMilestoneRewards = allMilestoneRewards,
+            pendingWindowDays = pendingWindowDays,
+            todayDateString = todayDateString
         )
 
-        // Floating Header Overlay with vertical gradient fade-out
+        // Floating Header Overlay (shows ambient backdrop at rest, fades in smooth scrim when scrolled)
+        val effectiveScrimAlpha = if (palette.isEInk) 1f else headerScrimAlpha
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            AppBg,
-                            AppBg,
-                            AppBg.copy(alpha = 0.9f),
-                            AppBg.copy(alpha = 0.5f),
+                            palette.canvasBg.copy(alpha = 0.96f * effectiveScrimAlpha),
+                            palette.canvasBg.copy(alpha = 0.84f * effectiveScrimAlpha),
+                            palette.canvasBg.copy(alpha = 0.38f * effectiveScrimAlpha),
                             Color.Transparent
                         )
                     )
                 )
                 .align(Alignment.TopCenter)
+                .padding(start = 16.dp, top = topSafePadding + 20.dp, end = 16.dp, bottom = 14.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ModernBackButton(onClick = onBack)
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = tr(language, "Gesamt-Statistiken", "საერთო სტატისტიკა", "综合统计", "Overall Statistics", "Statistiques globales"),
-                    style = MaterialTheme.typography.displayMedium,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            FrequencySubpageHeader(
+                title = tr(language, "Gesamt-Statistiken", "საერთო სტატისტიკა", "综合统计", "Overall Statistics", "Statistiques globales"),
+                accentColor = accentColor,
+                leadingContent = {
+                    ModernBackButton(onClick = onBack, accentColor = accentColor)
+                },
+                trailingContent = {
+                    FrequencyIconButton(
+                        onClick = { showReviewArchive = true },
+                        accentColor = accentColor,
+                        testTag = "btn_overall_review_archive"
+                    ) { _ ->
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_sparkle),
+                            contentDescription = tr(language, "Rückblicke", "მიმოხილვები", "回顾", "Reviews", "Bilans"),
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            )
         }
     }
 }

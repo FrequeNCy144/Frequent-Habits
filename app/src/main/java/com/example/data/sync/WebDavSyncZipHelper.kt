@@ -88,44 +88,50 @@ object WebDavSyncZipHelper {
             audioDir.mkdirs()
         }
 
+        val audioDirCanonical = audioDir.canonicalPath
         val buffer = ByteArray(65536)
         try {
-            val zis = ZipInputStream(zipFile.inputStream())
-            var entry = zis.nextEntry
+            ZipInputStream(zipFile.inputStream().buffered(65536)).use { zis ->
+                var entry = zis.nextEntry
 
-            while (entry != null) {
-                val entryName = entry.name
+                while (entry != null) {
+                    val entryName = entry.name
 
-                if (!entry.isDirectory) {
-                    if (entryName.endsWith(".json") || entryName.equals("backup.json", ignoreCase = true)) {
-                        val baos = ByteArrayOutputStream()
-                        var read: Int
-                        while (zis.read(buffer).also { read = it } != -1) {
-                            baos.write(buffer, 0, read)
-                        }
-                        extractedJson = baos.toString(Charsets.UTF_8.name())
-                    } else if (entryName.startsWith("audios/")) {
-                        val cleanFileName = entryName.removePrefix("audios/").trim()
-                        if (cleanFileName.isNotEmpty()) {
-                            val targetFile = File(audioDir, cleanFileName)
-                            if (!targetFile.exists() || targetFile.length() == 0L) {
-                                targetFile.outputStream().use { os ->
-                                    var read: Int
-                                    while (zis.read(buffer).also { read = it } != -1) {
-                                        os.write(buffer, 0, read)
+                    if (!entry.isDirectory) {
+                        val isPrimaryJson = entryName.equals("backup.json", ignoreCase = true)
+                        val isFallbackJson = entryName.endsWith(".json", ignoreCase = true)
+                        if (isPrimaryJson || (isFallbackJson && extractedJson == null)) {
+                            val baos = ByteArrayOutputStream()
+                            var read: Int
+                            while (zis.read(buffer).also { read = it } != -1) {
+                                baos.write(buffer, 0, read)
+                            }
+                            extractedJson = baos.toString(Charsets.UTF_8.name())
+                        } else if (entryName.startsWith("audios/")) {
+                            val rawTail = entryName.removePrefix("audios/").trim()
+                            val safeName = File(rawTail).name.replace("[/\\\\]".toRegex(), "_")
+                            if (safeName.isNotEmpty() && safeName != "." && safeName != "..") {
+                                val targetFile = File(audioDir, safeName)
+                                if (targetFile.canonicalPath.startsWith(audioDirCanonical + File.separator)) {
+                                    if (!targetFile.exists() || targetFile.length() == 0L) {
+                                        targetFile.outputStream().use { os ->
+                                            var read: Int
+                                            while (zis.read(buffer).also { read = it } != -1) {
+                                                os.write(buffer, 0, read)
+                                            }
+                                            os.flush()
+                                        }
+                                        extractedAudios++
                                     }
-                                    os.flush()
                                 }
-                                extractedAudios++
                             }
                         }
                     }
-                }
 
-                zis.closeEntry()
-                entry = zis.nextEntry
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
             }
-            zis.close()
         } catch (e: Throwable) {
             e.printStackTrace()
             if (extractedJson == null) {

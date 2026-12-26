@@ -1,7 +1,12 @@
 package com.example.ui.screens.habitdetail
 
 import com.example.data.Habit
+import com.example.data.HabitSchedulePackageCHelper
+import com.example.data.HabitSchedulePatternHelper
+import com.example.data.IntervalSpec
 import com.example.data.PeriodicStreakCalculator
+import com.example.data.getApproxPeriodicWindowDays
+import com.example.data.getPeriodicMultiplier
 import com.example.data.getPeriodicTargetCount
 import com.example.data.isCalendarPeriodicMode
 import com.example.tr
@@ -24,9 +29,11 @@ object StreakExplanationHelper {
         val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
         if (isPeriodic) {
             val isCalendar = habit.isCalendarPeriodicMode()
+            val mult = habit.getPeriodicMultiplier().coerceAtLeast(1)
             val defaultTarget = when (habit.frequency) {
                 "TIMES_WEEKLY" -> 3
                 "TIMES_MONTHLY" -> 15
+                HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> 5
                 else -> 50
             }
             val periodicCount = habit.getPeriodicTargetCount(defaultTarget)
@@ -36,31 +43,55 @@ object StreakExplanationHelper {
             } else {
                 "${periodicCount}x"
             }
+            val customSpec = if (habit.frequency == HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM) {
+                HabitSchedulePackageCHelper.parseCustomPeriodicSpec(habit.specificDays)
+            } else null
             return if (isCalendar) {
                 val calUnitDe = when (habit.frequency) {
-                    "TIMES_WEEKLY" -> "Kalenderwoche (Mo–So)"
-                    "TIMES_MONTHLY" -> "Kalendermonat"
-                    else -> "Kalenderjahr"
+                    "TIMES_WEEKLY" -> if (mult == 1) "Kalenderwoche (Mo–So)" else "$mult-Wochen-Block"
+                    "TIMES_MONTHLY" -> when {
+                        mult == 1 -> "Kalendermonat"
+                        mult == 3 -> "Quartal (3 Mon.)"
+                        else -> "$mult-Monats-Block"
+                    }
+                    HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> "${customSpec!!.periodAmount}-${HabitSchedulePatternHelper.formatIntervalUnitLabel(customSpec.periodUnit, customSpec.periodAmount, "de")}-Block"
+                    else -> if (mult == 1) "Kalenderjahr" else "$mult-Jahres-Block"
                 }
                 val calUnitEn = when (habit.frequency) {
-                    "TIMES_WEEKLY" -> "calendar week (Mon–Sun)"
-                    "TIMES_MONTHLY" -> "calendar month"
-                    else -> "calendar year"
+                    "TIMES_WEEKLY" -> if (mult == 1) "calendar week (Mon–Sun)" else "$mult-week block"
+                    "TIMES_MONTHLY" -> when {
+                        mult == 1 -> "calendar month"
+                        mult == 3 -> "quarter (3 months)"
+                        else -> "$mult-month block"
+                    }
+                    HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> "${customSpec!!.periodAmount}-${HabitSchedulePatternHelper.formatIntervalUnitLabel(customSpec.periodUnit, customSpec.periodAmount, "en")} block"
+                    else -> if (mult == 1) "calendar year" else "$mult-year block"
                 }
                 val calUnitKa = when (habit.frequency) {
-                    "TIMES_WEEKLY" -> "კალენდარულ კვირაში"
-                    "TIMES_MONTHLY" -> "კალენდარულ თვეში"
-                    else -> "კალენდარულ წელში"
+                    "TIMES_WEEKLY" -> if (mult == 1) "კალენდარულ კვირაში" else "$mult კვირაში"
+                    "TIMES_MONTHLY" -> if (mult == 1) "კალენდარულ თვეში" else "$mult თვეში"
+                    HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> "${customSpec!!.periodAmount} ${HabitSchedulePatternHelper.formatIntervalUnitLabel(customSpec.periodUnit, customSpec.periodAmount, "ka")}"
+                    else -> if (mult == 1) "კალენდარულ წელში" else "$mult წელში"
                 }
                 val calUnitZh = when (habit.frequency) {
-                    "TIMES_WEEKLY" -> "自然周（周一至周日）"
-                    "TIMES_MONTHLY" -> "自然月"
-                    else -> "自然年"
+                    "TIMES_WEEKLY" -> if (mult == 1) "自然周（周一至周日）" else "${mult}周周期"
+                    "TIMES_MONTHLY" -> when {
+                        mult == 1 -> "自然月"
+                        mult == 3 -> "季度（3个月）"
+                        else -> "${mult}个月周期"
+                    }
+                    HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> "${customSpec!!.periodAmount}${HabitSchedulePatternHelper.formatIntervalUnitLabel(customSpec.periodUnit, customSpec.periodAmount, "zh")}周期"
+                    else -> if (mult == 1) "自然年" else "${mult}年周期"
                 }
                 val calUnitFr = when (habit.frequency) {
-                    "TIMES_WEEKLY" -> "semaine calendaire (lun–dim)"
-                    "TIMES_MONTHLY" -> "mois calendaire"
-                    else -> "année calendaire"
+                    "TIMES_WEEKLY" -> if (mult == 1) "semaine calendaire (lun–dim)" else "bloc de $mult semaines"
+                    "TIMES_MONTHLY" -> when {
+                        mult == 1 -> "mois calendaire"
+                        mult == 3 -> "trimestre (3 mois)"
+                        else -> "bloc de $mult mois"
+                    }
+                    HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> "bloc de ${customSpec!!.periodAmount} ${HabitSchedulePatternHelper.formatIntervalUnitLabel(customSpec.periodUnit, customSpec.periodAmount, "fr")}"
+                    else -> if (mult == 1) "année calendaire" else "bloc de $mult ans"
                 }
                 if (isLongest) {
                     tr(
@@ -82,11 +113,7 @@ object StreakExplanationHelper {
                     )
                 }
             } else {
-                val rollDays = when (habit.frequency) {
-                    "TIMES_WEEKLY" -> 7
-                    "TIMES_MONTHLY" -> 30
-                    else -> 365
-                }
+                val rollDays = habit.getApproxPeriodicWindowDays().toInt().coerceAtLeast(1)
                 if (isLongest) {
                     tr(
                         language,
@@ -109,31 +136,53 @@ object StreakExplanationHelper {
             }
         }
 
+        val carryNote = if (HabitSchedulePackageCHelper.isCarryOverHabit(habit)) {
+            "\n\n" + tr(
+                language,
+                "Offen bleiben (Carry-Over): Unerledigte Termine rutschen mit „⇄“ auf heute, bis du sie abhakst oder der nächste feste Termin erreicht wird.",
+                "ღიად დარჩენა: შეუსრულებელი დავალებები ინაცვლებს „⇄“ დღევანდელ დღეზე შემდეგ ვადამდე.",
+                "顺延规则：未完成的任务将带“⇄”自动顺延至今天，直到完成或下一个固定日程到来。",
+                "Carry-over active: Overdue tasks roll onto today with ⇄ until completed or the next fixed date arrives.",
+                "Report actif : Les tâches en retard glissent avec ⇄ sur aujourd'hui jusqu'à validation ou prochaine échéance."
+            )
+        } else ""
+
         if (habit.frequency == "INTERVAL") {
-            val isAlternate = habit.specificDays.contains(":alternate")
-            val n = habit.specificDays.substringBefore(":").toIntOrNull()?.coerceAtLeast(1) ?: 2
-            return if (isAlternate) {
-                tr(
+            return when (val spec = HabitSchedulePatternHelper.parseIntervalSpec(habit.specificDays)) {
+                is IntervalSpec.ActiveRest -> tr(
                     language,
-                    "Aktiver Modus – Festes Intervall (alle $n Tage):\nJeder fällige Intervall-Termin zählt +1. Ruhetage dazwischen werden übersprungen und unterbrechen die Serie nicht.",
-                    "აქტიური რეჟიმი – ფიქსირებული ინტერვალი (ყოველ $n დღეში):\nთითოეული დაგეგმილი დღე ითვლის +1-ს. შუალედური დასვენების დღეები არ წყვეტს სერიას.",
-                    "当前模式——固定间隔（每 $n 天一次）：\n每次按计划到期的间隔日成功完成均计+1，中间的休息日会自动跳过，不会中断连续记录。",
-                    "Active mode – Fixed interval (every $n days):\nEach scheduled interval day counts +1. Rest days in between are skipped without breaking your streak.",
-                    "Mode actif – Intervalle fixe (tous les $n jours) :\nChaque jour d'échéance compte +1. Les jours de repos intermédiaires sont ignorés sans casser la série."
-                )
-            } else {
-                tr(
-                    language,
-                    "Aktiver Modus – Flexibles Intervall (alle $n Tage nach Abschluss):\nJeder fällige Termin zählt +1. Nach Erledigung beginnt der nächste $n-Tage-Abstand neu; Wartetage dazwischen brechen nichts.",
-                    "აქტიური რეჟიმი – მოქნილი ინტერვალი (შესრულებიდან ყოველ $n დღეში):\nყოველი ვადაგასვლელი დღის შესრულება ითვლის +1-ს. შემდეგი $n დღე აითვლება ბოლო დასრულებიდან.",
-                    "当前模式——弹性间隔（完成后每 $n 天一次）：\n每次到期完成计+1；完成后下一次将从完成日起重新计算 $n 天间隔，等待日不会中断连胜。",
-                    "Active mode – Flexible interval ($n days after completion):\nEach due completion counts +1. Once completed, the next $n-day interval resets from that day; wait days never break your streak.",
-                    "Mode actif – Intervalle flexible ($n jours après validation) :\nChaque échéance validée compte +1. Le prochain délai de $n jours repart depuis la date de validation."
-                )
+                    "Aktiver Modus – Aktiv/Pause-Zyklus (${spec.activeDays} aktiv · ${spec.restDays} Pause):\nJeder abgeschlossene aktive Tag zählt +1. Die jeweils ${spec.restDays} Pausentage danach werden neutral übersprungen und brechen die Serie nicht.",
+                    "აქტიური რეჟიმი – აქტიური/დასვენების ციკლი (${spec.activeDays} აქტ. · ${spec.restDays} დასვ.):\nთითოეული შესრულებული აქტიური დღე ითვლის +1-ს. დასვენების დღეები ნეიტრალურად გამოიტოვება.",
+                    "当前模式——激活/休息循环（连续${spec.activeDays}天 · 休息${spec.restDays}天）：\n每个已完成的激活日计+1；之后的休息日会自动跳过，不会中断你的连续记录。",
+                    "Active mode – Active/Rest cycle (${spec.activeDays} active · ${spec.restDays} rest):\nEach completed active day counts +1. Your ${spec.restDays} rest day(s) in each cycle are skipped neutrally without breaking your streak.",
+                    "Mode actif – Cycle Actif/Repos (${spec.activeDays} actif · ${spec.restDays} repos) :\nChaque jour actif validé compte +1. Vos ${spec.restDays} jour(s) de repos sont ignorés sans casser la série."
+                ) + carryNote
+                is IntervalSpec.Every -> {
+                    val label = HabitSchedulePatternHelper.formatIntervalSummary(spec, language, short = false)
+                    if (!spec.isFlexible) {
+                        tr(
+                            language,
+                            "Aktiver Modus – Festes Intervall ($label):\nJeder fällige Intervall-Termin zählt +1. Ruhetage dazwischen werden übersprungen und unterbrechen die Serie nicht.",
+                            "აქტიური რეჟიმი – ფიქსირებული ინტერვალი ($label):\nთითოეული დაგეგმილი დღე ითვლის +1-ს. შუალედური დასვენების დღეები არ წყვეტს სერიას.",
+                            "当前模式——固定间隔（$label）：\n每次按计划到期的间隔日成功完成均计+1，中间的休息日会自动跳过，不会中断连续记录。",
+                            "Active mode – Fixed interval ($label):\nEach scheduled interval day counts +1. Rest days in between are skipped without breaking your streak.",
+                            "Mode actif – Intervalle fixe ($label) :\nChaque jour d'échéance compte +1. Les jours de repos intermédiaires sont ignorés sans casser la série."
+                        ) + carryNote
+                    } else {
+                        tr(
+                            language,
+                            "Aktiver Modus – Flexibles Intervall ($label nach Abschluss):\nJeder fällige Termin zählt +1. Nach Erledigung startet der nächste Abstand neu; verspätete Termine rutschen als „⇄“ mit, ohne die Serie abzubrechen, solange du abhakst.",
+                            "აქტიური რეჟიმი – მოქნილი ინტერვალი ($label დასრულებიდან):\nყოველი ვადაგასვლელი დღის შესრულება ითვლის +1-ს. დაგვიანებული დღეები ინაცვლებს „⇄“ ნიშნით სერიის გაწყვეტის გარეშე.",
+                            "当前模式——弹性间隔（完成后 $label）：\n每次到期完成计+1；完成后下一次将从完成日起顺延。逾期未做的任务会带“⇄”自动顺延到今天，不中断连胜。",
+                            "Active mode – Flexible interval ($label after completion):\nEach due completion counts +1. Once completed, the next interval resets from that day; overdue occurrences roll forward with ⇄ without breaking your streak.",
+                            "Mode actif – Intervalle flexible ($label après validation) :\nChaque échéance validée compte +1. Les tâches en retard glissent avec ⇄ jusqu'à validation sans casser la série."
+                        )
+                    }
+                }
             }
         }
 
-        if (habit.frequency == "SPECIFIC") {
+        if (habit.frequency == "SPECIFIC" || habit.frequency == "SPECIFIC_DAYS") {
             return tr(
                 language,
                 "Aktiver Modus – Bestimmte Tage:\nJeder erfolgreich abgeschlossene geplante Tag zählt +1. Nicht ausgewählte Ruhetage werden übersprungen und unterbrechen deine Serie nicht.",
@@ -141,7 +190,7 @@ object StreakExplanationHelper {
                 "当前模式——指定日期：\n每个按计划安排的日期完成后计+1；未安排的休息日会自动跳过，不会中断你的连续记录。",
                 "Active mode – Specific days:\nEach completed scheduled day counts +1. Unscheduled rest days are skipped without breaking your streak.",
                 "Mode actif – Jours spécifiques :\nChaque jour planifié accompli compte +1. Les jours de repos non planifiés sont ignorés sans interrompre la série."
-            )
+            ) + carryNote
         }
 
         // Default: DAILY

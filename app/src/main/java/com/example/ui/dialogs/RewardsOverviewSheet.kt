@@ -43,9 +43,12 @@ import java.util.Locale
 fun RewardsOverviewSheet(
     viewModel: HabitsViewModel,
     language: String,
+    accentColor: Color = PrimaryViolet,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
     val allRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle(initialValue = emptyList())
     val allHabits by viewModel.allHabits.collectAsStateWithLifecycle(initialValue = emptyList())
     val profileStats by viewModel.profileStats.collectAsStateWithLifecycle(initialValue = ProfileStats())
@@ -83,9 +86,9 @@ fun RewardsOverviewSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = AppCard,
+        containerColor = palette.cardBg,
         contentColor = TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = FrequencyShapes.SheetShape,
         dragHandle = { StandardSheetDragHandle() }
     ) {
         Column(
@@ -97,6 +100,7 @@ fun RewardsOverviewSheet(
             Text(
                 text = tr(language, "Meilenstein-Belohnungen", "ეტაპობრივი ჯილდოები", "里程碑奖励", "Milestone Rewards"),
                 style = MaterialTheme.typography.titleLarge,
+                fontFamily = FrequencyDisplayFontFamily,
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.fillMaxWidth()
@@ -114,7 +118,8 @@ fun RewardsOverviewSheet(
                     tr(language, "Aktiv (${activeRewards.size})", "აქტიური (${activeRewards.size})", "进行中 (${activeRewards.size})", "Active (${activeRewards.size})"),
                     tr(language, "Freigeschaltet (${achievedRewards.size})", "მიღწეული (${achievedRewards.size})", "已解锁 (${achievedRewards.size})", "Unlocked (${achievedRewards.size})")
                 ),
-                badges = listOf(0, unredeemedCount)
+                badges = listOf(0, unredeemedCount),
+                accentColor = accentColor
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -169,10 +174,10 @@ fun RewardsOverviewSheet(
                                 val extractedUrl = extractUrl("${reward.rewardText} ${reward.description}")
 
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = AppCard),
+                                    colors = CardDefaults.cardColors(containerColor = if (isEInk) palette.cardBg else palette.elevatedBg),
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.35f))
+                                    shape = FrequencyShapes.CardShape,
+                                    border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, if (isEInk) palette.accentLuminous else palette.accent.copy(alpha = 0.35f))
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp)) {
                                         Row(
@@ -182,8 +187,15 @@ fun RewardsOverviewSheet(
                                             Box(
                                                 modifier = Modifier
                                                     .size(48.dp)
-                                                    .background(PrimaryViolet.copy(alpha = 0.15f), CircleShape)
-                                                    .border(1.dp, PrimaryViolet.copy(alpha = 0.5f), CircleShape),
+                                                    .background(
+                                                        palette.accent.copy(alpha = if (isEInk) 0.12f else 0.15f),
+                                                        CircleShape
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        palette.accent.copy(alpha = if (isEInk) 0.70f else 0.5f),
+                                                        CircleShape
+                                                    ),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 if (trophy != null) {
@@ -209,19 +221,21 @@ fun RewardsOverviewSheet(
                                                     Text(
                                                         text = reward.rewardText,
                                                         style = MaterialTheme.typography.titleMedium,
+                                                        fontFamily = FrequencyDisplayFontFamily,
                                                         color = TextPrimary,
                                                         fontWeight = FontWeight.Bold,
                                                         modifier = Modifier.weight(1f, fill = false)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
-                                                        text = if (reward.conditionType == "TROPHY_COUPLED") {
-                                                            if (trophy != null) trophy.getLocalizedTitle(language) else (reward.trophyId ?: "")
-                                                        } else {
-                                                            "🏆 $targetValue " + tr(language, "Tage", "დღე", "天", "Days")
+                                                        text = when (reward.conditionType) {
+                                                            "TROPHY_COUPLED" -> if (trophy != null) trophy.getLocalizedTitle(language) else reward.trophyId
+                                                            "COMPLETIONS" -> "🏆 $targetValue " + tr(language, "Mal", "ჯერ", "次", "Times", "Fois")
+                                                            else -> "🏆 $targetValue " + tr(language, "Tage", "დღე", "天", "Days", "Jours")
                                                         },
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = PrimaryViolet,
+                                                        fontFamily = FrequencyDisplayFontFamily,
+                                                        color = palette.accentLuminous,
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                 }
@@ -232,6 +246,7 @@ fun RewardsOverviewSheet(
                                                     Text(
                                                         text = habit.name,
                                                         style = MaterialTheme.typography.bodySmall,
+                                                        fontFamily = FrequencyBodyFontFamily,
                                                         color = TextSecondary
                                                     )
                                                 }
@@ -243,27 +258,25 @@ fun RewardsOverviewSheet(
                                             Text(
                                                 text = reward.description,
                                                 style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = FrequencyBodyFontFamily,
                                                 color = TextSecondary
                                             )
                                         }
 
                                         if (extractedUrl != null) {
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            OutlinedButton(
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            FrequencySecondaryButton(
+                                                text = tr(language, "Link öffnen 🔗", "ბმულის გახსნა 🔗", "打开链接 🔗", "Open Link 🔗"),
                                                 onClick = { openWebUrl(extractedUrl) },
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryViolet),
-                                                border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.5f)),
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                                            ) {
-                                                Icon(painter = painterResource(id = R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.size(14.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = tr(language, "Link öffnen 🔗", "ბმულის გახსნა 🔗", "打开链接 🔗", "Open Link 🔗"),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
+                                                accentColor = accentColor,
+                                                textColor = palette.accentLuminous,
+                                                iconPainter = painterResource(id = R.drawable.ic_open_in_new),
+                                                iconTint = palette.accentLuminous,
+                                                borderColor = palette.accent.copy(alpha = if (isEInk) 0.70f else 0.5f),
+                                                minHeight = 36.dp,
+                                                fontSize = 12.sp,
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            )
                                         }
 
                                         Spacer(modifier = Modifier.height(10.dp))
@@ -283,10 +296,10 @@ fun RewardsOverviewSheet(
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         LinearProgressIndicator(
-                                            progress = progress,
+                                            progress = { progress },
                                             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                                            color = PrimaryViolet,
-                                            trackColor = AppBorder
+                                            color = if (isEInk) palette.accentLuminous else palette.accent,
+                                            trackColor = palette.border
                                         )
                                     }
                                 }
@@ -306,19 +319,33 @@ fun RewardsOverviewSheet(
                                 val trophy = if (reward.conditionType == "TROPHY_COUPLED") STANDARD_TROPHIES.find { it.id == reward.trophyId } else null
                                 val extractedUrl = extractUrl("${reward.rewardText} ${reward.description}")
                                 val isRedeemed = reward.isRedeemed
-                                val dateStr = remember(reward.unlockedAt) {
+                                val dateStr = remember(reward.unlockedAt, language) {
                                     if (reward.unlockedAt > 0L) {
-                                        val sdf = SimpleDateFormat("d. MMM yyyy", Locale.getDefault())
+                                        val loc = when (language) {
+                                            "de" -> Locale.GERMANY
+                                            "fr" -> Locale.FRANCE
+                                            "zh" -> Locale.SIMPLIFIED_CHINESE
+                                            "ru" -> Locale.forLanguageTag("ru")
+                                            else -> Locale.US
+                                        }
+                                        val pat = if (language == "ru") "d MMM yyyy" else "d. MMM yyyy"
+                                        val sdf = SimpleDateFormat(pat, loc)
                                         sdf.format(Date(reward.unlockedAt))
                                     } else ""
                                 }
                                 val habit = allHabits.find { it.id == reward.habitId }
 
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = if (isRedeemed) AppCard.copy(alpha = 0.65f) else AppCard),
-                                    border = BorderStroke(1.dp, if (isRedeemed) AppBorder else PrimaryViolet.copy(alpha = 0.5f)),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = when {
+                                            isEInk -> palette.cardBg
+                                            isRedeemed -> palette.elevatedBg.copy(alpha = 0.65f)
+                                            else -> palette.elevatedBg
+                                        }
+                                    ),
+                                    border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, if (isRedeemed) palette.border else palette.accent.copy(alpha = if (isEInk) 0.70f else 0.5f)),
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp)
+                                    shape = FrequencyShapes.CardShape
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                                         Row(
@@ -329,12 +356,15 @@ fun RewardsOverviewSheet(
                                                 modifier = Modifier
                                                     .size(48.dp)
                                                     .background(
-                                                        if (isRedeemed) TextSecondary.copy(alpha = 0.1f) else PrimaryViolet.copy(alpha = 0.15f),
+                                                        when {
+                                                            isRedeemed -> TextSecondary.copy(alpha = 0.1f)
+                                                            else -> palette.accent.copy(alpha = if (isEInk) 0.12f else 0.15f)
+                                                        },
                                                         CircleShape
                                                     )
                                                     .border(
                                                         1.dp,
-                                                        if (isRedeemed) AppBorder else PrimaryViolet.copy(alpha = 0.5f),
+                                                        if (isRedeemed) palette.border else palette.accent.copy(alpha = if (isEInk) 0.70f else 0.5f),
                                                         CircleShape
                                                     ),
                                                 contentAlignment = Alignment.Center
@@ -362,6 +392,7 @@ fun RewardsOverviewSheet(
                                                     Text(
                                                         text = reward.rewardText,
                                                         style = MaterialTheme.typography.titleMedium,
+                                                        fontFamily = FrequencyDisplayFontFamily,
                                                         color = if (isRedeemed) TextSecondary else TextPrimary,
                                                         fontWeight = FontWeight.Bold,
                                                         textDecoration = if (isRedeemed) TextDecoration.LineThrough else null,
@@ -369,13 +400,17 @@ fun RewardsOverviewSheet(
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
-                                                        text = if (reward.conditionType == "TROPHY_COUPLED") {
-                                                            if (trophy != null) trophy.getLocalizedTitle(language) else (reward.trophyId ?: "")
-                                                        } else {
-                                                            "🏆 ${reward.conditionValue} " + tr(language, "Tage", "დღე", "天", "Days")
+                                                        text = when (reward.conditionType) {
+                                                            "TROPHY_COUPLED" -> if (trophy != null) trophy.getLocalizedTitle(language) else reward.trophyId
+                                                            "COMPLETIONS" -> "🏆 ${reward.conditionValue} " + tr(language, "Mal", "ჯერ", "次", "Times", "Fois")
+                                                            else -> "🏆 ${reward.conditionValue} " + tr(language, "Tage", "დღე", "天", "Days", "Jours")
                                                         },
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isRedeemed) TextSecondary else PrimaryViolet,
+                                                        fontFamily = FrequencyDisplayFontFamily,
+                                                        color = when {
+                                                            isRedeemed -> TextSecondary
+                                                            else -> palette.accentLuminous
+                                                        },
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                 }
@@ -386,6 +421,7 @@ fun RewardsOverviewSheet(
                                                 Text(
                                                     text = if (!habitName.isNullOrBlank() && dateStr.isNotBlank()) "$habitName • $dateStr" else if (!habitName.isNullOrBlank()) habitName else dateStr,
                                                     style = MaterialTheme.typography.bodySmall,
+                                                    fontFamily = FrequencyBodyFontFamily,
                                                     color = TextSecondary
                                                 )
                                             }
@@ -396,6 +432,7 @@ fun RewardsOverviewSheet(
                                             Text(
                                                 text = reward.description,
                                                 style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = FrequencyBodyFontFamily,
                                                 color = TextSecondary,
                                                 textDecoration = if (isRedeemed) TextDecoration.LineThrough else null
                                             )
@@ -409,66 +446,59 @@ fun RewardsOverviewSheet(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             if (extractedUrl != null) {
-                                                OutlinedButton(
+                                                FrequencySecondaryButton(
+                                                    text = tr(language, "Link öffnen 🔗", "ბმულის გახსნა 🔗", "打开链接 🔗", "Open Link 🔗"),
                                                     onClick = { openWebUrl(extractedUrl) },
-                                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryViolet),
-                                                    border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.6f)),
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                                                ) {
-                                                    Icon(painter = painterResource(id = R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.size(14.dp))
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = tr(language, "Link öffnen 🔗", "ბმულის გახსნა 🔗", "打开链接 🔗", "Open Link 🔗"),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
+                                                    accentColor = accentColor,
+                                                    textColor = palette.accentLuminous,
+                                                    iconPainter = painterResource(id = R.drawable.ic_open_in_new),
+                                                    iconTint = palette.accentLuminous,
+                                                    borderColor = palette.accent.copy(alpha = if (isEInk) 0.70f else 0.6f),
+                                                    minHeight = 36.dp,
+                                                    fontSize = 12.sp,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                )
                                             } else {
                                                 Spacer(modifier = Modifier.width(1.dp))
                                             }
 
                                             if (!isRedeemed) {
-                                                Button(
+                                                FrequencyPrimaryButton(
+                                                    text = tr(language, "Als eingelöst markieren ✓", "გამოისყიდე", "标记为已兑换", "Mark as Redeemed ✓"),
                                                     onClick = { viewModel.toggleRedeemMilestoneReward(reward.id, true) },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                                ) {
-                                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = tr(language, "Als eingelöst markieren ✓", "გამოისყიდე", "标记为已兑换", "Mark as Redeemed ✓"),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
+                                                    accentColor = accentColor,
+                                                    iconVector = Icons.Default.Check,
+                                                    minHeight = 40.dp,
+                                                    fontSize = 12.sp,
+                                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                                )
                                             } else {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    val redeemedBadgeColor = if (isEInk) Color(0xFF047857) else Color(0xFF10B981)
                                                     Surface(
-                                                        color = Color(0xFF10B981).copy(alpha = 0.2f),
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.5f))
+                                                        color = if (isEInk) palette.successBg else redeemedBadgeColor.copy(alpha = 0.2f),
+                                                        shape = FrequencyShapes.ChipShape,
+                                                        border = BorderStroke(1.dp, redeemedBadgeColor.copy(alpha = if (isEInk) 0.70f else 0.5f))
                                                     ) {
                                                         Text(
                                                             text = tr(language, "Eingelöst ✓", "გამოისყიდა ✓", "已兑换 ✓", "Redeemed ✓"),
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = Color(0xFF10B981),
+                                                            fontFamily = FrequencyDisplayFontFamily,
+                                                            color = redeemedBadgeColor,
                                                             fontWeight = FontWeight.Bold,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                         )
                                                     }
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    TextButton(
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    FrequencyTextButton(
+                                                        text = tr(language, "Rückgängig", "გაუქმება", "撤销", "Undo"),
                                                         onClick = { viewModel.toggleRedeemMilestoneReward(reward.id, false) },
-                                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = tr(language, "Rückgängig", "გაუქმება", "撤销", "Undo"),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = TextSecondary
-                                                        )
-                                                    }
+                                                        accentColor = accentColor,
+                                                        color = palette.mutedMeta,
+                                                        minHeight = 36.dp,
+                                                        fontSize = 12.sp,
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                                    )
                                                 }
                                             }
                                         }

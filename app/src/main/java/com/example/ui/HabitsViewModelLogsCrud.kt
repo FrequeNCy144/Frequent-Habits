@@ -17,13 +17,22 @@ fun HabitsViewModel.toggleBinaryHabit(habitId: Int, date: String, isCurrentlyCom
             logs = allLogs.value
         )
 
+        val actualTodayStr = EffectiveDateHelper.todayString()
+        val isExpiredNonPeriodic = date < actualTodayStr &&
+            !PeriodicStreakCalculator.isPeriodicHabit(habit) &&
+            !isHabitDateInPendingWindow(habit, date, actualTodayStr, pendingWindowDays.value)
+
         val currentStatus = when {
-            log == null -> "PENDING"
+            log == null -> if (isExpiredNonPeriodic) "FAILED" else "PENDING"
             log.isPaused -> "PAUSED"
-            log.value == -3f -> if (isPeriodicSatisfiedWithoutToday) "REST" else "PENDING"
+            log.value == -3f -> when {
+                isPeriodicSatisfiedWithoutToday -> "REST"
+                isExpiredNonPeriodic -> "FAILED"
+                else -> "PENDING"
+            }
             log.value == -1f -> "FAILED"
             log.value == -2f -> "SUCCESS"
-            log.value == 0f -> "PENDING"
+            log.value == 0f -> if (isExpiredNonPeriodic) "FAILED" else "PENDING"
             else -> {
                 if (habit.type == "BINARY") {
                     if (habit.isNegative) "FAILED" else "SUCCESS"
@@ -32,7 +41,9 @@ fun HabitsViewModel.toggleBinaryHabit(habitId: Int, date: String, isCurrentlyCom
                     if (habit.isNegative) {
                         if (log.value > effectiveTarget) "FAILED" else "SUCCESS"
                     } else {
-                        if (log.value >= effectiveTarget) "SUCCESS" else "PENDING"
+                        if (log.value >= effectiveTarget) "SUCCESS"
+                        else if (isExpiredNonPeriodic) "FAILED"
+                        else "PENDING"
                     }
                 }
             }
@@ -40,9 +51,16 @@ fun HabitsViewModel.toggleBinaryHabit(habitId: Int, date: String, isCurrentlyCom
 
         val nextStatus = if (isPeriodicSatisfiedWithoutToday) {
             when (currentStatus) {
-                "PENDING", "PAUSED" -> "SUCCESS"
-                "SUCCESS" -> "REST"
+                "PENDING", "PAUSED" -> "REST"
+                "REST" -> "SUCCESS"
+                "SUCCESS" -> "PENDING"
                 else -> "PENDING"
+            }
+        } else if (isExpiredNonPeriodic) {
+            when (currentStatus) {
+                "FAILED", "PAUSED", "PENDING" -> "SUCCESS"
+                "SUCCESS" -> "FAILED"
+                else -> "SUCCESS"
             }
         } else {
             when (currentStatus) {
@@ -114,7 +132,26 @@ fun HabitsViewModel.checkAutoFinishableGoal(habitId: Int) {
 fun HabitsViewModel.togglePauseHabit(habitId: Int) {
     viewModelScope.launch {
         val date = selectedDate.value
-        repository.togglePauseHabit(habitId, date)
+        val existingLog = repository.getLogsForHabitOnDate(habitId, date).firstOrNull()
+        val isCurrentlyPaused = existingLog?.isPaused == true
+        val isCurrentlySick = existingLog?.isSick == true
+        if (!isCurrentlyPaused || isCurrentlySick) {
+            val allowed = FrequencyDisciplinePreferences.consumePauseForHabit(
+                getApplication(),
+                date,
+                habitId,
+                perfectDaysStats.value.currentStreak
+            )
+            if (!allowed) return@launch
+            repository.setPauseStateForHabit(habitId, date, true)
+        } else {
+            repository.setPauseStateForHabit(habitId, date, false)
+            FrequencyDisciplinePreferences.refundPauseForHabit(getApplication(), date, habitId)
+            val remainingNormalPaused = repository.getLogsForDateRaw(date).any { it.isPaused && !it.isSick }
+            if (!remainingNormalPaused) {
+                FrequencyDisciplinePreferences.refundPauseForDate(getApplication(), date)
+            }
+        }
         HabitWidgetProvider.triggerUpdate(getApplication())
     }
 }
@@ -130,7 +167,7 @@ fun HabitsViewModel.toggleMinimalViableHabit(habitId: Int) {
 fun HabitsViewModel.toggleMinimalViableAllHabitsForSelectedDate() {
     viewModelScope.launch {
         val date = selectedDate.value
-        val activeHabits = activeHabitUiItemsForSelectedDate.value
+        val activeHabits = activeHabitUiItemsForSelectedDate.value.filter { !it.isSwappedOutDay }
         val eligibleHabits = activeHabits.filter {
             (it.habit.minimalViableValue != null && it.habit.minimalViableValue > 0f) || it.habit.minimalViableText.isNotBlank()
         }
@@ -149,7 +186,7 @@ fun HabitsViewModel.toggleMinimalViableAllHabitsForSelectedDate() {
 fun HabitsViewModel.toggleMinimalViableFolder(folderId: Int) {
     viewModelScope.launch {
         val date = selectedDate.value
-        val activeHabits = activeHabitUiItemsForSelectedDate.value
+        val activeHabits = activeHabitUiItemsForSelectedDate.value.filter { !it.isSwappedOutDay }
         val folderHabits = activeHabits.filter { it.habit.folderId == folderId }
         val eligibleHabits = folderHabits.filter {
             (it.habit.minimalViableValue != null && it.habit.minimalViableValue > 0f) || it.habit.minimalViableText.isNotBlank()
@@ -169,14 +206,61 @@ fun HabitsViewModel.toggleMinimalViableFolder(folderId: Int) {
 fun HabitsViewModel.togglePauseAllHabitsForSelectedDate() {
     viewModelScope.launch {
         val date = selectedDate.value
-        val activeHabits = activeHabitUiItemsForSelectedDate.value
+        val activeHabits = activeHabitUiItemsForSelectedDate.value.filter { !it.isSwappedOutDay && !it.isSick }
         if (activeHabits.isEmpty()) return@launch
-        
+
         val allPaused = activeHabits.all { it.isPaused }
         val targetPauseState = !allPaused
-        
+
+        if (targetPauseState) {
+            val unpausedIds = activeHabits.filter { !it.isPaused }.map { it.habit.id }
+            val allowed = FrequencyDisciplinePreferences.consumePausesForHabits(
+                getApplication(),
+                date,
+                unpausedIds,
+                perfectDaysStats.value.currentStreak
+            )
+            if (!allowed) return@launch
+        }
+
         activeHabits.forEach { item ->
             repository.setPauseStateForHabit(item.habit.id, date, targetPauseState)
+        }
+
+        if (!targetPauseState) {
+            activeHabits.forEach { item ->
+                FrequencyDisciplinePreferences.refundPauseForHabit(getApplication(), date, item.habit.id)
+            }
+            val remainingNormalPaused = repository.getLogsForDateRaw(date).any { it.isPaused && !it.isSick }
+            if (!remainingNormalPaused) {
+                FrequencyDisciplinePreferences.refundPauseForDate(getApplication(), date)
+            }
+        }
+        HabitWidgetProvider.triggerUpdate(getApplication())
+    }
+}
+
+fun HabitsViewModel.toggleSickDayAllHabitsForSelectedDate() {
+    viewModelScope.launch {
+        val date = selectedDate.value
+        val activeHabits = activeHabitUiItemsForSelectedDate.value.filter { !it.isSwappedOutDay }
+        if (activeHabits.isEmpty()) return@launch
+
+        val allSick = activeHabits.all { it.isSick }
+        val targetSickState = !allSick
+
+        activeHabits.forEach { item ->
+            repository.setSickStateForHabit(item.habit.id, date, targetSickState)
+            if (targetSickState) {
+                FrequencyDisciplinePreferences.refundPauseForHabit(getApplication(), date, item.habit.id)
+            }
+        }
+
+        if (targetSickState) {
+            val remainingNormalPaused = repository.getLogsForDateRaw(date).any { it.isPaused && !it.isSick }
+            if (!remainingNormalPaused) {
+                FrequencyDisciplinePreferences.refundPauseForDate(getApplication(), date)
+            }
         }
         HabitWidgetProvider.triggerUpdate(getApplication())
     }
@@ -185,11 +269,13 @@ fun HabitsViewModel.togglePauseAllHabitsForSelectedDate() {
 fun HabitsViewModel.toggleFolderCompletion(folderId: Int) {
     viewModelScope.launch {
         val date = selectedDate.value
-        val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isPaused }
-        if (activeHabitsInFolder.isEmpty()) return@launch
+        val nonPausedInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isPaused && !it.isSwappedOutDay }
+        if (nonPausedInFolder.isEmpty()) return@launch
+        val requiredInFolder = nonPausedInFolder.filter { !it.isPeriodicBufferOptional }
+        val activeHabitsInFolder = if (requiredInFolder.isNotEmpty()) requiredInFolder else nonPausedInFolder
 
         val allCompleted = activeHabitsInFolder.all {
-            it.isCompleted || it.isRest || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached
+            it.isCompleted || it.isRest || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached || it.isCustomTargetReached
         }
         val allFailed = activeHabitsInFolder.all { it.isFailed }
 
@@ -221,7 +307,7 @@ fun HabitsViewModel.toggleFolderCompletion(folderId: Int) {
 fun HabitsViewModel.markFolderAllCompleted(folderId: Int) {
     viewModelScope.launch {
         val date = selectedDate.value
-        val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isPaused }
+        val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isPaused && !it.isSwappedOutDay }
         if (activeHabitsInFolder.isEmpty()) return@launch
 
         activeHabitsInFolder.forEach { item ->
@@ -239,7 +325,7 @@ fun HabitsViewModel.markFolderAllCompleted(folderId: Int) {
 fun HabitsViewModel.markFolderAllFailed(folderId: Int) {
     viewModelScope.launch {
         val date = selectedDate.value
-        val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isPaused }
+        val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isPaused && !it.isSwappedOutDay }
         if (activeHabitsInFolder.isEmpty()) return@launch
 
         activeHabitsInFolder.forEach { item ->
@@ -253,7 +339,7 @@ fun HabitsViewModel.markFolderAllFailed(folderId: Int) {
 fun HabitsViewModel.resetFolderLogs(folderId: Int) {
     viewModelScope.launch {
         val date = selectedDate.value
-        val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId }
+        val activeHabitsInFolder = activeHabitUiItemsForSelectedDate.value.filter { it.habit.folderId == folderId && !it.isSwappedOutDay }
         if (activeHabitsInFolder.isEmpty()) return@launch
 
         activeHabitsInFolder.forEach { item ->

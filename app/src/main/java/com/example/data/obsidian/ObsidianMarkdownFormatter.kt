@@ -1,7 +1,9 @@
 package com.example.data.obsidian
 
+import com.example.data.EffectiveDateHelper
 import com.example.data.Habit
 import com.example.data.HabitLog
+import com.example.data.HabitScheduleExceptionHelper
 import com.example.data.PeriodicStreakCalculator
 import com.example.data.isHabitActiveOnDate
 import com.example.data.isLogCompleted
@@ -21,19 +23,21 @@ object ObsidianMarkdownFormatter {
         habits: List<Habit>,
         logs: List<HabitLog>,
         options: ObsidianSyncOptions = ObsidianSyncOptions(),
-        lang: String = "de"
+        lang: String = "de",
+        todayStr: String = EffectiveDateHelper.todayString()
     ): String {
-        return mergeAllIntoExistingContent("", date, habits, logs, options, lang)
+        return mergeAllIntoExistingContent("", date, habits, logs, options, lang, todayStr)
     }
 
     fun formatDayFrontmatterMap(
         date: LocalDate,
         habits: List<Habit>,
         logs: List<HabitLog>,
-        options: ObsidianSyncOptions
+        options: ObsidianSyncOptions,
+        todayStr: String = EffectiveDateHelper.todayString()
     ): Map<String, Any> {
         val dateStr = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val logsMap = logs.associateBy { it.habitId }
+        val dayLogsMap = logs.filter { it.date == dateStr }.associateBy { it.habitId }
 
         val syncHabits = if (options.selectedHabitIds.isEmpty()) {
             habits.filter { !it.isArchived }
@@ -41,20 +45,24 @@ object ObsidianMarkdownFormatter {
             habits.filter { !it.isArchived && it.id in options.selectedHabitIds }
         }
 
-        val activeHabits = syncHabits.filter { isHabitActiveOnDate(it, dateStr, logs) }
+        val activeHabits = syncHabits.filter {
+            isHabitActiveOnDate(it, dateStr, logs) || HabitScheduleExceptionHelper.isBonusOnDate(it, dateStr)
+        }
 
         var completedCount = 0
         var nonPausedActiveCount = 0
 
         activeHabits.forEach { habit ->
-            val log = logsMap[habit.id]
+            val log = dayLogsMap[habit.id]
             val isPaused = log?.isPaused == true
             if (!isPaused) {
                 nonPausedActiveCount++
                 val isDoneToday = isLogCompleted(habit, log)
-                val isPeriodicMet = (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY")
-                    && PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, logs)
-                if (isDoneToday || isPeriodicMet) {
+                val isExplicitFail = log?.value == -1f || (habit.type == "BINARY" && habit.isNegative && log != null && log.value > 0f)
+                val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
+                val isPeriodicMet = isPeriodic && !isExplicitFail &&
+                    PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, logs, todayStr)
+                if (!isExplicitFail && (isDoneToday || isPeriodicMet)) {
                     completedCount++
                 }
             }
@@ -79,7 +87,9 @@ object ObsidianMarkdownFormatter {
                 }
                 usedKeys.add(key)
 
-                val log = logsMap[habit.id]
+                val log = dayLogsMap[habit.id]
+                val isExplicitFail = log?.isPaused != true &&
+                    (log?.value == -1f || (habit.type == "BINARY" && habit.isNegative && log != null && log.value > 0f))
                 val value: Any = when {
                     habit.type == "NUMBER" || habit.type == "NUMERICAL" -> {
                         val currentVal = when (log?.value) {
@@ -89,10 +99,11 @@ object ObsidianMarkdownFormatter {
                         }
                         if (currentVal % 1f == 0f) currentVal.toInt() else currentVal
                     }
-                    habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY" -> {
+                    PeriodicStreakCalculator.isPeriodicHabit(habit) -> {
                         val isDoneToday = isLogCompleted(habit, log)
-                        val isPeriodicMet = PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, logs)
-                        isDoneToday || isPeriodicMet
+                        val isPeriodicMet = !isExplicitFail &&
+                            PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, logs, todayStr)
+                        !isExplicitFail && (isDoneToday || isPeriodicMet)
                     }
                     else -> isLogCompleted(habit, log)
                 }
@@ -108,10 +119,11 @@ object ObsidianMarkdownFormatter {
         habits: List<Habit>,
         logs: List<HabitLog>,
         options: ObsidianSyncOptions,
-        lang: String = "de"
+        lang: String = "de",
+        todayStr: String = EffectiveDateHelper.todayString()
     ): String {
         val dateStr = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val logsMap = logs.associateBy { it.habitId }
+        val dayLogsMap = logs.filter { it.date == dateStr }.associateBy { it.habitId }
 
         val syncHabits = if (options.selectedHabitIds.isEmpty()) {
             habits.filter { !it.isArchived }
@@ -119,22 +131,30 @@ object ObsidianMarkdownFormatter {
             habits.filter { !it.isArchived && it.id in options.selectedHabitIds }
         }
 
-        val activeHabits = syncHabits.filter { isHabitActiveOnDate(it, dateStr, logs) }
+        val activeHabits = syncHabits.filter {
+            isHabitActiveOnDate(it, dateStr, logs) || HabitScheduleExceptionHelper.isBonusOnDate(it, dateStr)
+        }
 
         var completedCount = 0
         var nonPausedCount = 0
         val itemsList = StringBuilder()
 
         activeHabits.forEach { habit ->
-            val log = logsMap[habit.id]
+            val log = dayLogsMap[habit.id]
             val isPaused = log?.isPaused == true
             val isDoneToday = isLogCompleted(habit, log)
-            val isPeriodic = (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY")
-            val isPeriodicMet = isPeriodic && PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, logs)
+            val isExplicitFail = !isPaused && (log?.value == -1f || (habit.type == "BINARY" && habit.isNegative && log != null && log.value > 0f))
+            val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
+            val isPeriodicMet = isPeriodic && !isExplicitFail &&
+                PeriodicStreakCalculator.isPeriodicTargetSatisfied(habit, dateStr, logs, todayStr)
+            val supportsRestMoon = isPeriodic && (!(habit.type == "NUMBER" && habit.isAggregateSum) || habit.isNegative)
+            val isRestDay = supportsRestMoon && isPeriodicMet && !isDoneToday && !isExplicitFail && (
+                log?.value == -3f || (dateStr < todayStr && (log == null || log.value == 0f))
+            )
 
             if (!isPaused) {
                 nonPausedCount++
-                if (isDoneToday || isPeriodicMet) {
+                if (!isExplicitFail && (isDoneToday || isPeriodicMet)) {
                     completedCount++
                 }
             }
@@ -142,8 +162,9 @@ object ObsidianMarkdownFormatter {
             val statusEmoji = when {
                 isPaused -> "⏸️"
                 isDoneToday -> "✅"
-                isPeriodicMet -> if (log?.value == -3f) "🌙" else "🟢"
-                log?.value == -1f || (habit.type == "BINARY" && habit.isNegative && log != null && log.value > 0f) -> "❌"
+                isExplicitFail -> "❌"
+                isRestDay -> "🌙"
+                isPeriodicMet -> "🟢"
                 else -> "⬜"
             }
 
@@ -151,10 +172,10 @@ object ObsidianMarkdownFormatter {
                 isPaused -> {
                     " · `" + tr(lang, "Pausiert", "შეჩერებული", "已暂停", "Paused", "En pause") + "`"
                 }
-                isPeriodicMet && log?.value == -3f -> {
+                isRestDay -> {
                     " · `" + tr(lang, "Ruhetag", "დასვენების დღე", "休息日", "Rest day", "Jour de repos") + "`"
                 }
-                isPeriodicMet && !isDoneToday -> {
+                isPeriodicMet && !isDoneToday && !isExplicitFail -> {
                     " · `" + tr(lang, "Periodenziel", "პერიოდის მიზანი", "周期目标", "Period goal", "Objectif de période") + "`"
                 }
                 habit.type == "NUMBER" || habit.type == "NUMERICAL" -> {
@@ -212,7 +233,8 @@ object ObsidianMarkdownFormatter {
         habits: List<Habit>,
         logs: List<HabitLog>,
         options: ObsidianSyncOptions,
-        lang: String = "de"
+        lang: String = "de",
+        todayStr: String = EffectiveDateHelper.todayString()
     ): String {
         val cleanExisting = existingContent.replace("\r\n", "\n")
 
@@ -220,13 +242,13 @@ object ObsidianMarkdownFormatter {
         var (frontmatterContent, bodyContent) = extractFrontmatterAndBody(cleanExisting)
 
         if (options.syncFrontmatter) {
-            val habitFrontmatter = formatDayFrontmatterMap(date, habits, logs, options)
+            val habitFrontmatter = formatDayFrontmatterMap(date, habits, logs, options, todayStr)
             frontmatterContent = mergeFrontmatter(frontmatterContent, habitFrontmatter)
         }
 
         // 2. Handle Checklist Body
         if (options.syncChecklist) {
-            val checklistMarkdown = formatDayChecklist(date, habits, logs, options, lang)
+            val checklistMarkdown = formatDayChecklist(date, habits, logs, options, lang, todayStr)
             bodyContent = mergeChecklistIntoBody(bodyContent, checklistMarkdown, date)
         } else {
             bodyContent = removeChecklistSection(bodyContent)

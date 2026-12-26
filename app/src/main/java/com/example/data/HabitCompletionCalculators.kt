@@ -5,7 +5,12 @@ import java.util.*
 
 object HabitCompletionCalculators {
 
-    fun calculateCompletionRate(habit: Habit, logs: List<HabitLog>, todayStr: String? = null): Int {
+    fun calculateCompletionRate(
+        habit: Habit,
+        logs: List<HabitLog>,
+        todayStr: String? = null,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
+    ): Int {
         val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
         val startSdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val startSdfStr = startSdf.format(Date(validStartMillis))
@@ -17,7 +22,7 @@ object HabitCompletionCalculators {
             isLogCompleted(habit, log)
         }.map { HabitCalculationEngine.dateToEpochDaysFast(it.date) }.toSet()
         
-        if (habit.frequency == "TIMES_WEEKLY" || habit.frequency == "TIMES_MONTHLY" || habit.frequency == "TIMES_YEARLY") {
+        if (habit.isPeriodicFrequency()) {
             val today = if (todayStr != null) {
                 try { java.time.LocalDate.parse(todayStr) } catch (_: Exception) { EffectiveDateHelper.today() }
             } else {
@@ -31,11 +36,13 @@ object HabitCompletionCalculators {
             }
             if (habitStartDate.isAfter(today)) return 0
 
-            val (defaultTarget, periodDays) = when (habit.frequency) {
-                "TIMES_WEEKLY" -> 3 to 7.0
-                "TIMES_MONTHLY" -> 15 to 30.0
-                else -> 50 to 365.0
+            val defaultTarget = when (habit.frequency) {
+                "TIMES_WEEKLY" -> 3
+                "TIMES_MONTHLY" -> 15
+                HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> 5
+                else -> 50
             }
+            val periodDays = habit.getApproxPeriodicWindowDays().coerceAtLeast(1.0)
             val targetTimes = habit.getPeriodicTargetCount(defaultTarget)
             val pausedDates = habitLogs.filter { it.isPaused }.map { it.date }.toSet()
             val totalElapsedDays = (java.time.temporal.ChronoUnit.DAYS.between(habitStartDate, today) + 1L).coerceAtLeast(1L)
@@ -71,6 +78,8 @@ object HabitCompletionCalculators {
         } else {
             EffectiveDateHelper.todayEpochDay().toInt()
         }
+        val refTodayStr = java.time.LocalDate.ofEpochDay(todayEpoch.toLong()).toString()
+        val logsByDate = habitLogs.associateBy { it.date }
         val startEpoch = HabitCalculationEngine.millisToEpochDays(validStartMillis)
 
         if (startEpoch > todayEpoch) return 0
@@ -85,7 +94,7 @@ object HabitCompletionCalculators {
 
         for (d in startEpoch..todayEpoch) {
             val dStr = getDayStr(d)
-            val isScheduled = isHabitActiveOnDate(habit, dStr, habitLogs)
+            val isScheduled = isHabitActiveOnDate(habit, dStr, habitLogs, refTodayStr)
             val isBonus = !isScheduled && HabitScheduleExceptionHelper.isBonusOnDate(habit, dStr)
             if ((!isScheduled && !isBonus) || pausedEpochDays.contains(d)) {
                 continue
@@ -98,8 +107,25 @@ object HabitCompletionCalculators {
                 }
                 continue
             }
+            val status = getLogStatus(
+                habit = habit,
+                log = logsByDate[dStr],
+                dateStr = dStr,
+                startSdfStr = startSdfStr,
+                todayStr = refTodayStr,
+                isWeeklyTargetReached = false,
+                logs = habitLogs,
+                pendingWindowDays = pendingWindowDays
+            )
+            if (status == "PENDING") {
+                continue
+            }
             totalDays++
-            if (completedEpochDays.contains(d)) completedDays++
+            if (completedEpochDays.contains(d) ||
+                HabitSchedulePackageCHelper.isAutoDeferralDateCompleted(habit, dStr, logsByDate[dStr], habitLogs, refTodayStr)
+            ) {
+                completedDays++
+            }
         }
 
         return if (totalDays > 0) {
@@ -150,8 +176,10 @@ object HabitCompletionCalculators {
 
         val startStr = effectiveStart.toString()
         val endStr = refDate.toString()
+        val refTodayStr = refDate.toString()
         return habitLogs.count { log ->
-            log.date in startStr..endStr && isLogCompleted(habit, log)
+            log.date in startStr..endStr &&
+                HabitSchedulePackageCHelper.isAutoDeferralDateCompleted(habit, log.date, log, habitLogs, refTodayStr)
         }
     }
 
@@ -183,14 +211,14 @@ object HabitCompletionCalculators {
         if (habit.isCalendarPeriodicMode()) {
             var cursor = habitStartDate
             while (!cursor.isAfter(effectiveCutoff)) {
-                val (pStart, pEnd) = when (habit.frequency) {
-                    "TIMES_WEEKLY" -> cursor.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)) to
-                        cursor.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
-                    "TIMES_MONTHLY" -> cursor.withDayOfMonth(1) to cursor.withDayOfMonth(cursor.lengthOfMonth())
-                    else -> cursor.withDayOfYear(1) to cursor.withMonth(12).withDayOfMonth(31)
-                }
-                val pEffStartStr = (if (pStart.isBefore(habitStartDate)) habitStartDate else pStart).toString()
-                val pEffEndStr = (if (pEnd.isAfter(effectiveCutoff)) effectiveCutoff else pEnd).toString()
+                val win = habit.resolvePeriodicWindow(
+                    curDate = cursor,
+                    habitStartDate = habitStartDate,
+                    isCalendar = true,
+                    todayDate = effectiveCutoff
+                )
+                val pEffStartStr = win.windowStart.toString()
+                val pEffEndStr = (if (win.periodEnd.isAfter(effectiveCutoff)) effectiveCutoff else win.periodEnd).toString()
                 val periodLogs = filteredLogs.filter { it.date in pEffStartStr..pEffEndStr }
 
                 val anchorDateStr: String? = if (habit.isNegative) {
@@ -225,17 +253,13 @@ object HabitCompletionCalculators {
                         count++
                     }
                 }
-                cursor = pEnd.plusDays(1)
+                cursor = win.periodEnd.plusDays(1)
             }
             return count
         }
 
         // Rolling mode
-        val windowDays = when (habit.frequency) {
-            "TIMES_WEEKLY" -> 7L
-            "TIMES_MONTHLY" -> 30L
-            else -> 365L
-        }
+        val windowDays = habit.getApproxPeriodicWindowDays().toLong().coerceAtLeast(1L)
         if (habit.isNegative) {
             var winStart = habitStartDate
             while (!winStart.isAfter(effectiveCutoff)) {

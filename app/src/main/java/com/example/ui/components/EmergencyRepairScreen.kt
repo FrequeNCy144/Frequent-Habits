@@ -50,7 +50,7 @@ fun EmergencyRepairScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = FrequencyShapes.HeroCardShape,
                 color = Color(0xFF1F1D2E),
                 modifier = Modifier.size(80.dp),
                 shadowElevation = 8.dp
@@ -69,6 +69,7 @@ fun EmergencyRepairScreen(
 
             Text(
                 text = if (isRepairedMessage) "App erfolgreich repariert!" else "App-Selbstreparatur aktiv",
+                fontFamily = FrequencyDisplayFontFamily,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp
@@ -81,6 +82,7 @@ fun EmergencyRepairScreen(
 
             Text(
                 text = "Frequent Habits hat ein Startproblem sicher abgefangen. Deine Gewohnheiten und Verlaufsdaten sind geschützt.",
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFA5A3BC),
                 textAlign = TextAlign.Center,
@@ -90,57 +92,43 @@ fun EmergencyRepairScreen(
             Spacer(Modifier.height(32.dp))
 
             // Primary action: Repair & Restart
-            Button(
+            FrequencyPrimaryButton(
+                text = "App jetzt reparieren & starten",
                 onClick = {
                     isRepairedMessage = true
                     onRepairAndRestart()
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "App jetzt reparieren & starten",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = Color.White
-                )
-            }
+                iconVector = Icons.Default.Refresh,
+                minHeight = 54.dp,
+                fontSize = 15.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(Modifier.height(12.dp))
 
             // Secondary action: Reset Corrupted Prefs & Clean
-            OutlinedButton(
+            FrequencySecondaryButton(
+                text = "Einstellungen reparieren (Daten behalten)",
                 onClick = onResetPrefs,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDDD6FE))
-            ) {
-                Icon(Icons.Default.Build, contentDescription = null, tint = Color(0xFFA78BFA))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Einstellungen reparieren (Daten behalten)",
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp
-                )
-            }
+                iconVector = Icons.Default.Build,
+                iconTint = Color(0xFFA78BFA),
+                textColor = Color(0xFFDDD6FE),
+                containerColor = Color(0xFF1F1D2E),
+                borderColor = Color(0xFF3A3556),
+                minHeight = 52.dp,
+                fontSize = 14.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(Modifier.height(24.dp))
 
             // Diagnostic details toggle
-            TextButton(onClick = { showDetails = !showDetails }) {
-                Text(
-                    text = if (showDetails) "Diagnosedetails ausblenden ▲" else "Diagnosedetails anzeigen ▼",
-                    color = Color(0xFF8C8A9E),
-                    fontSize = 13.sp
-                )
-            }
+            FrequencyTextButton(
+                text = if (showDetails) "Diagnosedetails ausblenden ▲" else "Diagnosedetails anzeigen ▼",
+                onClick = { showDetails = !showDetails },
+                color = Color(0xFF8C8A9E),
+                fontSize = 13.sp
+            )
 
             AnimatedVisibility(visible = showDetails) {
                 Card(
@@ -148,11 +136,12 @@ fun EmergencyRepairScreen(
                         .fillMaxWidth()
                         .padding(top = 8.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF171622)),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = FrequencyShapes.CardShape
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = "Fehlermeldung:",
+                            fontFamily = FrequencyDisplayFontFamily,
                             color = Color(0xFFFFAA00),
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp

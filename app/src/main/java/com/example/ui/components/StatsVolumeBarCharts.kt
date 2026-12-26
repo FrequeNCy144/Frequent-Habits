@@ -1,10 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,9 +20,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,10 +58,17 @@ fun HabitVolumeProgressionCard(
     accentColor: Color = PrimaryViolet,
     onInfoClick: (String, String) -> Unit
 ) {
-    val initialTab = remember(habit.id, habit.frequency) {
+    val initialTab = remember(habit.id, habit.frequency, habit.specificDays) {
         when (habit.frequency) {
             "TIMES_MONTHLY" -> 1
             "TIMES_YEARLY" -> 2
+            com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> {
+                when (com.example.data.HabitSchedulePackageCHelper.parseCustomPeriodicSpec(habit.specificDays).periodUnit) {
+                    com.example.data.IntervalUnit.MONTH -> 1
+                    com.example.data.IntervalUnit.YEAR -> 2
+                    else -> 0
+                }
+            }
             else -> 0
         }
     }
@@ -62,35 +79,38 @@ fun HabitVolumeProgressionCard(
     }
 
     val isPeriodic = PeriodicStreakCalculator.isPeriodicHabit(habit)
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
     val periodUnitWord = when (selectedTimeframeIndex) {
         0 -> tr(language, "Woche", "კვირა", "周", "week", "semaine")
         1 -> tr(language, "Monat", "თვე", "月", "month", "mois")
         else -> tr(language, "Jahr", "წელი", "年", "year", "an")
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                if (isEInk) 1.5.dp else 1.2.dp,
-                if (isEInk) Color(0xFF111115) else AppBorder,
-                RoundedCornerShape(20.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
             )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(30.dp)
                         .background(
-                            if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else accentColor.copy(alpha = 0.18f),
+                            accentColor.copy(alpha = if (isEInk) 0.12f else 0.16f),
+                            CircleShape
+                        )
+                        .border(
+                            1.dp,
+                            accentColor.copy(alpha = if (isEInk) 0.65f else 0.30f),
                             CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -102,15 +122,17 @@ fun HabitVolumeProgressionCard(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = if (isPeriodic) {
                         tr(language, "DURCHSCHNITT & ZIEL", "საშუალო და მიზანი", "均值与目标", "AVERAGE & GOAL", "MOYENNE & OBJECTIF")
                     } else {
                         tr(language, "ABSCHLUSS-VOLUMEN", "დასრულების მოცულობა", "完成量统计", "COMPLETION VOLUME", "VOLUME D'EXÉCUTION")
                     },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.85.sp,
+                    color = palette.mutedMeta,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -175,14 +197,15 @@ fun HabitVolumeProgressionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isEInk) AppCard else accentColor.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, if (isEInk) AppBorder else accentColor.copy(alpha = 0.28f)),
+                    shape = RoundedCornerShape(11.dp),
+                    color = accentColor.copy(alpha = if (isEInk) 0.10f else 0.12f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = if (isEInk) 0.60f else 0.28f)),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = avgText,
-                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         maxLines = 1,
@@ -208,31 +231,31 @@ fun HabitVolumeProgressionCard(
                     val hitText = if (volumeStats.totalActivePeriods > 0) {
                         " · ${volumeStats.hitTargetPeriods}/${volumeStats.totalActivePeriods} ✓"
                     } else ""
-                    val pillColor = if (isEInk) {
-                        AppCard
-                    } else if (avgMeetsTarget) {
-                        SuccessGreen.copy(alpha = 0.14f)
-                    } else {
-                        ProgressTrack
+                    val pillColor = when {
+                        avgMeetsTarget -> SuccessGreen.copy(alpha = if (isEInk) 0.12f else 0.14f)
+                        isEInk -> palette.cardBg
+                        else -> palette.elevatedBg
                     }
-                    val pillBorder = if (isEInk) {
-                        AppBorder
-                    } else if (avgMeetsTarget) {
-                        SuccessGreen.copy(alpha = 0.4f)
-                    } else {
-                        AppBorder
+                    val pillBorder = when {
+                        avgMeetsTarget -> SuccessGreen.copy(alpha = if (isEInk) 0.72f else 0.4f)
+                        else -> palette.border
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = pillColor,
                         border = BorderStroke(1.dp, pillBorder)
                     ) {
                         Text(
                             text = targetLabel + hitText,
-                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (!isEInk && avgMeetsTarget) SuccessGreen else TextPrimary,
+                            color = if (avgMeetsTarget) {
+                                if (isEInk) Color(0xFF047857) else SuccessGreen
+                            } else {
+                                TextPrimary
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
@@ -248,7 +271,8 @@ fun HabitVolumeProgressionCard(
                 habit = habit,
                 habitColor = accentColor,
                 language = language,
-                isEInk = isEInk
+                palette = palette,
+                animationKey = selectedTimeframeIndex
             )
         }
     }
@@ -260,9 +284,11 @@ private fun HabitAverageBarChart(
     habit: Habit,
     habitColor: Color,
     language: String,
-    isEInk: Boolean,
-    modifier: Modifier = Modifier
+    palette: FrequencyPalette,
+    modifier: Modifier = Modifier,
+    animationKey: Any = stats
 ) {
+    val isEInk = palette.isEInk
     val bars = stats.bars
     if (bars.isEmpty()) return
 
@@ -272,30 +298,87 @@ private fun HabitAverageBarChart(
     val refTarget = stats.referenceTarget
     val isNegLimitMode = habit.isNegative && stats.isAggregateSum
 
+    val (hasEnteredViewport, viewportModifier) = rememberChartViewportVisibility()
+    val masterAnim = remember(bars, animationKey) { Animatable(if (isEInk) 1f else 0f) }
+    LaunchedEffect(bars, animationKey, isEInk, hasEnteredViewport) {
+        if (isEInk) {
+            masterAnim.snapTo(1f)
+        } else if (!hasEnteredViewport) {
+            masterAnim.snapTo(0f)
+        } else {
+            masterAnim.snapTo(0f)
+            val duration = (640 + bars.size * 48).coerceIn(820, 1150)
+            masterAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = duration, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+    val masterProgress = masterAnim.value
+
+    val isScrollable = bars.size > 6
+    val scrollState = rememberScrollState()
+    LaunchedEffect(bars.size, animationKey, isScrollable, scrollState.maxValue > 0) {
+        if (isScrollable && scrollState.maxValue > 0) {
+            scrollState.scrollTo(scrollState.maxValue)
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         val plotHeight = 124.dp
         val containerHeight = 160.dp
 
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val contentWidth = if (isScrollable) {
+                maxOf(maxWidth, 52.dp * bars.size)
+            } else {
+                maxWidth
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+            ) {
+            Column(modifier = Modifier.width(contentWidth)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(containerHeight)
+                .then(viewportModifier)
         ) {
-            if (refTarget != null && refTarget > 0f) {
-                val targetRatio = (refTarget / maxScale).coerceIn(0f, 1f)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(plotHeight)
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp)
-                ) {
+            // Subtle Frequency grid baseline & mid-line behind bars
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(plotHeight)
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp)
+            ) {
+                val midY = size.height * 0.5f
+                val baseY = size.height
+                drawLine(
+                    color = if (isEInk) Color(0xFF111115).copy(alpha = 0.22f) else palette.borderSubtle,
+                    start = Offset(0f, midY),
+                    end = Offset(size.width, midY),
+                    strokeWidth = 0.8.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                )
+                drawLine(
+                    color = if (isEInk) Color(0xFF111115).copy(alpha = 0.45f) else palette.border,
+                    start = Offset(0f, baseY),
+                    end = Offset(size.width, baseY),
+                    strokeWidth = 1.dp.toPx()
+                )
+
+                if (refTarget != null && refTarget > 0f) {
+                    val targetRatio = (refTarget / maxScale).coerceIn(0f, 1f)
                     val lineY = size.height * (1f - targetRatio)
                     drawLine(
                         color = when {
-                            isEInk -> Color(0xFF111115)
-                            isNegLimitMode -> ErrorRed.copy(alpha = 0.72f)
-                            else -> SuccessGreen.copy(alpha = 0.72f)
+                            isNegLimitMode -> if (isEInk) ErrorRed else ErrorRed.copy(alpha = 0.78f)
+                            isEInk -> Color(0xFF047857)
+                            else -> SuccessGreen.copy(alpha = 0.78f)
                         },
                         start = Offset(0f, lineY),
                         end = Offset(size.width, lineY),
@@ -313,26 +396,50 @@ private fun HabitAverageBarChart(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                bars.forEach { bar ->
+                val barShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+                val barCount = bars.size
+                val barSpan = 0.45f
+                val staggerSpan = 1f - barSpan
+
+                bars.forEachIndexed { idx, bar ->
+                    val startT = if (barCount > 1) (idx.toFloat() / (barCount - 1)) * staggerSpan else 0f
+                    val rawBarT = if (isEInk) 1f else ((masterProgress - startT) / barSpan).coerceIn(0f, 1f)
+                    val barT = FastOutSlowInEasing.transform(rawBarT)
+                    val labelAlpha = if (isEInk) 1f else ((barT - 0.50f) / 0.50f).coerceIn(0f, 1f)
+
                     val ratio = if (bar.isActivePeriod) (bar.value / maxScale).coerceIn(0f, 1f) else 0f
                     val barHeight = (plotHeight - 4.dp) * ratio
-                    val renderedBarHeight = if (barHeight < 5.dp) 5.dp else barHeight
+                    val renderedBarHeight = (if (barHeight < 5.dp) 5.dp else barHeight) * barT
                     val hitsTarget = bar.targetValue != null && if (isNegLimitMode) {
                         bar.hasExplicitCheckIn && !bar.hasExplicitFail && bar.value <= bar.targetValue
                     } else {
                         bar.value >= bar.targetValue
                     }
                     val overLimit = bar.targetValue != null && isNegLimitMode && (bar.value > bar.targetValue || bar.hasExplicitFail)
+                    val hasFillValue = bar.isActivePeriod && (bar.value > 0f || (isNegLimitMode && hitsTarget))
                     val barColor = when {
-                        !bar.isActivePeriod -> if (isEInk) Color(0xFFF4F4F5) else ProgressTrack.copy(alpha = 0.35f)
-                        bar.value <= 0f && !(isNegLimitMode && hitsTarget) -> if (isEInk) Color(0xFFE4E4E7) else ProgressTrack
-                        isEInk && overLimit -> Color(0xFF52525B)
-                        isEInk && hitsTarget -> Color(0xFF111115)
-                        isEInk -> Color(0xFF71717A)
+                        !bar.isActivePeriod -> if (isEInk) palette.elevatedBg else palette.elevatedBg.copy(alpha = 0.45f)
+                        bar.value <= 0f && !(isNegLimitMode && hitsTarget) -> palette.elevatedBg
                         overLimit -> ErrorRed
-                        hitsTarget -> SuccessGreen
-                        bar.targetValue != null -> habitColor.copy(alpha = 0.62f)
+                        hitsTarget -> habitColor
+                        bar.targetValue != null -> if (isEInk) habitColor.copy(alpha = 0.62f) else habitColor.copy(alpha = 0.58f)
                         else -> habitColor
+                    }
+                    val barBrush = if (!isEInk && hasFillValue) {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                lerp(barColor, Color.White, 0.22f),
+                                barColor.copy(alpha = 0.88f)
+                            )
+                        )
+                    } else {
+                        SolidColor(barColor)
+                    }
+                    val barBorderColor = when {
+                        isEInk && hasFillValue -> lerp(barColor, Color.Black, 0.25f)
+                        isEInk -> palette.border
+                        hasFillValue -> lerp(barColor, Color.White, 0.36f).copy(alpha = 0.45f)
+                        else -> palette.borderSubtle
                     }
 
                     Column(
@@ -345,11 +452,12 @@ private fun HabitAverageBarChart(
                         if (bar.isActivePeriod && (bar.value > 0f || (isNegLimitMode && bar.hasExplicitCheckIn))) {
                             Text(
                                 text = formatChartNumber(bar.value),
-                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FrequencyDisplayFontFamily,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                maxLines = 1
+                                maxLines = 1,
+                                modifier = Modifier.graphicsLayer { alpha = labelAlpha }
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                         }
@@ -357,18 +465,21 @@ private fun HabitAverageBarChart(
                             modifier = Modifier
                                 .fillMaxWidth(0.58f)
                                 .height(renderedBarHeight)
-                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                .background(barColor)
-                                .then(
-                                    if (isEInk && bar.isActivePeriod) {
-                                        Modifier.border(0.8.dp, Color(0xFF111115), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                    } else Modifier
+                                .graphicsLayer { alpha = if (barT > 0.02f) 1f else 0f }
+                                .clip(barShape)
+                                .background(brush = barBrush, shape = barShape)
+                                .border(
+                                    width = if (isEInk) 0.8.dp else 0.75.dp,
+                                    color = barBorderColor,
+                                    shape = barShape
                                 )
                         )
                     }
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -377,14 +488,21 @@ private fun HabitAverageBarChart(
             bars.forEach { bar ->
                 Text(
                     text = bar.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (!bar.isActivePeriod) TextSecondary.copy(alpha = 0.45f) else TextSecondary,
+                    fontFamily = if (bar.isCurrentPeriod) FrequencyDisplayFontFamily else FrequencyBodyFontFamily,
+                    color = when {
+                        !bar.isActivePeriod -> palette.mutedMeta.copy(alpha = 0.45f)
+                        bar.isCurrentPeriod -> palette.accentLuminous
+                        else -> palette.mutedMeta
+                    },
                     fontSize = 10.sp,
                     fontWeight = if (bar.isCurrentPeriod) FontWeight.Bold else FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+            }
             }
         }
 
@@ -398,8 +516,8 @@ private fun HabitAverageBarChart(
                 Canvas(modifier = Modifier.width(18.dp).height(4.dp)) {
                     drawLine(
                         color = when {
-                            isEInk -> Color(0xFF111115)
-                            isNegLimitMode -> ErrorRed.copy(alpha = 0.8f)
+                            isNegLimitMode -> if (isEInk) ErrorRed else ErrorRed.copy(alpha = 0.8f)
+                            isEInk -> Color(0xFF047857)
                             else -> SuccessGreen.copy(alpha = 0.8f)
                         },
                         start = Offset(0f, size.height / 2f),
@@ -416,8 +534,8 @@ private fun HabitAverageBarChart(
                     } else {
                         tr(language, "Ziel-Linie", "მიზნის ხაზი", "目标线", "Target line", "Ligne d'objectif")
                     },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    fontFamily = FrequencyBodyFontFamily,
+                    color = palette.mutedMeta,
                     fontSize = 10.sp
                 )
             }

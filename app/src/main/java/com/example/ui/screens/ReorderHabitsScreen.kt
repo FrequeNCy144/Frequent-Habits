@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,8 +16,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -27,6 +32,7 @@ import com.example.data.Habit
 import com.example.data.HabitFolder
 import com.example.tr
 import com.example.ui.HabitsViewModel
+import com.example.ui.saveFoldersOrder
 import com.example.ui.saveHabitsWithFoldersAndOrders
 import com.example.ui.components.ModernBackButton
 import com.example.ui.screens.reorder.ReorderFolderCard
@@ -107,6 +113,7 @@ fun ReorderHabitsScreen(
     val allHabits by viewModel.allHabits.collectAsStateWithLifecycle()
     val allFolders by viewModel.allFolders.collectAsStateWithLifecycle()
     val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
+    val moveCompletedToBottom by viewModel.moveCompletedToBottom.collectAsStateWithLifecycle()
 
     val initialActiveHabits = remember(allHabits) {
         allHabits.filter { !it.isArchived && !(it.isFinishable && it.isCompletedGoal) }
@@ -150,7 +157,7 @@ fun ReorderHabitsScreen(
             viewModel.saveHabitsWithFoldersAndOrders(outHabits)
             Toast.makeText(
                 context,
-                tr(language, "Reihenfolge gespeichert!", "თანმიმდევრობა შენახულია!", "排序已保存！", "Order saved!"),
+                tr(language, "Reihenfolge gespeichert!", "თანმიმდევრობა შენახულია!", "排序已保存！", "Order saved!", "Ordre enregistré !"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -166,9 +173,28 @@ fun ReorderHabitsScreen(
     }
 
     val listState = rememberLazyListState()
+    var pendingScrollTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    LaunchedEffect(topLevelItems) {
+        val target = pendingScrollTarget
+        if (target != null) {
+            pendingScrollTarget = null
+            listState.scrollToItem(target.first, target.second)
+        }
+    }
 
     fun moveTopLevelItemUp(index: Int) {
         if (index > 0) {
+            val hintOffset = if (moveCompletedToBottom) 1 else 0
+            val newLazyIndex = hintOffset + (index - 1)
+            val firstVisible = listState.firstVisibleItemIndex
+            if (newLazyIndex <= firstVisible) {
+                pendingScrollTarget = if (index == 1 && firstVisible == 0) {
+                    0 to 0
+                } else {
+                    newLazyIndex to 0
+                }
+            }
             val list = topLevelItems.toMutableList()
             val item = list.removeAt(index)
             list.add(index - 1, item)
@@ -179,6 +205,16 @@ fun ReorderHabitsScreen(
 
     fun moveTopLevelItemDown(index: Int) {
         if (index < topLevelItems.size - 1) {
+            val hintOffset = if (moveCompletedToBottom) 1 else 0
+            val oldLazyIndex = hintOffset + index
+            val firstVisible = listState.firstVisibleItemIndex
+            if (oldLazyIndex == firstVisible || (index == 0 && firstVisible <= hintOffset)) {
+                pendingScrollTarget = if (index == 0 && firstVisible == 0) {
+                    0 to 0
+                } else {
+                    oldLazyIndex to 0
+                }
+            }
             val list = topLevelItems.toMutableList()
             val item = list.removeAt(index)
             list.add(index + 1, item)
@@ -235,72 +271,44 @@ fun ReorderHabitsScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = tr(language, "Reihenfolge anpassen", "თანმიმდევრობის შეცვლა", "调整排序", "Reorder Habits"),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
-                },
-                navigationIcon = {
-                    Box(modifier = Modifier.padding(start = 12.dp, end = 4.dp)) {
-                        ModernBackButton(
-                            onClick = onCancelAndExit,
-                            testTag = "btn_cancel_reorder_top"
-                        )
-                    }
-                },
-                actions = {
-                    Button(
-                        onClick = onSaveAndExit,
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .testTag("btn_save_reorder_top")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "Speichern", "შენახვა", "保存", "Save"),
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AppBg,
-                    titleContentColor = TextPrimary,
-                    navigationIconContentColor = TextPrimary
-                )
-            )
-        },
-        containerColor = AppBg
-    ) { innerPadding ->
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val density = LocalDensity.current
+    val topSafePadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val headerScrimRampPx = with(density) { 28.dp.toPx() }.coerceAtLeast(1f)
+    val headerScrimAlpha by remember(listState, headerScrimRampPx) {
+        derivedStateOf {
+            when {
+                listState.firstVisibleItemIndex > 0 -> 1f
+                listState.firstVisibleItemScrollOffset > 0 ->
+                    (listState.firstVisibleItemScrollOffset / headerScrimRampPx).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        }
+    }
+    val onAccentColor = if (accentColor.luminance() > 0.58f) Color.Black else Color.White
+    var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val measuredHeaderHeightDp = with(density) { measuredHeaderHeightPx.toDp() }
+    val listTopContentPadding = maxOf(topSafePadding + 88.dp, measuredHeaderHeightDp + 4.dp)
+
+    Box(modifier = Modifier.fillMaxSize()) {
         if (topLevelItems.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
+                    .padding(top = listTopContentPadding, start = 24.dp, end = 24.dp, bottom = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = AppCard),
-                    border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(AppBorder))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .frequencyCardSurface(
+                            palette = palette,
+                            shape = FrequencyShapes.HeroCardShape
+                        )
                 ) {
                     Column(
                         modifier = Modifier
@@ -312,19 +320,23 @@ fun ReorderHabitsScreen(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .background(accentColor.copy(alpha = 0.15f), CircleShape),
+                                .background(
+                                    accentColor.copy(alpha = if (isEInk) 0.12f else 0.15f),
+                                    CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SwapVert,
                                 contentDescription = null,
-                                tint = accentColor,
+                                tint = palette.accentLuminous,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
                         Text(
                             text = tr(language, "Keine Gewohnheiten vorhanden", "ჩვევები არ მოიძებნა", "暂无可调整的习惯", "No habits available"),
-                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         )
@@ -336,8 +348,9 @@ fun ReorderHabitsScreen(
                                 "请先创建习惯，然后再调整排序。",
                                 "Create habits first to customize their order."
                             ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
+                            fontFamily = FrequencyBodyFontFamily,
+                            fontSize = 14.sp,
+                            color = palette.mutedMeta,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -348,11 +361,56 @@ fun ReorderHabitsScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .frequencyTopScrollFade(
+                        listState = listState,
+                        topSafePadding = topSafePadding,
+                        isEInk = isEInk,
+                        extraFade = 68.dp
+                    )
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp)
+                contentPadding = PaddingValues(top = listTopContentPadding, bottom = 48.dp)
             ) {
+                if (moveCompletedToBottom) {
+                    item(key = "reorder_completed_bottom_hint") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .frequencyCardSurface(
+                                    palette = palette,
+                                    shape = FrequencyShapes.ControlShape
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LowPriority,
+                                    contentDescription = null,
+                                    tint = palette.accentLuminous,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Erledigte werden nur zur Anzeige nach unten sortiert — deine Basis-Reihenfolge hier bleibt exakt erhalten.",
+                                        "დასრულებულები მხოლოდ ჩვენებისას გადადის ქვემოთ — აქ არსებული ძირითადი თანმიმდევრობა უცვლელია.",
+                                        "“已完成移至底部”仅用于显示分组，你在这里设定的基础顺序会完整保留。",
+                                        "Completed items sink only for display — your base order here stays intact.",
+                                        "Les éléments terminés descendent uniquement à l'affichage — votre ordre de base reste intact."
+                                    ),
+                                    fontFamily = FrequencyBodyFontFamily,
+                                    fontSize = 12.sp,
+                                    color = palette.mutedMeta
+                                )
+                            }
+                        }
+                    }
+                }
                 itemsIndexed(
                     items = topLevelItems,
                     key = { _, item -> item.key }
@@ -376,11 +434,13 @@ fun ReorderHabitsScreen(
                             )
                         }
                         is TopLevelItem.LooseHabitItem -> {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = AppCard),
-                                border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(AppBorder))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .frequencyCardSurface(
+                                        palette = palette,
+                                        shape = FrequencyShapes.CardShape
+                                    )
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -412,7 +472,10 @@ fun ReorderHabitsScreen(
                                                     modifier = Modifier
                                                         .width(2.dp)
                                                         .height(28.dp)
-                                                        .background(accentColor.copy(alpha = 0.4f), RoundedCornerShape(1.dp))
+                                                        .background(
+                                                            if (isEInk) palette.accentLuminous else accentColor.copy(alpha = 0.45f),
+                                                            RoundedCornerShape(1.dp)
+                                                        )
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Box(modifier = Modifier.weight(1f)) {
@@ -436,6 +499,73 @@ fun ReorderHabitsScreen(
                     }
                 }
             }
+        }
+
+        // Floating Frequency Header Overlay with smooth scroll scrim
+        val effectiveScrimAlpha = if (isEInk) 1f else headerScrimAlpha
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { measuredHeaderHeightPx = it.height }
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.canvasBg.copy(alpha = 0.96f * effectiveScrimAlpha),
+                            palette.canvasBg.copy(alpha = 0.84f * effectiveScrimAlpha),
+                            palette.canvasBg.copy(alpha = 0.38f * effectiveScrimAlpha),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .align(Alignment.TopCenter)
+                .padding(start = 16.dp, top = topSafePadding + 20.dp, end = 16.dp, bottom = 14.dp)
+        ) {
+            FrequencySubpageHeader(
+                title = tr(language, "Reihenfolge anpassen", "თანმიმდევრობის შეცვლა", "调整排序", "Reorder Habits", "Réorganiser"),
+                accentColor = accentColor,
+                leadingContent = {
+                    ModernBackButton(
+                        onClick = onCancelAndExit,
+                        testTag = "btn_cancel_reorder_top",
+                        accentColor = accentColor
+                    )
+                },
+                trailingContent = {
+                    Surface(
+                        onClick = onSaveAndExit,
+                        color = accentColor,
+                        shape = FrequencyShapes.ControlShape,
+                        border = if (isEInk) {
+                            BorderStroke(1.2.dp, palette.accentLuminous)
+                        } else {
+                            BorderStroke(0.75.dp, androidx.compose.ui.graphics.lerp(accentColor, Color.White, 0.25f).copy(alpha = 0.45f))
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 42.dp)
+                            .testTag("btn_save_reorder_top")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = onAccentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = tr(language, "Speichern", "შენახვა", "保存", "Save", "Enregistrer"),
+                                fontFamily = FrequencyDisplayFontFamily,
+                                color = onAccentColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            )
         }
     }
 }

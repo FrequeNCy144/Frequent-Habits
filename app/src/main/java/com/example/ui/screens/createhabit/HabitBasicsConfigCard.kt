@@ -2,8 +2,10 @@ package com.example.ui.screens.createhabit
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -12,12 +14,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.IntervalUnit
+import com.example.data.MonthWeekdayRule
 import com.example.tr
 import com.example.ui.components.AppSegmentedButton
 import com.example.ui.components.AppTextField
@@ -74,18 +80,42 @@ fun HabitBasicsConfigCard(
     onIsFlexibleIntervalChange: (Boolean) -> Unit,
     startDateMillis: Long,
     onShowInfoDialog: (String, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    monthSubMode: String = "CALENDAR",
+    onMonthSubModeChange: (String) -> Unit = {},
+    selectedMonthWeekdayRules: List<MonthWeekdayRule> = emptyList(),
+    onToggleMonthWeekdayRule: (MonthWeekdayRule) -> Unit = {},
+    intervalSubMode: String = "EVERY",
+    onIntervalSubModeChange: (String) -> Unit = {},
+    intervalUnit: IntervalUnit = IntervalUnit.DAY,
+    onIntervalUnitChange: (IntervalUnit) -> Unit = {},
+    cycleActiveDays: Int = 5,
+    onCycleActiveDaysChange: (Int) -> Unit = {},
+    cycleRestDays: Int = 2,
+    onCycleRestDaysChange: (Int) -> Unit = {},
+    weekInterval: Int = 1,
+    onWeekIntervalChange: (Int) -> Unit = {},
+    periodMultiplier: Int = 1,
+    onPeriodMultiplierChange: (Int) -> Unit = {},
+    yearSubMode: String = "FIXED",
+    onYearSubModeChange: (String) -> Unit = {},
+    selectedYearRelativeRules: List<com.example.data.YearRelativeRule> = emptyList(),
+    onAddYearRelativeRule: (com.example.data.YearRelativeRule) -> Unit = {},
+    onRemoveYearRelativeRule: (com.example.data.YearRelativeRule) -> Unit = {},
+    packageCState: SchedulePackageCState? = null
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = activeColor
+    val borderColor = palette.border
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, borderColor),
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
             .testTag("habit_basics_config_card")
     ) {
         Column(
@@ -101,23 +131,32 @@ fun HabitBasicsConfigCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_target),
-                            contentDescription = null,
-                            tint = effectiveAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .background(
+                                    effectiveAccent.copy(alpha = 0.16f),
+                                    CircleShape
+                                )
+                                .border(
+                                    1.dp,
+                                    effectiveAccent.copy(alpha = if (isEInk) 0.70f else 0.30f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_target),
+                                contentDescription = null,
+                                tint = palette.accentLuminous,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                         Text(
-                            text = tr(
-                                language,
-                                "Wie möchtest du tracken?",
-                                "როგორ გსურთ აღრიცხვა?",
-                                "如何记录？",
-                                "How will you track it?",
-                                "Comment suivre ?"
-                            ),
+                            text = tr(language, "Wie möchtest du tracken?", "როგორ გსურთ აღრიცხვა?", "如何记录？", "How will you track it?", "Comment suivre ?"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
@@ -125,14 +164,15 @@ fun HabitBasicsConfigCard(
                     }
 
                     if (isEditMode && hasTypeChanged) {
-                        val warnColor = if (isEInk) TextPrimary else Color(0xFFFF9800)
+                        val warnColor = if (isEInk) Color(0xFFD97706) else Color(0xFFFF9800)
                         Surface(
-                            color = if (isEInk) AppCard else warnColor.copy(alpha = 0.14f),
-                            border = if (isEInk) BorderStroke(1.dp, Color(0xFF111115)) else null,
-                            shape = RoundedCornerShape(8.dp)
+                            color = warnColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, warnColor.copy(alpha = if (isEInk) 0.75f else 0.35f)),
+                            shape = FrequencyShapes.ChipShape
                         ) {
                             Text(
                                 text = tr(language, "Einträge angepasst", "ჩანაწერები გარდაიქმნება", "将转换记录", "Converts logs", "Convertit l'historique"),
+                                fontFamily = FrequencyDisplayFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = warnColor,
                                 fontWeight = FontWeight.SemiBold,
@@ -215,6 +255,13 @@ fun HabitBasicsConfigCard(
                             )
                         }
 
+                        val onAccent = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+                        val selectedRim = if (isEInk) {
+                            lerp(effectiveAccent, Color.Black, 0.35f)
+                        } else {
+                            lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+                        }
+
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -224,27 +271,21 @@ fun HabitBasicsConfigCard(
                                 val isSelected = unit.equals(u, ignoreCase = true)
                                 Surface(
                                     onClick = { onUnitChange(u) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = when {
-                                        isSelected && isEInk -> Color(0xFF111115)
-                                        isSelected -> activeColor.copy(alpha = 0.16f)
-                                        else -> ProgressTrack
-                                    },
+                                    shape = FrequencyShapes.ChipShape,
+                                    color = if (isSelected) effectiveAccent else palette.inputBg,
                                     border = BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) effectiveAccent else borderColor
-                                    )
+                                        width = if (isSelected && isEInk) 1.5.dp else 1.dp,
+                                        color = if (isSelected) selectedRim else palette.border
+                                    ),
+                                    modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Text(
                                         text = u,
+                                        fontFamily = FrequencyDisplayFontFamily,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = when {
-                                            isSelected && isEInk -> Color.White
-                                            isSelected -> activeColor
-                                            else -> TextSecondary
-                                        },
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        color = if (isSelected) onAccent else TextPrimary,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                     )
                                 }
                             }
@@ -252,9 +293,9 @@ fun HabitBasicsConfigCard(
 
                         // 2-Value Quick Increment Configuration (Short Tap + / Long Press +)
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isEInk) AppCard else ProgressTrack.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, borderColor),
+                            shape = FrequencyShapes.ControlShape,
+                            color = palette.elevatedBg,
+                            border = BorderStroke(if (isEInk) 1.25.dp else 1.dp, palette.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -274,7 +315,7 @@ fun HabitBasicsConfigCard(
                                         Icon(
                                             imageVector = Icons.Default.Add,
                                             contentDescription = null,
-                                            tint = effectiveAccent,
+                                            tint = palette.accentLuminous,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
@@ -286,6 +327,7 @@ fun HabitBasicsConfigCard(
                                                 "Quick steps (+ button)",
                                                 "Incréments rapides (bouton +)"
                                             ),
+                                            fontFamily = FrequencyDisplayFontFamily,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = TextPrimary,
                                             fontWeight = FontWeight.SemiBold,
@@ -310,7 +352,8 @@ fun HabitBasicsConfigCard(
                                             "• Short tap on +: Adds the first value (default +1).\n• Long press on +: Directly adds the second value (e.g. +5). If left blank, long press opens the manual input dialog.",
                                             "• Appui court sur + : ajoute la 1re valeur (+1 par défaut).\n• Appui long sur + : ajoute directement la 2e valeur (ex. +5). Si vide, ouvre la saisie manuelle."
                                         ),
-                                        onClick = onShowInfoDialog
+                                        onClick = onShowInfoDialog,
+                                        accentColor = effectiveAccent
                                     )
                                 }
 
@@ -322,28 +365,14 @@ fun HabitBasicsConfigCard(
                                     AppTextField(
                                         value = clickIncrementStr,
                                         onValueChange = { input ->
-                                            if (input.isEmpty() || input.matches(Regex("""^\d*([.,]\d*)?$"""))) {
-                                                onClickIncrementChange(input)
-                                            }
+                                            if (input.isEmpty() || input.matches(Regex("""^\d*([.,]\d*)?$"""))) onClickIncrementChange(input)
                                         },
-                                        labelText = tr(
-                                            language,
-                                            "Kurzer Tap",
-                                            "მოკლე შეხება",
-                                            "短按增量",
-                                            "Short tap",
-                                            "Appui court"
-                                        ),
+                                        labelText = tr(language, "Kurzer Tap", "მოკლე შეხება", "短按增量", "Short tap", "Appui court"),
                                         placeholderText = "1",
                                         leadingIcon = {
-                                            Text(
-                                                text = "+",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = effectiveAccent
-                                            )
+                                            Text("+", fontFamily = FrequencyDisplayFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = palette.accentLuminous)
                                         },
-                                        containerColor = AppCard,
+                                        containerColor = palette.inputBg,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         accentColor = effectiveAccent,
                                         modifier = Modifier.weight(1f),
@@ -353,28 +382,14 @@ fun HabitBasicsConfigCard(
                                     AppTextField(
                                         value = longPressIncrementStr,
                                         onValueChange = { input ->
-                                            if (input.isEmpty() || input.matches(Regex("""^\d*([.,]\d*)?$"""))) {
-                                                onLongPressIncrementChange(input)
-                                            }
+                                            if (input.isEmpty() || input.matches(Regex("""^\d*([.,]\d*)?$"""))) onLongPressIncrementChange(input)
                                         },
-                                        labelText = tr(
-                                            language,
-                                            "Langer Druck",
-                                            "ხანგრძლივი",
-                                            "长按增量",
-                                            "Long press",
-                                            "Appui long"
-                                        ),
+                                        labelText = tr(language, "Langer Druck", "ხანგრძლივი", "长按增量", "Long press", "Appui long"),
                                         placeholderText = tr(language, "z. B. 5", "მაგ. 5", "例如 5", "e.g. 5", "ex. 5"),
                                         leadingIcon = {
-                                            Text(
-                                                text = "+",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = effectiveAccent
-                                            )
+                                            Text("+", fontFamily = FrequencyDisplayFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = palette.accentLuminous)
                                         },
-                                        containerColor = AppCard,
+                                        containerColor = palette.inputBg,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         accentColor = effectiveAccent,
                                         modifier = Modifier.weight(1f),
@@ -388,7 +403,7 @@ fun HabitBasicsConfigCard(
             }
 
             HorizontalDivider(
-                color = if (isEInk) Color(0xFF111115).copy(alpha = 0.35f) else AppBorder.copy(alpha = 0.6f),
+                color = if (isEInk) Color(0xFF111115).copy(alpha = 0.35f) else palette.borderSubtle,
                 thickness = 1.dp
             )
 
@@ -429,7 +444,29 @@ fun HabitBasicsConfigCard(
                 isFlexibleInterval = isFlexibleInterval,
                 onIsFlexibleIntervalChange = onIsFlexibleIntervalChange,
                 startDateMillis = startDateMillis,
-                onShowInfoDialog = onShowInfoDialog
+                onShowInfoDialog = onShowInfoDialog,
+                monthSubMode = monthSubMode,
+                onMonthSubModeChange = onMonthSubModeChange,
+                selectedMonthWeekdayRules = selectedMonthWeekdayRules,
+                onToggleMonthWeekdayRule = onToggleMonthWeekdayRule,
+                intervalSubMode = intervalSubMode,
+                onIntervalSubModeChange = onIntervalSubModeChange,
+                intervalUnit = intervalUnit,
+                onIntervalUnitChange = onIntervalUnitChange,
+                cycleActiveDays = cycleActiveDays,
+                onCycleActiveDaysChange = onCycleActiveDaysChange,
+                cycleRestDays = cycleRestDays,
+                onCycleRestDaysChange = onCycleRestDaysChange,
+                weekInterval = weekInterval,
+                onWeekIntervalChange = onWeekIntervalChange,
+                periodMultiplier = periodMultiplier,
+                onPeriodMultiplierChange = onPeriodMultiplierChange,
+                yearSubMode = yearSubMode,
+                onYearSubModeChange = onYearSubModeChange,
+                selectedYearRelativeRules = selectedYearRelativeRules,
+                onAddYearRelativeRule = onAddYearRelativeRule,
+                onRemoveYearRelativeRule = onRemoveYearRelativeRule,
+                packageCState = packageCState
             )
         }
     }

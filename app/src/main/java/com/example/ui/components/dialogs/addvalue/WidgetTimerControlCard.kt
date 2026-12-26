@@ -3,6 +3,7 @@ package com.example.ui.components.dialogs.addvalue
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,17 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.FocusTimerManager
 import com.example.data.Habit
 import com.example.ui.*
 import com.example.ui.logNumericalHabit
-import com.example.ui.theme.AppBorder
-import com.example.ui.theme.PrimaryViolet
-import com.example.ui.theme.ProgressTrack
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.*
 import com.frequent.habits.R
 import java.io.File
 
@@ -49,8 +48,18 @@ fun WidgetTimerControlCard(
     viewModel: HabitsViewModel,
     onResetTimerDuration: (Int) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentColor: Color = PrimaryViolet
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
+    val effectiveAccent = if (palette.isEInk) Color.Black else palette.accent
+    val onAccentFg = when {
+        palette.isEInk -> Color.White
+        effectiveAccent.luminance() > 0.58f -> Color.Black
+        else -> Color.White
+    }
+    val selectedRim = if (palette.isEInk) Color.Black else lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    val controlBorderWidth = if (palette.isEInk) 1.5.dp else 1.dp
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     Box(
         modifier = modifier.fillMaxWidth(),
@@ -58,8 +67,8 @@ fun WidgetTimerControlCard(
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = ProgressTrack,
-            border = BorderStroke(1.dp, AppBorder),
+            color = palette.elevatedBg,
+            border = BorderStroke(if (palette.isEInk) 1.5.dp else 1.dp, palette.border),
             modifier = Modifier.wrapContentSize()
         ) {
             Row(
@@ -67,7 +76,6 @@ fun WidgetTimerControlCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Reset / Restart Button
                 IconButton(
                     onClick = {
                         focusManager.clearFocus()
@@ -79,7 +87,8 @@ fun WidgetTimerControlCard(
                     },
                     modifier = Modifier
                         .size(44.dp)
-                        .background(ProgressTrack, CircleShape)
+                        .background(palette.cardBg, CircleShape)
+                        .border(controlBorderWidth, palette.border, CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
@@ -89,7 +98,6 @@ fun WidgetTimerControlCard(
                     )
                 }
 
-                // Center Play / Pause Button
                 IconButton(
                     onClick = {
                         focusManager.clearFocus()
@@ -129,26 +137,26 @@ fun WidgetTimerControlCard(
                     },
                     modifier = Modifier
                         .size(54.dp)
-                        .background(PrimaryViolet, CircleShape)
+                        .background(effectiveAccent, CircleShape)
+                        .border(controlBorderWidth, selectedRim, CircleShape)
                 ) {
                     if (isCurrentHabitInTimer && globalIsRunning) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_pause),
                             contentDescription = "Pause",
-                            tint = Color.White,
+                            tint = onAccentFg,
                             modifier = Modifier.size(28.dp)
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = "Play",
-                            tint = Color.White,
+                            tint = onAccentFg,
                             modifier = Modifier.size(28.dp)
                         )
                     }
                 }
 
-                // Done / Complete Button
                 IconButton(
                     onClick = {
                         focusManager.clearFocus()
@@ -165,12 +173,13 @@ fun WidgetTimerControlCard(
                     },
                     modifier = Modifier
                         .size(44.dp)
-                        .background(ProgressTrack, CircleShape)
+                        .background(palette.cardBg, CircleShape)
+                        .border(controlBorderWidth, palette.border, CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Complete Session",
-                        tint = TextSecondary,
+                        tint = if (palette.isEInk) TextPrimary else SuccessGreen,
                         modifier = Modifier.size(20.dp)
                     )
                 }

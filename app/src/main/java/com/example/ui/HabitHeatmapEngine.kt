@@ -140,6 +140,7 @@ object HabitHeatmapEngine {
                 "de" -> Locale.GERMANY
                 "zh" -> Locale.SIMPLIFIED_CHINESE
                 "fr" -> Locale.FRANCE
+                "ru" -> Locale.forLanguageTag("ru")
                 else -> Locale.US
             }
         )
@@ -148,7 +149,7 @@ object HabitHeatmapEngine {
 
         yearGrid.forEachIndexed { index, weekDays ->
             val mondayDate = weekDays.first().dateStr
-            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(mondayDate)
+            val date = try { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(mondayDate) } catch (_: Exception) { null }
             if (date != null) {
                 val cal = Calendar.getInstance().apply { time = date }
                 val monthStr = sdfMonth.format(cal.time)

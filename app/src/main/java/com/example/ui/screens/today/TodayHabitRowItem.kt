@@ -37,6 +37,8 @@ fun TodayHabitRowItem(
     onDragEnd: (() -> Unit)? = null,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
+    isPastDate: Boolean = false,
+    onPendingFlameClick: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val currentHabit = uiItem.habit
@@ -111,11 +113,27 @@ fun TodayHabitRowItem(
             yearlyTargetCount = uiItem.yearlyTargetCount,
             isYearlyNumeric = uiItem.isYearlyNumeric,
             yearlySum = uiItem.yearlySum,
+            isCustomTargetReached = uiItem.isCustomTargetReached,
+            customLoggedCount = uiItem.customLoggedCount,
+            customTargetCount = uiItem.customTargetCount,
+            isCustomNumeric = uiItem.isCustomNumeric,
+            customSum = uiItem.customSum,
             isPeriodicOptional = uiItem.isPeriodicBufferOptional,
             isSwappedDay = uiItem.isSwappedDay,
             swapReplacedDate = uiItem.swapReplacedDate,
+            isSwappedOutDay = uiItem.isSwappedOutDay,
+            swappedToDate = uiItem.swappedToDate,
+            isAutoDeferred = uiItem.isAutoDeferred,
             isBonusDay = uiItem.isBonusDay,
-            isRest = uiItem.isRest
+            isRest = uiItem.isRest,
+            isSick = uiItem.isSick,
+            hasPendingPastDays = uiItem.hasPendingPastDays,
+            isPendingHighlight = uiItem.isPendingHighlight,
+            isPastDate = isPastDate,
+            carriedProgressOffset = uiItem.carriedProgressOffset,
+            onPendingFlameClick = if (onPendingFlameClick != null) {
+                { onPendingFlameClick(currentHabit.id) }
+            } else null
         )
     }
 

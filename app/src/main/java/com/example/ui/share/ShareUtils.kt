@@ -15,14 +15,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
 
-fun isNewYearReviewPeriod(): Boolean {
-    val today = com.example.data.EffectiveDateHelper.today()
+fun isNewYearReviewPeriod(context: Context? = null): Boolean {
+    val today = if (context != null) com.example.data.EffectiveDateHelper.today(context) else com.example.data.EffectiveDateHelper.today()
     val month = today.monthValue
     return month == 1
 }
 
-fun isNewYearPopupPeriod(): Boolean {
-    val today = com.example.data.EffectiveDateHelper.today()
+fun isNewYearPopupPeriod(context: Context? = null): Boolean {
+    val today = if (context != null) com.example.data.EffectiveDateHelper.today(context) else com.example.data.EffectiveDateHelper.today()
     val month = today.monthValue
     val day = today.dayOfMonth
     // Popup appears a few days before New Year until Jan 5: Dec 27 to Jan 5
@@ -71,31 +71,40 @@ fun drawFooterBranding(
     canvas: Canvas,
     context: Context?,
     width: Int,
-    height: Int
+    height: Int,
+    textColor: Int = android.graphics.Color.argb(230, 255, 255, 255),
+    brandTypeface: Typeface? = null
 ) {
     val logoDrawable = if (context != null) {
         try {
             val resId = context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)
             if (resId != 0) androidx.core.content.ContextCompat.getDrawable(context, resId) else null
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         } ?: try {
             androidx.core.content.ContextCompat.getDrawable(context, com.frequent.habits.R.mipmap.ic_launcher)
                 ?: androidx.core.content.ContextCompat.getDrawable(context, com.frequent.habits.R.mipmap.ic_launcher_round)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     } else null
 
-    val footerY = height - 130f
-    val logoSize = 72
+    val footerY = height - 116f
+    val logoSize = 64
     val appTitle = "Frequent Habits"
+
+    val resolvedTypeface = brandTypeface ?: try {
+        context?.let { androidx.core.content.res.ResourcesCompat.getFont(it, com.frequent.habits.R.font.plus_jakarta_sans) }
+    } catch (_: Throwable) {
+        null
+    } ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
 
     val footerPaint = Paint().apply {
         isAntiAlias = true
-        color = android.graphics.Color.argb(230, 255, 255, 255)
-        textSize = 38f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        color = textColor
+        textSize = 34f
+        typeface = resolvedTypeface
+        isFakeBoldText = true
         textAlign = Paint.Align.LEFT
     }
 
@@ -105,7 +114,7 @@ fun drawFooterBranding(
         logoDrawable.setBounds(0, 0, logoSize, logoSize)
         logoDrawable.draw(logoCanvas)
 
-        val gap = 20f
+        val gap = 18f
         val textWidth = footerPaint.measureText(appTitle)
         val totalWidth = logoSize + gap + textWidth
         val startX = (width - totalWidth) / 2f
@@ -125,7 +134,14 @@ fun drawFooterBranding(
 }
 
 fun getSocialShareText(language: String): String {
-    return tr(language, "Ich baue bessere Routinen auf und verfolge meine täglichen Ziele mit Frequent Habits! 🚀 Werde auch du produktiver und gestalte deine perfekte Routine. Lade die App hier herunter: https://github.com/FrequeNCy144/Frequent-Habits", "მე ვაშენებ უკეთეს რუტინას და თვალყურს ვადევნებ ჩემს ყოველდღიურ მიზნებს ხშირი ჩვევებით! 🚀 შემომიერთდით პოზიტიური ჩვევების ჩამოყალიბებაში ყოველდღე. ჩამოტვირთეთ აპლიკაცია აქ: https://github.com/FrequeNCy144/Frequent-Habits", "我正在使用「Frequent Habits」建立更好的习惯并追踪每日目标！🚀 一起开启高效自律每一天。下载应用：https://github.com/FrequeNCy144/Frequent-Habits", "I'm building better routines and tracking my daily goals with Frequent Habits! 🚀 Join me in shaping positive habits every day. Download the app here: https://github.com/FrequeNCy144/Frequent-Habits")
+    return tr(
+        language,
+        "Ich baue bessere Routinen auf und verfolge meine täglichen Ziele mit Frequent Habits! 🚀 Werde auch du produktiver und gestalte deine perfekte Routine. Lade die App hier herunter: https://github.com/FrequeNCy144/Frequent-Habits",
+        "მე ვაშენებ უკეთეს რუტინას და თვალყურს ვადევნებ ჩემს ყოველდღიურ მიზნებს ხშირი ჩვევებით! 🚀 შემომიერთდით პოზიტიური ჩვევების ჩამოყალიბებაში ყოველდღე. ჩამოტვირთეთ აპლიკაცია აქ: https://github.com/FrequeNCy144/Frequent-Habits",
+        "我正在使用「Frequent Habits」建立更好的习惯并追踪每日目标！🚀 一起开启高效自律每一天。下载应用：https://github.com/FrequeNCy144/Frequent-Habits",
+        "I'm building better routines and tracking my daily goals with Frequent Habits! 🚀 Join me in shaping positive habits every day. Download the app here: https://github.com/FrequeNCy144/Frequent-Habits",
+        "Je construis de meilleures routines et je suis mes objectifs quotidiens avec Frequent Habits ! 🚀 Rejoins-moi pour ancrer des habitudes positives chaque jour. Télécharge l'app ici : https://github.com/FrequeNCy144/Frequent-Habits"
+    )
 }
 
 fun mixColorWithBlack(color: Int, ratio: Float): Int {

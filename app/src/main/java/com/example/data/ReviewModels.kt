@@ -34,6 +34,29 @@ fun parseHabitColor(colorName: String): Color {
     }
 }
 
+enum class ReviewAwardKind {
+    COMPLETIONS,
+    PERFECT_DAYS,
+    STREAK,
+    SIGNAL,
+    PERSONAL_GOAL,
+    MILESTONE_REWARD
+}
+
+@androidx.compose.runtime.Immutable
+data class ReviewAwardItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val categoryLabel: String,
+    val kind: ReviewAwardKind,
+    val rarityKey: String, // "COMMON", "RARE", "EPIC", "LEGENDARY", "CUSTOM"
+    val iconKey: String,   // "fire", "fire_perfect", "target", "gift", "sparkle", "calendar", "plus", "anchor", "moon"
+    val habitColor: String? = null,
+    val unlockedDateStr: String? = null,
+    val rewardText: String? = null
+)
+
 data class MonthlyReviewData(
     val year: Int,
     val month: Int,
@@ -52,7 +75,20 @@ data class MonthlyReviewData(
     val focusCompletions: Int,
     val focusExpected: Int,
     val bestDayOfWeekName: String,
-    val bestDayOfWeekRate: Int
+    val bestDayOfWeekRate: Int,
+    val activeDaysCount: Int = 0,
+    val activeDaysPercentage: Int = 0,
+    val perfectDaysCount: Int = 0,
+    val successRate: Int = 0,
+    val restDaysCount: Int = 0,
+    val bestStreak: Int = 0,
+    val bestStreakHabit: Habit? = null,
+    val mvpStreak: Int = 0,
+    val bestDayDateStr: String? = null,
+    val bestDayCompletions: Int = 0,
+    val weekdayBreakdown: List<Int> = emptyList(),
+    val habitCount: Int = 0,
+    val unlockedAwards: List<ReviewAwardItem> = emptyList()
 )
 
 fun calculateHabitStrengthOnDate(habit: Habit, logs: List<HabitLog>, targetDateStr: String): Int {
@@ -64,10 +100,18 @@ fun isLogCompleted(log: HabitLog, habit: Habit?): Boolean {
     return com.example.data.isLogCompleted(habit, log)
 }
 
-
-
-fun calculateStreakFast(habit: Habit, logs: List<HabitLog>, targetDateStr: String? = null): Pair<Int, Int> {
-    return HabitCalculationEngine.calculateStreak(habit, logs, targetDateStr = targetDateStr)
+fun calculateStreakFast(
+    habit: Habit,
+    logs: List<HabitLog>,
+    targetDateStr: String? = null,
+    pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
+): Pair<Int, Int> {
+    return HabitCalculationEngine.calculateStreak(
+        habit = habit,
+        logs = logs,
+        targetDateStr = targetDateStr,
+        pendingWindowDays = pendingWindowDays
+    )
 }
 
 data class YearlyReviewData(
@@ -90,7 +134,24 @@ data class YearlyReviewData(
     val isStreakActive: Boolean = false,
     val startScore: Int = 0,
     val endScore: Int = 0,
-    val scoreDelta: Int = 0
+    val scoreDelta: Int = 0,
+    val growthDelta: Int = 0,
+    val focusHabit: Habit? = null,
+    val focusCompletions: Int = 0,
+    val focusExpected: Int = 0,
+    val successRate: Int = 0,
+    val restDaysCount: Int = 0,
+    val topHabitStreak: Int = 0,
+    val topHabitStrength: Int = 0,
+    val topHabitSuccessRate: Int = 0,
+    val prevYearCompletions: Int = 0,
+    val growthPercentage: Int = 0,
+    val bestDayDateStr: String? = null,
+    val bestDayCompletions: Int = 0,
+    val monthlyBreakdown: List<Int> = emptyList(),
+    val weekdayBreakdown: List<Int> = emptyList(),
+    val habitCount: Int = 0,
+    val unlockedAwards: List<ReviewAwardItem> = emptyList()
 )
 
 
@@ -116,12 +177,17 @@ fun getMonthNameLocalized(month: Int, language: String): String {
         "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
         "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"
     )
+    val RussianMonths = listOf(
+        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+    )
     val idx = (month - 1).coerceIn(0, 11)
     return when (language) {
         "de" -> GermanMonths[idx]
         "ka" -> GeorgianMonths[idx]
         "zh" -> ChineseMonths[idx]
         "fr" -> FrenchMonths[idx]
+        "ru" -> RussianMonths[idx]
         else -> EnglishMonths[idx]
     }
 }
@@ -172,11 +238,21 @@ fun getDayOfWeekNameLocalized(dayOfWeek: Int, language: String): String {
         Calendar.SATURDAY to "Samedi",
         Calendar.SUNDAY to "Dimanche"
     )
+    val RussianDays = mapOf(
+        Calendar.MONDAY to "Понедельник",
+        Calendar.TUESDAY to "Вторник",
+        Calendar.WEDNESDAY to "Среда",
+        Calendar.THURSDAY to "Четверг",
+        Calendar.FRIDAY to "Пятница",
+        Calendar.SATURDAY to "Суббота",
+        Calendar.SUNDAY to "Воскресенье"
+    )
     return when (language) {
         "de" -> GermanDays[dayOfWeek] ?: "Montag"
         "ka" -> GeorgianDays[dayOfWeek] ?: "ორშაბათი"
         "zh" -> ChineseDays[dayOfWeek] ?: "周一"
         "fr" -> FrenchDays[dayOfWeek] ?: "Lundi"
+        "ru" -> RussianDays[dayOfWeek] ?: "Понедельник"
         else -> EnglishDays[dayOfWeek] ?: "Monday"
     }
 }

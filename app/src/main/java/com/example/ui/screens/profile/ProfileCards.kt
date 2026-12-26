@@ -34,6 +34,7 @@ fun CategoryHeader(
     explanationText: String? = null,
     onInfoClick: ((String, String) -> Unit)? = null
 ) {
+    val palette = rememberFrequencyPalette()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -43,15 +44,17 @@ fun CategoryHeader(
         Icon(
             painter = icon,
             contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(22.dp)
+            tint = if (!palette.isDark && color == HabitYellow) Color(0xFFD97706) else color,
+            modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            fontWeight = FontWeight.Bold
+            fontFamily = FrequencySerifFontFamily,
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            fontSize = 16.sp,
+            color = palette.sectionTitle,
+            fontWeight = FontWeight.SemiBold
         )
         if (explanationTitle != null && explanationText != null && onInfoClick != null) {
             Spacer(modifier = Modifier.width(6.dp))
@@ -82,13 +85,16 @@ fun HabitStreakAchievementCard(
     val tierNamesEn = listOf("Wood Streak", "Bronze Streak", "Silver Streak", "Gold Streak", "Diamond Streak")
     val tierNamesFr = listOf("Série Bois", "Série Bronze", "Série Argent", "Série Or", "Série Diamant")
 
-    val isEInk = LocalEInkMode.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(16.dp),
+    val palette = rememberFrequencyPalette()
+    val isEInk = palette.isEInk
+    val effectiveHabitColor = habitColor
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(if (isEInk) 1.5.dp else 1.2.dp, if (isEInk) Color(0xFF111115) else AppBorder, RoundedCornerShape(16.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape
+            )
     ) {
         Column(
             modifier = Modifier
@@ -101,22 +107,24 @@ fun HabitStreakAchievementCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .background(habitColor.copy(alpha = 0.2f), RoundedCornerShape(10.dp)),
+                        .size(38.dp)
+                        .background(effectiveHabitColor.copy(alpha = if (isEInk) 0.12f else 0.15f), CircleShape)
+                        .border(1.dp, effectiveHabitColor.copy(alpha = if (isEInk) 0.72f else 0.34f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = HabitIconMapping.getIcon(habitIcon),
                         contentDescription = null,
-                        tint = habitColor,
-                        modifier = Modifier.size(20.dp)
+                        tint = effectiveHabitColor,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = habitName,
-                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 16.sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
@@ -129,8 +137,9 @@ fun HabitStreakAchievementCard(
                             "Longest Streak: $longestStreak Days",
                             "Plus longue série : $longestStreak jours"
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 12.5.sp,
+                        color = palette.mutedMeta
                     )
                 }
             }
@@ -233,8 +242,8 @@ fun HabitStreakAchievementCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
-                color = if (isEInk) TextPrimary else habitColor,
-                trackColor = if (isEInk) ProgressTrack else ProgressTrack.copy(alpha = 0.5f)
+                color = habitColor,
+                trackColor = palette.elevatedBg
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -349,18 +358,15 @@ fun GlobalAchievementCard(
         else -> Color(0xFFFFD700)
     }
 
-    val isEInk = LocalEInkMode.current
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (isEInk || isUnlocked) AppCard else AppCard.copy(alpha = 0.6f)
-        ),
-        shape = RoundedCornerShape(16.dp),
+    val palette = rememberFrequencyPalette()
+    val isEInk = palette.isEInk
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = if (isEInk) 1.5.dp else 1.2.dp,
-                color = if (isEInk) Color(0xFF111115) else if (isUnlocked) borderTint.copy(alpha = 0.55f) else AppBorder,
-                shape = RoundedCornerShape(16.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape,
+                borderColor = if (isUnlocked) borderTint.copy(alpha = if (isEInk) 0.72f else 0.52f) else palette.border
             )
     ) {
         Row(
@@ -386,16 +392,18 @@ fun GlobalAchievementCard(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isUnlocked) TextPrimary else TextPrimary.copy(alpha = 0.6f),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 15.5.sp,
+                        color = if (isUnlocked) TextPrimary else TextPrimary.copy(alpha = 0.65f),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
                     if (isUnlocked) {
                         Text(
                             text = tr(language, "Freigeschaltet", "განბლოკილია", "已解锁", "Unlocked", "Débloqué"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isEInk) TextPrimary else SuccessGreen,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 11.sp,
+                            color = if (isEInk) Color(0xFF047857) else SuccessGreen,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 4.dp)
                         )
@@ -406,8 +414,9 @@ fun GlobalAchievementCard(
 
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isUnlocked) TextSecondary else TextSecondary.copy(alpha = 0.5f)
+                    fontFamily = FrequencyBodyFontFamily,
+                    fontSize = 13.5.sp,
+                    color = if (isUnlocked) palette.mutedMeta else palette.mutedMeta.copy(alpha = 0.65f)
                 )
 
                 if (!isUnlocked) {
@@ -455,13 +464,15 @@ fun GlobalAchievementCard(
                                 "Progress: $currentValue / $targetValue",
                                 "Progrès : $currentValue / $targetValue"
                             ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary.copy(alpha = 0.7f)
+                            fontFamily = FrequencyBodyFontFamily,
+                            fontSize = 12.sp,
+                            color = palette.mutedMeta
                         )
                         Text(
                             text = "${(animatedAchieveFraction * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary.copy(alpha = 0.7f),
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 12.sp,
+                            color = palette.mutedMeta,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -474,8 +485,8 @@ fun GlobalAchievementCard(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
-                        color = if (isEInk) TextPrimary else borderTint.copy(alpha = 0.6f),
-                        trackColor = if (isEInk) ProgressTrack else ProgressTrack.copy(alpha = 0.5f)
+                        color = borderTint.copy(alpha = if (isEInk) 0.90f else 0.72f),
+                        trackColor = palette.elevatedBg
                     )
                 }
             }
@@ -492,24 +503,26 @@ fun UnlockedMilestoneRewardCard(
     language: String
 ) {
     val dateStr = remember(unlockedAt, language) {
-        val sdf = java.text.SimpleDateFormat("dd. MMM yyyy", when (language) {
+        val pat = if (language == "ru") "dd MMM yyyy" else "dd. MMM yyyy"
+        val sdf = java.text.SimpleDateFormat(pat, when (language) {
             "de" -> java.util.Locale.GERMAN
             "fr" -> java.util.Locale.FRENCH
+            "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
+            "ru" -> java.util.Locale.forLanguageTag("ru")
             else -> java.util.Locale.US
         })
         sdf.format(java.util.Date(unlockedAt))
     }
 
-    val isEInk = LocalEInkMode.current
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(16.dp),
+    val palette = rememberFrequencyPalette()
+    val isEInk = palette.isEInk
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = if (isEInk) 1.5.dp else 1.dp,
-                color = if (isEInk) Color(0xFF111115) else PrimaryViolet.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(16.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape,
+                borderColor = palette.accent.copy(alpha = if (isEInk) 0.68f else 0.42f)
             )
     ) {
         Row(
@@ -521,8 +534,8 @@ fun UnlockedMilestoneRewardCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .background(PrimaryViolet.copy(alpha = 0.15f), CircleShape)
-                    .border(1.dp, PrimaryViolet.copy(alpha = 0.5f), CircleShape),
+                    .background(palette.accent.copy(alpha = if (isEInk) 0.12f else 0.15f), CircleShape)
+                    .border(1.dp, palette.accent.copy(alpha = if (isEInk) 0.72f else 0.45f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = "🎁", fontSize = 24.sp)
@@ -538,7 +551,8 @@ fun UnlockedMilestoneRewardCard(
                 ) {
                     Text(
                         text = rewardTitle,
-                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 15.5.sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -547,8 +561,9 @@ fun UnlockedMilestoneRewardCard(
                     )
                     Text(
                         text = "🏆 $streakTarget " + tr(language, "Tage", "დღე", "天", "Days", "jours"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isEInk) TextPrimary else PrimaryViolet,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 11.sp,
+                        color = palette.accentLuminous,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -557,8 +572,9 @@ fun UnlockedMilestoneRewardCard(
 
                 Text(
                     text = if (!habitName.isNullOrBlank()) "$habitName • $dateStr" else dateStr,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    fontFamily = FrequencyBodyFontFamily,
+                    fontSize = 12.5.sp,
+                    color = palette.mutedMeta
                 )
             }
         }

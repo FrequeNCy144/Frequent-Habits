@@ -1,8 +1,7 @@
 package com.example.ui.screens.settings
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Settings
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,18 +22,21 @@ fun WebDavSyncSettingsCard(
     lang: String,
     isConfigured: Boolean,
     onOpenConfig: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentColor: Color = PrimaryViolet
 ) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val iconTint = palette.accentLuminous
+    val emeraldEInk = Color(0xFF047857)
 
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = AppCard)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(
             modifier = Modifier
@@ -53,7 +56,7 @@ fun WebDavSyncSettingsCard(
                     Icon(
                         imageVector = Icons.Default.CloudSync,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
@@ -65,6 +68,7 @@ fun WebDavSyncSettingsCard(
                             "WebDAV Cloud Sync",
                             "Synchronisation WebDAV"
                         ),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -74,8 +78,16 @@ fun WebDavSyncSettingsCard(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Surface(
-                    color = if (isConfigured) SuccessGreen.copy(alpha = 0.15f) else ProgressTrack,
-                    shape = RoundedCornerShape(8.dp)
+                    color = if (isConfigured) palette.successBg else palette.elevatedBg,
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isConfigured && isEInk -> emeraldEInk
+                            isConfigured -> SuccessGreen.copy(alpha = 0.45f)
+                            else -> palette.border
+                        }
+                    ),
+                    shape = FrequencyShapes.ChipShape
                 ) {
                     Text(
                         text = if (isConfigured) {
@@ -83,7 +95,12 @@ fun WebDavSyncSettingsCard(
                         } else {
                             tr(lang, "Inaktiv", "არააქტიური", "未启用", "Inactive", "Inactif")
                         },
-                        color = if (isConfigured) SuccessGreen else TextSecondary,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        color = when {
+                            isConfigured && isEInk -> emeraldEInk
+                            isConfigured -> SuccessGreen
+                            else -> palette.mutedMeta
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -102,40 +119,28 @@ fun WebDavSyncSettingsCard(
                     "Optionally sync habits and settings with your own WebDAV server (Nextcloud, NAS). Zero network traffic when offline.",
                     "Synchronisez facultativement vos données via votre serveur WebDAV (Nextcloud, NAS). Aucun trafic hors ligne."
                 ),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = palette.mutedMeta
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Button(
+            FrequencyPrimaryButton(
+                text = tr(
+                    lang,
+                    "WebDAV einrichten & synchronisieren",
+                    "WebDAV-ის გამართვა და სინქრონიზაცია",
+                    "配置与同步 WebDAV",
+                    "Configure & Sync WebDAV",
+                    "Configurer et synchroniser WebDAV"
+                ),
                 onClick = onOpenConfig,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("setup_webdav_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = Color.White
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = tr(
-                        lang,
-                        "WebDAV einrichten & synchronisieren",
-                        "WebDAV-ის გამართვა და სინქრონიზაცია",
-                        "配置与同步 WebDAV",
-                        "Configure & Sync WebDAV",
-                        "Configurer et synchroniser WebDAV"
-                    ),
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+                accentColor = accentColor,
+                iconVector = Icons.Default.Settings,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "setup_webdav_button"
+            )
         }
     }
 }

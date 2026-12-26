@@ -3,11 +3,9 @@ package com.example.ui.screens.createhabit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,22 +14,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.Habit
 import com.example.data.HabitFolder
 import com.example.tr
 import com.example.ui.HabitIconMapping
-import com.example.ui.components.AppTextField
-import com.example.ui.components.InfoIconButton
 import com.example.ui.screens.today.TodayFolderDialog
 import com.example.ui.theme.*
-import com.frequent.habits.R
 
 @Composable
 internal fun ExtraAccordionCard(
@@ -43,19 +36,28 @@ internal fun ExtraAccordionCard(
     initiallyExpanded: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = activeColor
+    val onAccent = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val selectedRim = if (isEInk) {
+        lerp(effectiveAccent, Color.Black, 0.35f)
+    } else {
+        lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    }
     var expanded by remember { mutableStateOf(initiallyExpanded) }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(
-            width = if (isEInk) 1.5.dp else if (expanded) 1.2.dp else 1.dp,
-            color = if (expanded && !isEInk) effectiveAccent.copy(alpha = 0.55f) else borderColor
-        ),
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape,
+                accentTint = if (expanded) effectiveAccent else null,
+                tintStrength = if (expanded) 0.03f else 0f,
+                borderColor = if (expanded) effectiveAccent.copy(alpha = if (isEInk) 0.72f else 0.52f) else palette.border,
+                borderWidth = if (isEInk) 1.5.dp else if (expanded) 1.2.dp else 1.dp
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -69,26 +71,19 @@ internal fun ExtraAccordionCard(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            when {
-                                isEInk && hasActiveValue -> Color(0xFF111115)
-                                isEInk -> ProgressTrack
-                                hasActiveValue -> activeColor.copy(alpha = 0.16f)
-                                else -> ProgressTrack
-                            }
+                        .clip(FrequencyShapes.ControlShape)
+                        .background(if (hasActiveValue) effectiveAccent else palette.elevatedBg)
+                        .border(
+                            width = if (isEInk) 1.25.dp else 1.dp,
+                            color = if (hasActiveValue) selectedRim else palette.border,
+                            shape = FrequencyShapes.ControlShape
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = when {
-                            isEInk && hasActiveValue -> Color.White
-                            isEInk -> TextPrimary
-                            hasActiveValue -> activeColor
-                            else -> TextSecondary
-                        },
+                        tint = if (hasActiveValue) onAccent else TextPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -96,6 +91,7 @@ internal fun ExtraAccordionCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
@@ -104,8 +100,9 @@ internal fun ExtraAccordionCard(
                     )
                     Text(
                         text = summaryText,
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (hasActiveValue && !isEInk) activeColor else TextSecondary,
+                        color = if (hasActiveValue) palette.accentLuminous else palette.mutedMeta,
                         fontWeight = if (hasActiveValue) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -115,7 +112,7 @@ internal fun ExtraAccordionCard(
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = TextSecondary,
+                    tint = TextPrimary,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -123,7 +120,7 @@ internal fun ExtraAccordionCard(
             AnimatedVisibility(visible = expanded) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
-                        color = if (isEInk) Color(0xFF111115).copy(alpha = 0.35f) else AppBorder.copy(alpha = 0.6f),
+                        color = if (isEInk) Color(0xFF111115).copy(alpha = 0.35f) else palette.borderSubtle,
                         thickness = 1.dp
                     )
                     Column(
@@ -149,17 +146,16 @@ internal fun HabitRemindersSectionBody(
     onRemoveReminder: (Int) -> Unit,
     onEditReminder: (Int, String) -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         reminders.forEachIndexed { index, reminderTime ->
             Surface(
                 onClick = { onEditReminder(index, reminderTime) },
-                shape = RoundedCornerShape(12.dp),
-                color = ProgressTrack.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, borderColor),
+                shape = FrequencyShapes.ControlShape,
+                color = palette.elevatedBg,
+                border = BorderStroke(if (isEInk) 1.25.dp else 1.dp, palette.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -176,19 +172,19 @@ internal fun HabitRemindersSectionBody(
                         Icon(
                             imageVector = Icons.Default.Notifications,
                             contentDescription = null,
-                            tint = effectiveAccent,
+                            tint = palette.accentLuminous,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = reminderTime,
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         )
                     }
                     IconButton(
-                        onClick = { onRemoveReminder(index) },
-                        modifier = Modifier.size(32.dp)
+                        onClick = { onRemoveReminder(index) }
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
@@ -201,26 +197,14 @@ internal fun HabitRemindersSectionBody(
             }
         }
 
-        OutlinedButton(
+        FrequencySecondaryButton(
+            text = tr(language, "Erinnerung hinzufügen", "შეხსენების დამატება", "添加提醒", "Add Reminder", "Ajouter un rappel"),
             onClick = onAddReminderClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, borderColor),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = ProgressTrack.copy(alpha = 0.5f),
-                contentColor = TextPrimary
-            )
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = tr(language, "Erinnerung hinzufügen", "შეხსენების დამატება", "添加提醒", "Add Reminder", "Ajouter un rappel"),
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
+            accentColor = activeColor,
+            iconVector = Icons.Default.Add,
+            minHeight = 46.dp,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -233,9 +217,10 @@ internal fun HabitFolderAndStartBody(
     onFolderSelected: (Int?) -> Unit,
     onCreateFolder: ((name: String, icon: String, color: String) -> Int)?
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = activeColor
+    val onAccent = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var isDropdownOpen by remember { mutableStateOf(false) }
 
@@ -261,8 +246,9 @@ internal fun HabitFolderAndStartBody(
         // Folder selector
         Text(
             text = tr(language, "Ordner", "საქაღალდე", "文件夹", "Folder", "Dossier"),
+            fontFamily = FrequencyDisplayFontFamily,
             style = MaterialTheme.typography.labelMedium,
-            color = TextSecondary,
+            color = palette.mutedMeta,
             fontWeight = FontWeight.SemiBold
         )
 
@@ -274,9 +260,9 @@ internal fun HabitFolderAndStartBody(
             Box(modifier = Modifier.weight(1f)) {
                 Surface(
                     onClick = { isDropdownOpen = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = ProgressTrack.copy(alpha = 0.7f),
-                    border = BorderStroke(1.dp, borderColor),
+                    shape = FrequencyShapes.ControlShape,
+                    color = palette.inputBg,
+                    border = BorderStroke(if (isEInk) 1.25.dp else 1.dp, palette.border),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -297,39 +283,49 @@ internal fun HabitFolderAndStartBody(
                                 imageVector = selectedFolder?.let { HabitIconMapping.getIcon(it.icon) } ?: Icons.Default.Folder,
                                 contentDescription = null,
                                 tint = selectedFolder?.let {
-                                    if (isEInk) TextPrimary else HabitIconMapping.getColor(it.color)
-                                } ?: TextSecondary,
+                                    val raw = HabitIconMapping.getColor(it.color)
+                                    if (isEInk && raw.luminance() > 0.58f) lerp(raw, Color(0xFF0F172A), 0.25f) else raw
+                                } ?: TextPrimary.copy(alpha = 0.78f),
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = selectedFolder?.name ?: tr(language, "Kein Ordner", "საქაღალდის გარეშე", "无文件夹", "No Folder", "Aucun dossier"),
+                                fontFamily = FrequencyBodyFontFamily,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (selectedFolder != null) TextPrimary else TextSecondary,
+                                color = if (selectedFolder != null) TextPrimary else TextPrimary.copy(alpha = 0.85f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextSecondary)
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextPrimary)
                     }
                 }
 
                 DropdownMenu(
                     expanded = isDropdownOpen,
                     onDismissRequest = { isDropdownOpen = false },
-                    containerColor = AppCard,
-                    shape = RoundedCornerShape(16.dp)
+                    containerColor = palette.cardBg,
+                    shape = FrequencyShapes.CardShape
                 ) {
                     DropdownMenuItem(
-                        text = { Text(tr(language, "Kein Ordner", "საქაღალდის გარეშე", "无文件夹", "No Folder", "Aucun dossier"), color = TextSecondary) },
-                        leadingIcon = { Icon(Icons.Default.Close, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp)) },
+                        text = {
+                            Text(
+                                tr(language, "Kein Ordner", "საქაღალდის გარეშე", "无文件夹", "No Folder", "Aucun dossier"),
+                                fontFamily = FrequencyBodyFontFamily,
+                                color = palette.mutedMeta
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Default.Close, contentDescription = null, tint = palette.mutedMeta, modifier = Modifier.size(16.dp)) },
                         onClick = { onFolderSelected(null); isDropdownOpen = false }
                     )
                     allFolders.forEach { folder ->
-                        val fColor = if (isEInk) TextPrimary else HabitIconMapping.getColor(folder.color)
+                        val rawFColor = HabitIconMapping.getColor(folder.color)
+                        val fColor = if (isEInk && rawFColor.luminance() > 0.58f) lerp(rawFColor, Color(0xFF0F172A), 0.25f) else rawFColor
                         DropdownMenuItem(
                             text = {
                                 Text(
                                     text = folder.name,
+                                    fontFamily = FrequencyDisplayFontFamily,
                                     color = TextPrimary,
                                     fontWeight = if (folder.id == selectedFolderId) FontWeight.Bold else FontWeight.Normal
                                 )
@@ -346,15 +342,20 @@ internal fun HabitFolderAndStartBody(
             if (onCreateFolder != null) {
                 Surface(
                     onClick = { showNewFolderDialog = true },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = FrequencyShapes.ControlShape,
                     color = effectiveAccent,
+                    border = if (isEInk) {
+                        BorderStroke(1.5.dp, lerp(effectiveAccent, Color.Black, 0.35f))
+                    } else {
+                        BorderStroke(1.dp, lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f))
+                    },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = tr(language, "Neuer Ordner", "ახალი საქაღალდე", "新文件夹", "New Folder", "Nouveau dossier"),
-                            tint = Color.White,
+                            tint = onAccent,
                             modifier = Modifier.size(22.dp)
                         )
                     }

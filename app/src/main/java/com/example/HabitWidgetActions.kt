@@ -98,12 +98,12 @@ internal object HabitWidgetActions {
             val logs = db.habitDao().getLogsForDateRaw(todayStr).associateBy { it.habitId }
 
             val activeUiItems = com.example.ui.HabitUiEngine.calculateActiveHabitUiItems(habits, allLogs, todayStr)
-                .filter { !it.isPaused }
+                .filter { !it.isPaused && !it.isSwappedOutDay }
             if (activeUiItems.isEmpty()) return@withLock
 
             val activeHabits = activeUiItems.map { it.habit }
             val allCompleted = activeUiItems.all {
-                !it.isFailed && (it.isCompleted || it.isRest || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached)
+                !it.isFailed && (it.isCompleted || it.isRest || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached || it.isCustomTargetReached)
             }
 
             val allFailed = activeUiItems.all { it.isFailed }

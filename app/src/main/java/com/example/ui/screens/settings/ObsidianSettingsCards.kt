@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,14 +36,20 @@ internal fun ObsidianVaultCard(
     strokeWidth: Dp,
     borderColor: Color,
     isEInk: Boolean,
+    accentColor: Color = PrimaryViolet,
     onPickFolder: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val iconTint = palette.accentLuminous
+    val emeraldEInk = Color(0xFF047857)
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -62,11 +68,12 @@ internal fun ObsidianVaultCard(
                     Icon(
                         imageVector = Icons.Default.FolderSpecial,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = tr(language, "Daily Notes Vault", "Daily Notes საქაღალდე", "每日笔记 Vault", "Daily Notes Vault", "Coffre Daily Notes"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -74,8 +81,16 @@ internal fun ObsidianVaultCard(
                 }
 
                 Surface(
-                    color = if (isLinked) SuccessGreen.copy(alpha = 0.15f) else ProgressTrack,
-                    shape = RoundedCornerShape(8.dp)
+                    color = if (isLinked) palette.successBg else palette.elevatedBg,
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isLinked && isEInk -> emeraldEInk
+                            isLinked -> SuccessGreen.copy(alpha = 0.45f)
+                            else -> palette.border
+                        }
+                    ),
+                    shape = FrequencyShapes.ChipShape
                 ) {
                     Text(
                         text = if (isLinked) {
@@ -83,7 +98,12 @@ internal fun ObsidianVaultCard(
                         } else {
                             tr(language, "Inaktiv", "არააქტიური", "未启用", "Inactive", "Inactif")
                         },
-                        color = if (isLinked) SuccessGreen else TextSecondary,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        color = when {
+                            isLinked && isEInk -> emeraldEInk
+                            isLinked -> SuccessGreen
+                            else -> palette.mutedMeta
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -101,17 +121,18 @@ internal fun ObsidianVaultCard(
                         "Select your local Obsidian Daily Notes folder. Everything stays 100% local on your device.",
                         "Sélectionnez votre dossier local Obsidian Daily Notes. Tout reste 100 % local."
                     ),
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.mutedMeta
                 )
             }
 
             Surface(
-                color = if (isLinked) SuccessGreen.copy(alpha = 0.08f) else ProgressTrack,
-                shape = RoundedCornerShape(12.dp),
+                color = if (isLinked) palette.successBg else palette.elevatedBg,
+                shape = FrequencyShapes.ControlShape,
                 border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isEInk) borderColor else if (isLinked) SuccessGreen.copy(alpha = 0.35f) else borderColor
+                    width = strokeWidth.coerceAtMost(1.25.dp),
+                    color = if (isLinked) (if (isEInk) emeraldEInk else SuccessGreen.copy(alpha = 0.4f)) else borderColor
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -123,7 +144,11 @@ internal fun ObsidianVaultCard(
                     Icon(
                         imageVector = if (isLinked) Icons.Default.CheckCircle else Icons.Default.FolderOff,
                         contentDescription = null,
-                        tint = if (isLinked) SuccessGreen else TextSecondary,
+                        tint = when {
+                            isLinked && isEInk -> emeraldEInk
+                            isLinked -> SuccessGreen
+                            else -> palette.mutedMeta
+                        },
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -133,9 +158,10 @@ internal fun ObsidianVaultCard(
                             val decoded = try { java.net.URLDecoder.decode(folderUri, "UTF-8") } catch (_: Exception) { folderUri }
                             decoded.substringAfterLast(":").substringAfterLast("/")
                         },
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (isLinked) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isLinked) TextPrimary else TextSecondary,
+                        color = if (isLinked) TextPrimary else palette.mutedMeta,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -144,41 +170,24 @@ internal fun ObsidianVaultCard(
             }
 
             if (isLinked) {
-                OutlinedButton(
+                FrequencySecondaryButton(
+                    text = tr(language, "Ordner ändern", "საქაღალდის შეცვლა", "更改文件夹", "Change Folder", "Changer de dossier"),
                     onClick = onPickFolder,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, borderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("obsidian_vault_folder_button")
-                ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp), tint = PrimaryViolet)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(language, "Ordner ändern", "საქაღალდის შეცვლა", "更改文件夹", "Change Folder", "Changer de dossier"),
-                        color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.FolderOpen,
+                    iconTint = iconTint,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "obsidian_vault_folder_button"
+                )
             } else {
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(language, "Ordner auswählen", "საქაღალდის არჩევა", "选择文件夹", "Select Folder", "Choisir le dossier"),
                     onClick = onPickFolder,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("obsidian_vault_folder_button")
-                ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(language, "Ordner auswählen", "საქაღალდის არჩევა", "选择文件夹", "Select Folder", "Choisir le dossier"),
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.FolderOpen,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "obsidian_vault_folder_button"
+                )
             }
         }
     }
@@ -200,24 +209,25 @@ internal fun ObsidianSyncActionCard(
     batchProgressText: String?,
     statusMessage: String?,
     isStatusError: Boolean,
+    accentColor: Color = PrimaryViolet,
     onSyncToday: () -> Unit,
     onSyncSelectedDate: () -> Unit,
     onSyncLast30Days: () -> Unit
 ) {
-    val switchColors = SwitchDefaults.colors(
-        checkedThumbColor = Color.White,
-        checkedTrackColor = PrimaryViolet,
-        uncheckedThumbColor = TextSecondary,
-        uncheckedTrackColor = ProgressTrack,
-        uncheckedBorderColor = borderColor
-    )
+    val palette = rememberFrequencyPalette(accentColor)
+    val effectiveAccent = accentColor
+    val iconTint = palette.accentLuminous
+    val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    val switchColors = frequencySwitchColors(effectiveAccent)
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -233,9 +243,10 @@ internal fun ObsidianSyncActionCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.Sync, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Sync, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
                     Text(
                         text = tr(language, "Synchronisation", "სინქრონიზაცია", "同步", "Synchronization", "Synchronisation"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -246,13 +257,15 @@ internal fun ObsidianSyncActionCard(
                 if (lastTime > 0L) {
                     val timeStr = remember(lastTime) { SimpleDateFormat("dd.MM., HH:mm", Locale.getDefault()).format(Date(lastTime)) }
                     Surface(
-                        color = ProgressTrack,
-                        shape = RoundedCornerShape(8.dp)
+                        color = palette.elevatedBg,
+                        border = BorderStroke(1.dp, palette.border),
+                        shape = FrequencyShapes.ChipShape
                     ) {
                         Text(
                             text = timeStr,
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = palette.mutedMeta,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -275,14 +288,16 @@ internal fun ObsidianSyncActionCard(
                 ) {
                     Text(
                         text = tr(language, "Abendlicher Auto-Sync (22:30 Uhr)", "საღამოს ავტო-სინქი (22:30)", "晚间自动同步 (22:30)", "Evening Auto-Sync (22:30)", "Synchro auto du soir (22h30)"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Text(
                         text = tr(language, "Schreibt täglich automatisch deinen Rückblick in die Notiz.", "ყოველდღე 22:30-ზე წერს მიმოხილვას.", "每天 22:30 自动将当日进度写入笔记。", "Automatically writes your daily review every evening.", "Écrit automatiquement votre bilan chaque soir."),
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = palette.mutedMeta
                     )
                 }
                 Switch(
@@ -292,12 +307,13 @@ internal fun ObsidianSyncActionCard(
                 )
             }
 
-            HorizontalDivider(color = borderColor)
+            HorizontalDivider(color = palette.borderSubtle)
 
             if (!isLinked) {
                 Surface(
-                    color = ProgressTrack,
-                    shape = RoundedCornerShape(12.dp),
+                    color = palette.elevatedBg,
+                    shape = FrequencyShapes.ControlShape,
+                    border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -305,7 +321,7 @@ internal fun ObsidianSyncActionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.Info, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Info, contentDescription = null, tint = palette.mutedMeta, modifier = Modifier.size(18.dp))
                         Text(
                             text = tr(
                                 language,
@@ -315,38 +331,24 @@ internal fun ObsidianSyncActionCard(
                                 "Please link your vault folder above first to sync notes.",
                                 "Veuillez d'abord lier votre dossier ci-dessus pour synchroniser."
                             ),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = palette.mutedMeta
                         )
                     }
                 }
             }
 
-            Button(
+            FrequencyPrimaryButton(
+                text = tr(language, "Heute synchronisieren", "დღევანდელი სინქი", "立即同步今日", "Sync Today", "Synchroniser aujourd'hui"),
                 onClick = onSyncToday,
                 enabled = isLinked && !isSyncing,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryViolet,
-                    disabledContainerColor = ProgressTrack,
-                    disabledContentColor = TextSecondary
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("obsidian_sync_today_button")
-            ) {
-                if (isSyncing && batchProgressText == null) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                } else {
-                    Icon(Icons.Default.Today, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = tr(language, "Heute synchronisieren", "დღევანდელი სინქი", "立即同步今日", "Sync Today", "Synchroniser aujourd'hui"),
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+                isLoading = isSyncing && batchProgressText == null,
+                iconVector = Icons.Default.Today,
+                accentColor = accentColor,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "obsidian_sync_today_button"
+            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -359,21 +361,28 @@ internal fun ObsidianSyncActionCard(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ProgressTrack)
-                        .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                        .clip(FrequencyShapes.ControlShape)
+                        .background(palette.elevatedBg)
+                        .border(1.dp, borderColor, FrequencyShapes.ControlShape)
                         .clickable(enabled = isLinked && !isSyncing, onClick = onOpenDatePicker)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, tint = if (isLinked) PrimaryViolet else TextSecondary, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        tint = if (isLinked) iconTint else palette.mutedMeta,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Column {
                         Text(
                             text = tr(language, "Datum", "თარიღი", "日期", "Date", "Date"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = palette.mutedMeta
                         )
                         Text(
                             text = selectedTargetDate.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary,
@@ -382,68 +391,49 @@ internal fun ObsidianSyncActionCard(
                     }
                 }
 
-                OutlinedButton(
+                FrequencySecondaryButton(
+                    text = tr(language, "Syncen", "სინქი", "同步该日", "Sync Date", "Synchroniser"),
                     onClick = onSyncSelectedDate,
                     enabled = isLinked && !isSyncing,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, borderColor),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("obsidian_sync_date_button")
-                ) {
-                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isLinked) PrimaryViolet else TextSecondary)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = tr(language, "Syncen", "სინქი", "同步该日", "Sync Date", "Synchroniser"),
-                        color = if (isLinked) TextPrimary else TextSecondary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Sync,
+                    iconTint = if (isLinked) iconTint else palette.mutedMeta,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    testTag = "obsidian_sync_date_button"
+                )
             }
 
-            OutlinedButton(
-                onClick = onSyncLast30Days,
-                enabled = isLinked && !isSyncing,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("obsidian_sync_30days_button")
-            ) {
-                if (isSyncing && batchProgressText != null) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = PrimaryViolet)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(
-                            language,
-                            "Synchronisiere ($batchProgressText)...",
-                            "სინქრონიზაცია ($batchProgressText)...",
-                            "正在同步 ($batchProgressText)...",
-                            "Syncing ($batchProgressText)...",
-                            "Synchronisation ($batchProgressText)..."
-                        ),
-                        color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold
+            FrequencySecondaryButton(
+                text = if (isSyncing && batchProgressText != null) {
+                    tr(
+                        language,
+                        "Synchronisiere ($batchProgressText)...",
+                        "სინქრონიზაცია ($batchProgressText)...",
+                        "正在同步 ($batchProgressText)...",
+                        "Syncing ($batchProgressText)...",
+                        "Synchronisation ($batchProgressText)..."
                     )
                 } else {
-                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (isLinked) PrimaryViolet else TextSecondary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(language, "Letzte 30 Tage synchronisieren", "ბოლო 30 დღის სინქრონიზაცია", "同步过去 30 天", "Sync Last 30 Days", "Synchroniser les 30 derniers jours"),
-                        color = if (isLinked) TextPrimary else TextSecondary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+                    tr(language, "Letzte 30 Tage synchronisieren", "ბოლო 30 დღის სინქრონიზაცია", "同步过去 30 天", "Sync Last 30 Days", "Synchroniser les 30 derniers jours")
+                },
+                onClick = onSyncLast30Days,
+                enabled = isLinked && !isSyncing,
+                isLoading = isSyncing && batchProgressText != null,
+                accentColor = accentColor,
+                iconVector = Icons.Default.History,
+                iconTint = if (isLinked) iconTint else palette.mutedMeta,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "obsidian_sync_30days_button"
+            )
 
             AnimatedVisibility(visible = statusMessage != null) {
                 val msg = statusMessage ?: ""
-                val tint = if (isStatusError) FailedRed else SuccessGreen
+                val tint = if (isStatusError) FailedRed else if (isEInk) Color(0xFF047857) else SuccessGreen
+                val bgTint = if (isStatusError) palette.failedBg else palette.successBg
                 Surface(
-                    color = tint.copy(alpha = 0.1f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, if (isEInk) borderColor else tint.copy(alpha = 0.35f)),
+                    color = bgTint,
+                    shape = FrequencyShapes.ControlShape,
+                    border = BorderStroke(1.dp, if (isEInk) tint.copy(alpha = 0.72f) else tint.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -459,8 +449,9 @@ internal fun ObsidianSyncActionCard(
                         )
                         Text(
                             text = msg,
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isEInk) TextPrimary else tint,
+                            color = tint,
                             fontWeight = FontWeight.SemiBold
                         )
                     }

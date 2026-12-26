@@ -2,6 +2,7 @@ package com.example.ui
 
 import com.example.data.Habit
 import com.example.data.HabitLog
+import com.example.data.getPeriodicMultiplier
 import com.example.data.getPeriodicTargetCount
 import java.time.Instant
 import java.time.LocalDate
@@ -60,11 +61,12 @@ object HabitAnalyticsEngine {
                 val targetMonday = today.minusDays((today.dayOfWeek.value - 1).toLong()).plusWeeks(coercedOffset.toLong())
                 val targetSunday = targetMonday.plusDays(6)
                 val formatter = DateTimeFormatter.ofPattern(
-                    "d. MMM",
+                    if (lang == "ru") "d MMM" else "d. MMM",
                     when (lang) {
                         "de" -> Locale.GERMANY
                         "zh" -> Locale.SIMPLIFIED_CHINESE
                         "fr" -> Locale.FRANCE
+                        "ru" -> Locale.forLanguageTag("ru")
                         else -> Locale.US
                     }
                 )
@@ -78,6 +80,7 @@ object HabitAnalyticsEngine {
                         "de" -> Locale.GERMANY
                         "zh" -> Locale.SIMPLIFIED_CHINESE
                         "fr" -> Locale.FRANCE
+                        "ru" -> Locale.forLanguageTag("ru")
                         else -> Locale.US
                     }
                 )
@@ -99,7 +102,7 @@ object HabitAnalyticsEngine {
 
         fun dayRatio(dStr: String): Float {
             if (dStr < startSdfStr || dStr > todayStr) return 0f
-            val isActive = com.example.data.isHabitActiveOnDate(habit, dStr, habitLogs)
+            val isActive = com.example.data.isHabitActiveOnDate(habit, dStr, habitLogs, todayStr)
             val isBonus = !isActive && com.example.data.HabitScheduleExceptionHelper.isBonusOnDate(habit, dStr)
             if (!isActive && !isBonus) return 0f
             val logForDate = logsByDate[dStr]
@@ -132,6 +135,7 @@ object HabitAnalyticsEngine {
                 else if (lang == "ka") listOf("ორშ", "სამ", "ოთხ", "ხუთ", "პარ", "შაბ", "კვი")
                 else if (lang == "zh") listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
                 else if (lang == "fr") listOf("Lu", "Ma", "Me", "Je", "Ve", "Sa", "Di")
+                else if (lang == "ru") listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
                 else listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 
                 for (i in 0 until 7) {
@@ -158,12 +162,12 @@ object HabitAnalyticsEngine {
                     listOf("1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月")
                 else if (lang == "fr")
                     listOf("Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc")
+                else if (lang == "ru")
+                    listOf("Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек")
                 else
                     listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-                val isPeriodic = habit.frequency == "TIMES_WEEKLY" ||
-                    habit.frequency == "TIMES_MONTHLY" ||
-                    habit.frequency == "TIMES_YEARLY"
+                val isPeriodic = com.example.data.PeriodicStreakCalculator.isPeriodicHabit(habit)
 
                 for (m in 1..12) {
                     val targetMonthDate = LocalDate.of(targetYear, m, 1)
@@ -178,7 +182,7 @@ object HabitAnalyticsEngine {
                         val dDate = LocalDate.of(targetYear, m, d)
                         val dStr = dDate.toString()
                         if (dStr >= startSdfStr && dStr <= todayStr) {
-                            val isActive = com.example.data.isHabitActiveOnDate(habit, dStr, habitLogs)
+                            val isActive = com.example.data.isHabitActiveOnDate(habit, dStr, habitLogs, todayStr)
                             val isBonus = !isActive && com.example.data.HabitScheduleExceptionHelper.isBonusOnDate(habit, dStr)
                             if (isActive) {
                                 val logForDate = logsByDate[dStr]
@@ -217,11 +221,18 @@ object HabitAnalyticsEngine {
                     val ratio = if (validDaysInMonth == 0) {
                         0f
                     } else if (isPeriodic) {
+                        val mult = habit.getPeriodicMultiplier().toFloat()
                         if (habit.type == "NUMBER" && habit.isAggregateSum) {
                             val expectedSum = when (habit.frequency) {
-                                "TIMES_WEEKLY" -> habit.targetValue * (validDaysInMonth / 7f)
-                                "TIMES_MONTHLY" -> habit.targetValue * (validDaysInMonth / maxDays.toFloat())
-                                else -> habit.targetValue * (validDaysInMonth / 365f)
+                                "TIMES_WEEKLY" -> habit.targetValue * (validDaysInMonth / (7f * mult))
+                                "TIMES_MONTHLY" -> habit.targetValue * (validDaysInMonth / (maxDays.toFloat() * mult))
+                                com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> {
+                                    val periodDays = com.example.data.HabitSchedulePackageCHelper.approxPeriodDays(
+                                        com.example.data.HabitSchedulePackageCHelper.parseCustomPeriodicSpec(habit.specificDays)
+                                    ).toFloat().coerceAtLeast(1f)
+                                    habit.targetValue * (validDaysInMonth / periodDays)
+                                }
+                                else -> habit.targetValue * (validDaysInMonth / (365f * mult))
                             }.coerceAtLeast(0.01f)
                             if (habit.isNegative) {
                                 if (!hasAnyCheckInInMonth || hasExplicitFailInMonth) 0f
@@ -232,9 +243,14 @@ object HabitAnalyticsEngine {
                             }
                         } else {
                             val expectedCount = when (habit.frequency) {
-                                "TIMES_WEEKLY" -> (habit.getPeriodicTargetCount(3) * (validDaysInMonth / 7f))
-                                "TIMES_MONTHLY" -> (habit.getPeriodicTargetCount(15) * (validDaysInMonth / maxDays.toFloat()))
-                                else -> (habit.getPeriodicTargetCount(50) * (validDaysInMonth / 365f))
+                                "TIMES_WEEKLY" -> (habit.getPeriodicTargetCount(3) * (validDaysInMonth / (7f * mult)))
+                                "TIMES_MONTHLY" -> (habit.getPeriodicTargetCount(15) * (validDaysInMonth / (maxDays.toFloat() * mult)))
+                                com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> {
+                                    val cSpec = com.example.data.HabitSchedulePackageCHelper.parseCustomPeriodicSpec(habit.specificDays)
+                                    val periodDays = com.example.data.HabitSchedulePackageCHelper.approxPeriodDays(cSpec).toFloat().coerceAtLeast(1f)
+                                    cSpec.targetCount * (validDaysInMonth / periodDays)
+                                }
+                                else -> (habit.getPeriodicTargetCount(50) * (validDaysInMonth / (365f * mult)))
                             }.coerceAtLeast(1f)
                             (completedDays.toFloat() / expectedCount).coerceIn(0f, 1f)
                         }

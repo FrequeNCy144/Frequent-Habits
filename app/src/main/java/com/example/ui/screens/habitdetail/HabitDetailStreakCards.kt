@@ -5,9 +5,11 @@ import androidx.compose.ui.res.painterResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.Habit
 import com.example.tr
 import com.example.ui.components.InfoIconButton
+import com.example.ui.components.StreakFlameIcon
 import com.example.ui.theme.*
 
 @Composable
@@ -29,11 +32,13 @@ fun HabitDetailStreakCards(
     currentStreak: Int,
     longestStreak: Int,
     language: String,
+    accentColor: Color = PrimaryViolet,
+    hasPendingPastDays: Boolean = false,
+    onPendingFlameClick: (() -> Unit)? = null,
     onInfoClick: (String, String) -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
-    val cardBorderWidth = if (isEInk) 1.5.dp else 1.2.dp
-    val cardBorderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -60,17 +65,23 @@ fun HabitDetailStreakCards(
         val longestStreakExplanation = StreakExplanationHelper.buildLongestStreakExplanation(habit, language)
 
         // Current streak card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.CardShape
+                )
+                .then(
+                    if (hasPendingPastDays && onPendingFlameClick != null) {
+                        Modifier.clickable(onClick = onPendingFlameClick)
+                    } else Modifier
+                )
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(14.dp)
             ) {
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     InfoIconButton(
@@ -83,33 +94,35 @@ fun HabitDetailStreakCards(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else ProgressTrack.copy(alpha = 0.35f), CircleShape),
+                            .background(palette.elevatedBg, CircleShape)
+                            .border(
+                                width = if (isEInk) 1.2.dp else 1.dp,
+                                color = if (isEInk) palette.border else palette.borderSubtle,
+                                shape = CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_fire),
+                        StreakFlameIcon(
+                            streak = currentStreak,
+                            hasPendingPastDays = hasPendingPastDays,
+                            isPerfectDay = false,
                             contentDescription = "Current streak",
-                            tint = when {
-                                isEInk && currentStreak > 0 -> Color(0xFF111115)
-                                isEInk -> Color(0xFF71717A)
-                                currentStreak > 0 -> HabitStreakFlame
-                                else -> TextSecondary.copy(alpha = 0.4f)
-                            },
-                            modifier = Modifier.size(24.dp)
+                            size = 24.dp
                         )
                     }
 
                     Text(
                         text = tr(language, "Aktuelle Serie", "მიმდინარე სერია", "当前连续", "Current streak", "Série actuelle"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -118,8 +131,9 @@ fun HabitDetailStreakCards(
 
                     Text(
                         text = currentStreakText,
-                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
                         fontSize = 22.sp,
+                        letterSpacing = (-0.5).sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center
@@ -129,17 +143,18 @@ fun HabitDetailStreakCards(
         }
 
         // Best/longest streak card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .border(cardBorderWidth, cardBorderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.CardShape
+                )
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(14.dp)
             ) {
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     InfoIconButton(
@@ -152,24 +167,28 @@ fun HabitDetailStreakCards(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else ProgressTrack.copy(alpha = 0.35f), CircleShape),
+                            .background(palette.elevatedBg, CircleShape)
+                            .border(
+                                width = if (isEInk) 1.2.dp else 1.dp,
+                                color = if (isEInk) palette.border else palette.borderSubtle,
+                                shape = CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_trophy),
                             contentDescription = "Best streak",
                             tint = when {
-                                isEInk && longestStreak > 0 -> Color(0xFF111115)
-                                isEInk -> Color(0xFF71717A)
                                 longestStreak > 0 -> HabitStreakFlame
-                                else -> TextSecondary.copy(alpha = 0.4f)
+                                isEInk -> palette.mutedMeta.copy(alpha = 0.45f)
+                                else -> palette.mutedMeta.copy(alpha = 0.4f)
                             },
                             modifier = Modifier.size(24.dp)
                         )
@@ -177,8 +196,9 @@ fun HabitDetailStreakCards(
 
                     Text(
                         text = tr(language, "Beste Serie", "საუკეთესო სერია", "最佳连续", "Best streak", "Meilleure série"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -187,8 +207,9 @@ fun HabitDetailStreakCards(
 
                     Text(
                         text = longestStreakText,
-                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
                         fontSize = 22.sp,
+                        letterSpacing = (-0.5).sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center

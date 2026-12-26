@@ -18,8 +18,8 @@ import com.example.data.Habit
 import com.example.data.HabitFolder
 import com.example.data.MilestoneReward
 import com.example.tr
-import com.example.ui.theme.LocalEInkMode
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.FrequencyBodyFontFamily
+import com.example.ui.theme.rememberFrequencyPalette
 
 @Composable
 fun CreateHabitStepExtras(
@@ -76,46 +76,40 @@ fun CreateHabitStepExtras(
     milestoneRewards: List<MilestoneReward>,
     onAddRewardClick: () -> Unit,
     onRemoveReward: (MilestoneReward) -> Unit,
+    highlightMinimalViablePrompt: Boolean = true,
+    isWhyRequired: Boolean = false,
+    whyError: Boolean = false,
     onShowInfoDialog: (String, String) -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
     val selectedFolder = allFolders.find { it.id == selectedFolderId }
     val selectedStackedHabit = activeHabits.find { it.id == stackedOnHabitId }
     val minimalRuleValue = if (type == "NUMBER") minimalViableValueStr else minimalViableText
 
-    // Top Summary Preview of the habit before creating
-    HabitWizardSummaryCard(
-        language = language,
-        name = name,
-        selectedIcon = selectedIcon,
-        activeColor = activeColor,
-        isNegative = isNegative,
-        type = type,
-        targetValueStr = targetValueStr,
-        unit = unit,
-        frequency = frequency,
-        timesWeekly = timesWeekly,
-        targetDaysPerMonth = targetDaysPerMonth,
-        targetDaysPerYear = targetDaysPerYear,
-        specificType = specificType,
-        specificDaysSet = specificDaysSet,
-        selectedMonthDays = selectedMonthDays,
-        selectedYearDays = selectedYearDays,
-        intervalDays = intervalDays,
-        startDateStr = startDateStr
-    )
-
     Text(
-        text = tr(
-            language,
-            "Alle Extras sind optional – passe bei Bedarf Erinnerungen, Ordner oder Ziele an.",
-            "ყველა დამატებითი პარამეტრი არჩევითია.",
-            "以下进阶选项均为可选——可按需设置提醒、文件夹或目标。",
-            "Everything here is optional — customize reminders, folders, or goals as needed.",
-            "Tout ici est optionnel — personnalisez rappels, dossiers ou objectifs si besoin."
-        ),
+        text = if (isWhyRequired) {
+            tr(
+                language,
+                "Dein „Warum“ ist in deinem aktuellen Preset ein Pflichtfeld. Alle übrigen Extras sind optional.",
+                "თქვენი „რატომ“ სავალდებულოა. დანარჩენი არჩევითია.",
+                "当前预设下需要填写“为什么”，其余选项均为可选。",
+                "Your 'Why' is required in your current preset. Everything else is optional.",
+                "Votre « Pourquoi » est requis avec votre préréglage actuel. Tout le reste est optionnel."
+            )
+        } else {
+            tr(
+                language,
+                "Alle Extras sind optional – passe bei Bedarf Erinnerungen, Ordner oder Ziele an.",
+                "ყველა დამატებითი პარამეტრი არჩევითია.",
+                "以下进阶选项均为可选——可按需设置提醒、文件夹或目标。",
+                "Everything here is optional — customize reminders, folders, or goals as needed.",
+                "Tout ici est optionnel — personnalisez rappels, dossiers ou objectifs si besoin."
+            )
+        },
+        fontFamily = FrequencyBodyFontFamily,
         style = MaterialTheme.typography.bodySmall,
-        color = TextSecondary,
+        color = palette.mutedMeta,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
     )
@@ -170,13 +164,14 @@ fun CreateHabitStepExtras(
         title = tr(language, "Motivation & Notfall-Regel", "მოტივაცია და მინ. ვერსია", "动机与保底规则", "Motivation & Fallback", "Motivation et repli"),
         summaryText = when {
             placeholderWhy.isNotBlank() -> placeholderWhy
+            isWhyRequired -> tr(language, "Pflichtfeld", "სავალდებულო", "必填", "Required", "Requis")
             minimalRuleValue.isNotBlank() -> minimalRuleValue
             else -> tr(language, "Optional", "არჩევითი", "可选", "Optional", "Optionnel")
         },
-        hasActiveValue = hasMindset,
+        hasActiveValue = hasMindset || isWhyRequired,
         icon = Icons.Default.Psychology,
         activeColor = activeColor,
-        initiallyExpanded = hasMindset
+        initiallyExpanded = hasMindset || isWhyRequired || whyError
     ) {
         HabitMindsetSectionBody(
             language = language,
@@ -187,6 +182,9 @@ fun CreateHabitStepExtras(
             onMotivationWhyChange = onMotivationWhyChange,
             minimalViableRule = minimalRuleValue,
             onMinimalViableRuleChange = onMinimalViableRuleChange,
+            highlightMinimalViablePrompt = highlightMinimalViablePrompt,
+            isWhyRequired = isWhyRequired,
+            whyError = whyError,
             onShowInfoDialog = onShowInfoDialog
         )
     }

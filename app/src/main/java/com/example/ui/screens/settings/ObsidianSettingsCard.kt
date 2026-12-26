@@ -1,8 +1,7 @@
 package com.example.ui.screens.settings
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Settings
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -22,22 +22,25 @@ import com.example.ui.theme.*
 @Composable
 fun ObsidianSettingsCard(
     language: String,
+    accentColor: Color = PrimaryViolet,
     onOpenConfig: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val iconTint = palette.accentLuminous
+    val emeraldEInk = Color(0xFF047857)
 
     val isLinked = !ObsidianDailyNotesManager.getFolderUri(context).isNullOrBlank()
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(
             modifier = Modifier
@@ -57,11 +60,12 @@ fun ObsidianSettingsCard(
                     Icon(
                         imageVector = Icons.Default.Description,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "Obsidian Daily Notes",
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -71,8 +75,16 @@ fun ObsidianSettingsCard(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Surface(
-                    color = if (isLinked) SuccessGreen.copy(alpha = 0.15f) else ProgressTrack,
-                    shape = RoundedCornerShape(8.dp)
+                    color = if (isLinked) palette.successBg else palette.elevatedBg,
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isLinked && isEInk -> emeraldEInk
+                            isLinked -> SuccessGreen.copy(alpha = 0.45f)
+                            else -> palette.border
+                        }
+                    ),
+                    shape = FrequencyShapes.ChipShape
                 ) {
                     Text(
                         text = if (isLinked) {
@@ -80,7 +92,12 @@ fun ObsidianSettingsCard(
                         } else {
                             tr(language, "Inaktiv", "არააქტიური", "未启用", "Inactive", "Inactif")
                         },
-                        color = if (isLinked) SuccessGreen else TextSecondary,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        color = when {
+                            isLinked && isEInk -> emeraldEInk
+                            isLinked -> SuccessGreen
+                            else -> palette.mutedMeta
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -99,40 +116,28 @@ fun ObsidianSettingsCard(
                     "Automatically exports daily habit progress, callout boxes & stats to your Obsidian Daily Notes vault. Works 100% locally & offline.",
                     "Exporte automatiquement le bilan dans votre coffre Obsidian Daily Notes. Fonctionne à 100% localement et hors ligne."
                 ),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = palette.mutedMeta
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Button(
+            FrequencyPrimaryButton(
+                text = tr(
+                    language,
+                    "Obsidian einrichten & synchronisieren",
+                    "Obsidian-ის გამართვა და სინქრონიზაცია",
+                    "配置与同步 Obsidian",
+                    "Configure & Sync Obsidian",
+                    "Configurer et synchroniser Obsidian"
+                ),
                 onClick = onOpenConfig,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("setup_obsidian_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = Color.White
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = tr(
-                        language,
-                        "Obsidian einrichten & synchronisieren",
-                        "Obsidian-ის გამართვა და სინქრონიზაცია",
-                        "配置与同步 Obsidian",
-                        "Configure & Sync Obsidian",
-                        "Configurer et synchroniser Obsidian"
-                    ),
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+                accentColor = accentColor,
+                iconVector = Icons.Default.Settings,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "setup_obsidian_button"
+            )
         }
     }
 }

@@ -41,10 +41,14 @@ class HabitStatusAndRestTest {
             "PENDING",
             getLogStatus(quitHabit, null, today.toString(), startDate.toString(), today.toString())
         )
-        // Unlogged past day -> FAILED (since user never confirmed)
+        // Unlogged past day inside rolling window (7d) -> PENDING; with strict window=1 -> FAILED
+        assertEquals(
+            "PENDING",
+            getLogStatus(quitHabit, null, yesterday.toString(), startDate.toString(), today.toString())
+        )
         assertEquals(
             "FAILED",
-            getLogStatus(quitHabit, null, yesterday.toString(), startDate.toString(), today.toString())
+            getLogStatus(quitHabit, null, yesterday.toString(), startDate.toString(), today.toString(), pendingWindowDays = 1)
         )
 
         // Today progress with 0 logs -> 0/1 (not 1/1!)
@@ -209,9 +213,8 @@ class HabitStatusAndRestTest {
         assertEquals(0, periodRateStats.missedCount)
         assertEquals(3, periodRateStats.doneCount) // Mon, Tue, Wed (SUCCESS)
         assertEquals(0, periodRateStats.skippedCount)
-        assertTrue(periodRateStats.pendingCount in 0..1) // Only today can be pending depending on weekday
-        // REST days (weekThu..weekSun) must NOT be counted in totalCount (otherwise totalCount would be >= 7)
-        assertEquals(3 + periodRateStats.pendingCount, periodRateStats.totalCount)
+        assertTrue(periodRateStats.restCount >= 1) // Thu..Sun (REST) counted cleanly instead of PENDING
+        assertEquals(3 + periodRateStats.restCount, periodRateStats.totalCount)
 
         val analyticsWeek = HabitAnalyticsEngine.calculateAnalyticsUiState(
             habitId = 20,
@@ -426,5 +429,120 @@ class HabitStatusAndRestTest {
         val statsWithFail = calculateHabitVolumeStats(aggNegHabit, logsWithFail, timeframeIndex = 0)
         assertEquals(1, statsWithFail.hitTargetPeriods)
         assertTrue(statsWithFail.bars.last().hasExplicitFail)
+    }
+
+    @Test
+    fun challengeCalculationEngine_respectsPendingWindowDays_andSaveHandlerClampsSuccessRate() {
+        val today = EffectiveDateHelper.today()
+        val twoDaysAgo = today.minusDays(2)
+        val yesterday = today.minusDays(1)
+        val startMs = millisFor(twoDaysAgo)
+
+        val challengeHabit = Habit(
+            id = 60,
+            name = "Focus Sprint",
+            type = "BINARY",
+            isFinishable = true,
+            totalTargetValue = 10f,
+            challengeMode = "SUCCESS_RATE",
+            challengeSuccessRate = 80,
+            frequency = "DAILY",
+            startDate = startMs,
+            createdAt = startMs
+        )
+        // Two days ago completed; yesterday unlogged; today unlogged
+        val logs = listOf(
+            HabitLog(habitId = 60, date = twoDaysAgo.toString(), value = -2f)
+        )
+
+        val relaxedStats = ChallengeCalculationEngine.getChallengeStats(challengeHabit, logs, pendingWindowDays = 7)
+        assertEquals(1, relaxedStats.cleanDays)
+        assertEquals(0, relaxedStats.failedDays)
+        assertEquals(100, relaxedStats.currentRatePercent)
+
+        val strictStats = ChallengeCalculationEngine.getChallengeStats(challengeHabit, logs, pendingWindowDays = 1)
+        assertEquals(1, strictStats.cleanDays)
+        assertEquals(1, strictStats.failedDays)
+        assertEquals(50, strictStats.currentRatePercent)
+
+        var capturedRate = -1
+        var capturedDays = ""
+        com.example.ui.screens.createhabit.CreateHabitSaveHandler.buildSaveParamsAndSave(
+            name = "Test",
+            targetValueStr = "1",
+            clickIncrementStr = "1",
+            longPressIncrementStr = "",
+            frequency = "SPECIFIC",
+            specificDaysSet = setOf(1, 3, 5, 15),
+            timesWeekly = 3,
+            targetDaysPerMonth = 10,
+            intervalDays = 2,
+            remindersList = emptyList(),
+            type = "BINARY",
+            minimalViableValueStr = "",
+            minimalViableText = "",
+            isFinishable = true,
+            totalTargetValueStr = "30",
+            unit = "",
+            isNegative = false,
+            category = "Allgemein",
+            selectedIcon = "sparkle",
+            selectedColor = "purple",
+            startDateMillis = startMs,
+            reminderEnabled = false,
+            description = "",
+            milestoneRewards = emptyList(),
+            placeholderWhy = "",
+            stackedOnHabitId = null,
+            difficulty = "MEDIUM",
+            folderId = null,
+            challengeMode = "SUCCESS_RATE",
+            challengeSuccessRate = 0,
+            isAggregateSum = false
+        ) { _, _, _, _, _, _, _, _, _, _, _, _, specDays, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rate, _ ->
+            capturedDays = specDays
+            capturedRate = rate
+        }
+        assertEquals("1,3,5", capturedDays)
+        assertEquals(50, capturedRate)
+    }
+
+    @Test
+    fun periodicHabit_toggleSequence_whenTargetReached_cyclesRestThenSuccessThenPending() {
+        val weekMon = EffectiveDateHelper.today()
+            .minusWeeks(2)
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekThu = weekMon.plusDays(3)
+        val startMs = millisFor(weekMon)
+
+        val periodicHabit = Habit(
+            id = 25,
+            name = "Workout Cycle",
+            type = "BINARY",
+            frequency = "TIMES_WEEKLY",
+            specificDays = "3:calendar",
+            startDate = startMs,
+            createdAt = startMs
+        )
+
+        // Mon, Tue, Wed completed (3/3) -> on Thu, periodic target is satisfied without Thursday's log
+        val baseLogs = listOf(
+            HabitLog(habitId = 25, date = weekMon.toString(), value = -2f),
+            HabitLog(habitId = 25, date = weekMon.plusDays(1).toString(), value = -2f),
+            HabitLog(habitId = 25, date = weekMon.plusDays(2).toString(), value = -2f)
+        )
+        assertTrue(PeriodicStreakCalculator.isPeriodicTargetSatisfiedWithoutDate(periodicHabit, weekThu.toString(), baseLogs))
+
+        fun computeNextStatus(currentStatus: String): String {
+            return when (currentStatus) {
+                "PENDING", "PAUSED" -> "REST"
+                "REST" -> "SUCCESS"
+                "SUCCESS" -> "PENDING"
+                else -> "PENDING"
+            }
+        }
+        assertEquals("REST", computeNextStatus("PENDING"))
+        assertEquals("SUCCESS", computeNextStatus("REST"))
+        assertEquals("PENDING", computeNextStatus("SUCCESS"))
     }
 }

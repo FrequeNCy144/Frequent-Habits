@@ -4,15 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,14 +25,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.*
 
 @Composable
 fun SyncErrorDialog(
     errorLog: String,
     isEInk: Boolean = false,
+    accentColor: Color = PrimaryViolet,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val resolvedEInk = isEInk || palette.isEInk
     var copied by remember { mutableStateOf(false) }
 
     Dialog(
@@ -42,22 +45,23 @@ fun SyncErrorDialog(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.85f)
-                .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = if (isEInk) Color.White else MaterialTheme.colorScheme.surface,
-            border = if (isEInk) androidx.compose.foundation.BorderStroke(2.dp, Color.Black) else null,
-            tonalElevation = 6.dp
+                .padding(vertical = 16.dp)
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.DialogShape,
+                    borderColor = if (resolvedEInk) Color.Black else FailedRed.copy(alpha = 0.45f),
+                    borderWidth = if (resolvedEInk) 1.5.dp else 1.dp
+                )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(20.dp)
             ) {
-                // Header
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
@@ -65,15 +69,16 @@ fun SyncErrorDialog(
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = if (isEInk) Color.Black else MaterialTheme.colorScheme.error,
+                        tint = if (resolvedEInk) Color.Black else FailedRed,
                         modifier = Modifier.size(28.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = "Sync-Fehler aufgetreten",
+                        fontFamily = FrequencyDisplayFontFamily,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isEInk) Color.Black else MaterialTheme.colorScheme.onSurface
+                        color = if (resolvedEInk) Color.Black else TextPrimary
                     )
                 }
 
@@ -81,25 +86,25 @@ fun SyncErrorDialog(
 
                 Text(
                     text = "Bei der Synchronisation mit deinem WebDAV-Server ist ein Fehler aufgetreten. Du kannst das Fehlerprotokoll kopieren und teilen:",
+                    fontFamily = FrequencyBodyFontFamily,
                     fontSize = 13.sp,
-                    color = if (isEInk) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (resolvedEInk) Color.Black else TextSecondary
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Scrollable Code/Log Container
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .background(
-                            color = if (isEInk) Color(0xFFF0F0F0) else MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = RoundedCornerShape(12.dp)
+                            color = if (resolvedEInk) Color(0xFFF3F4F6) else palette.inputBg,
+                            shape = FrequencyShapes.ControlShape
                         )
                         .border(
                             width = 1.dp,
-                            color = if (isEInk) Color.Black else MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(12.dp)
+                            color = if (resolvedEInk) Color.Black else palette.border,
+                            shape = FrequencyShapes.ControlShape
                         )
                         .padding(12.dp)
                 ) {
@@ -113,19 +118,19 @@ fun SyncErrorDialog(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
-                            color = if (isEInk) Color.Black else MaterialTheme.colorScheme.onSurface
+                            color = if (resolvedEInk) Color.Black else TextPrimary
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Action Buttons
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
+                    FrequencyPrimaryButton(
+                        text = if (copied) "In Zwischenablage kopiert! ✓" else "Fehlerprotokoll kopieren",
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("WebDAV Sync Fehlerprotokoll", errorLog)
@@ -133,42 +138,21 @@ fun SyncErrorDialog(
                             copied = true
                             Toast.makeText(context, "Fehlerprotokoll in Zwischenablage kopiert! 📋", Toast.LENGTH_SHORT).show()
                         },
-                        colors = if (isEInk) {
-                            ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White)
-                        } else {
-                            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)
-                        },
-                        shape = RoundedCornerShape(12.dp),
+                        accentColor = accentColor,
+                        containerColor = if (resolvedEInk) Color.Black else FailedRed,
+                        contentColor = Color.White,
+                        iconVector = Icons.Default.ContentCopy,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (copied) "In Zwischenablage kopiert! ✓" else "Fehlerprotokoll kopieren",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    )
 
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = "Schließen",
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = if (isEInk) {
-                            ButtonDefaults.outlinedButtonColors(contentColor = Color.Black)
-                        } else {
-                            ButtonDefaults.outlinedButtonColors()
-                        },
-                        border = if (isEInk) androidx.compose.foundation.BorderStroke(1.5.dp, Color.Black) else null,
+                        accentColor = accentColor,
+                        textColor = if (resolvedEInk) Color.Black else TextPrimary,
+                        borderColor = if (resolvedEInk) Color.Black else palette.border,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Schließen",
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    )
                 }
             }
         }

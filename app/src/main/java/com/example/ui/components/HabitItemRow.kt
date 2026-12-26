@@ -21,6 +21,7 @@ import androidx.compose.ui.zIndex
 import com.example.data.Habit
 import com.example.ui.HabitIconMapping
 import com.example.ui.components.habitrow.*
+import com.example.ui.screens.today.rememberTodayFrequencyPalette
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -72,44 +73,70 @@ fun HabitItemRow(
     yearlyTargetCount: Int = 0,
     isYearlyNumeric: Boolean = false,
     yearlySum: Float = 0f,
+    isCustomTargetReached: Boolean = false,
+    customLoggedCount: Int = 0,
+    customTargetCount: Int = 0,
+    isCustomNumeric: Boolean = false,
+    customSum: Float = 0f,
     isPeriodicOptional: Boolean = false,
     isSwappedDay: Boolean = false,
     swapReplacedDate: String? = null,
+    isSwappedOutDay: Boolean = false,
+    swappedToDate: String? = null,
+    isAutoDeferred: Boolean = false,
     isBonusDay: Boolean = false,
-    isRest: Boolean = false
+    isRest: Boolean = false,
+    isSick: Boolean = false,
+    hasPendingPastDays: Boolean = false,
+    isPendingHighlight: Boolean = true,
+    isPastDate: Boolean = false,
+    carriedProgressOffset: Float = 0f,
+    onPendingFlameClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val isEInk = LocalEInkMode.current
+    val palette = rememberTodayFrequencyPalette(PrimaryViolet)
     val habitColor = HabitIconMapping.getColor(habit.color)
 
     val animatedBgColor by animateColorAsState(
         targetValue = when {
-            isEInk -> AppCard
-            isPaused -> PausedBg
-            isCompleted -> SuccessBg
-            isRest -> lerp(AppCard, SuccessBg, 0.35f)
-            isFailed -> FailedBg
-            else -> AppCard
+            isEInk -> when {
+                isSwappedOutDay -> palette.elevatedBg
+                isSick -> lerp(Color.White, HabitTeal, 0.07f)
+                isPaused -> lerp(Color.White, HabitOrange, 0.06f)
+                isCompleted -> lerp(Color.White, SuccessGreen, 0.07f)
+                isRest -> lerp(Color.White, SuccessGreen, 0.05f)
+                isFailed -> lerp(Color.White, FailedRed, 0.06f)
+                else -> Color.White
+            }
+            isSwappedOutDay -> palette.elevatedBg.copy(alpha = 0.45f)
+            isSick -> lerp(palette.cardBg, HabitTeal, 0.14f)
+            isPaused -> palette.pausedBg
+            isCompleted -> palette.successBg
+            isRest -> lerp(palette.cardBg, palette.successBg, 0.40f)
+            isFailed -> palette.failedBg
+            else -> palette.cardBg
         },
-        animationSpec = tween(120),
+        animationSpec = if (isEInk) snap() else tween(140),
         label = "bgColor"
     )
     val animatedBorderColor by animateColorAsState(
         targetValue = when {
-            isEInk -> Color(0xFF111115)
-            isPaused -> HabitOrange
-            isCompleted -> SuccessGreen
-            isRest -> SuccessGreen
-            isFailed -> FailedRed
-            else -> AppBorder
+            isSwappedOutDay -> if (isEInk) Color(0xFF71717A) else TextSecondary.copy(alpha = 0.45f)
+            isSick -> (if (isEInk) Color(0xFF0F766E) else HabitTeal).copy(alpha = if (isEInk) 0.92f else 0.78f)
+            isPaused -> HabitOrange.copy(alpha = if (isEInk) 0.92f else 0.78f)
+            isCompleted -> SuccessGreen.copy(alpha = if (isEInk) 0.92f else 0.78f)
+            isRest -> SuccessGreen.copy(alpha = if (isEInk) 0.85f else 0.72f)
+            isFailed -> FailedRed.copy(alpha = if (isEInk) 0.92f else 0.78f)
+            else -> palette.border
         },
-        animationSpec = tween(120),
+        animationSpec = if (isEInk) snap() else tween(140),
         label = "borderColor"
     )
 
     val checkboxScale by animateFloatAsState(
-        targetValue = if (isPaused || isCompleted || isFailed || isRest) 1.05f else 1.0f,
-        animationSpec = tween(100),
+        targetValue = if (!isEInk && (isPaused || isCompleted || isFailed || isRest)) 1.05f else 1.0f,
+        animationSpec = if (isEInk) snap() else tween(100),
         label = "checkboxScale"
     )
 
@@ -120,36 +147,41 @@ fun HabitItemRow(
         -2f -> if (habit.isNegative) 0f else targetVal
         else -> currentValue.coerceAtLeast(0f)
     }
+    val effectiveNumericValue = if (isFailed && !habit.isNegative) 0f else (safeCurrentValue + carriedProgressOffset)
     val progressRatio = when {
         isWeeklyNumeric -> (weeklySum / targetVal).coerceIn(0f, 1f)
         isMonthlyNumeric -> (monthlySum / targetVal).coerceIn(0f, 1f)
         isYearlyNumeric -> (yearlySum / targetVal).coerceIn(0f, 1f)
-        isNumerical -> (safeCurrentValue / targetVal).coerceIn(0f, 1f)
+        isCustomNumeric -> (customSum / targetVal).coerceIn(0f, 1f)
+        isNumerical -> (effectiveNumericValue / targetVal).coerceIn(0f, 1f)
         isCompleted -> 1f
         else -> 0f
     }
     val animatedProgressRatio by animateFloatAsState(
         targetValue = progressRatio,
-        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+        animationSpec = if (isEInk) snap() else tween(durationMillis = 350, easing = FastOutSlowInEasing),
         label = "progressRatio"
     )
 
-    val completionAnim = remember { Animatable(0f) }
+    val completionAnim = remember(habit.id) { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
     val cardShadowElevation by animateDpAsState(
-        targetValue = if (isBeingDragged) 12.dp else 0.dp,
+        targetValue = if (isBeingDragged && !isEInk) 12.dp else 0.dp,
+        animationSpec = if (isEInk) snap() else spring(),
         label = "shadowElevation"
     )
     val dragZIndex = if (isBeingDragged) 1000f else 0f
 
     val triggerUserFeedback = {
         FeedbackHelper.playCompletionFeedback(context, vibrationEnabled)
-        coroutineScope.launch {
-            completionAnim.snapTo(0f)
-            completionAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
-            )
+        if (!isEInk) {
+            coroutineScope.launch {
+                completionAnim.snapTo(0f)
+                completionAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+                )
+            }
         }
     }
 
@@ -162,7 +194,8 @@ fun HabitItemRow(
 
     val handleUserAddQuantity = {
         val step = if (habit.clickIncrement > 0f) habit.clickIncrement else 1f
-        if (safeCurrentValue < targetVal && safeCurrentValue + step >= targetVal) {
+        val effectiveBefore = safeCurrentValue + carriedProgressOffset
+        if (effectiveBefore < targetVal && effectiveBefore + step >= targetVal) {
             triggerUserFeedback()
         }
         onAddQuantity(habit.id, safeCurrentValue, step)
@@ -171,7 +204,8 @@ fun HabitItemRow(
     val handleUserLongPressQuantity = {
         val longStep = habit.longPressIncrement
         if (longStep != null && longStep > 0f) {
-            if (safeCurrentValue < targetVal && safeCurrentValue + longStep >= targetVal) {
+            val effectiveBefore = safeCurrentValue + carriedProgressOffset
+            if (effectiveBefore < targetVal && effectiveBefore + longStep >= targetVal) {
                 triggerUserFeedback()
             }
             onAddQuantity(habit.id, safeCurrentValue, longStep)
@@ -249,7 +283,7 @@ fun HabitItemRow(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier
             .fillMaxWidth()
             .zIndex(dragZIndex)
@@ -272,14 +306,18 @@ fun HabitItemRow(
                 isCompleted = isCompleted,
                 isFailed = isFailed,
                 isRest = isRest,
+                isSwappedOutDay = isSwappedOutDay,
                 isEInk = isEInk
             )
             .let { m ->
+                val isLockedSwappedOut = isSwappedOutDay && !isAutoDeferred
                 if (isReorderMode) {
                     m
                 } else {
                     m.combinedClickable(
-                        onClick = { handleUserToggle() },
+                        onClick = {
+                            if (isLockedSwappedOut) onLongClick(habit) else handleUserToggle()
+                        },
                         onLongClick = { onLongClick(habit) }
                     )
                 }
@@ -299,6 +337,7 @@ fun HabitItemRow(
                 isCompleted = isCompleted,
                 isFailed = isFailed,
                 isPaused = isPaused,
+                isSick = isSick,
                 isMinimalViable = isMinimalViable,
                 isWeeklyTargetReached = isWeeklyTargetReached,
                 weeklyLoggedCount = weeklyLoggedCount,
@@ -325,10 +364,21 @@ fun HabitItemRow(
                 yearlyTargetCount = yearlyTargetCount,
                 isYearlyNumeric = isYearlyNumeric,
                 yearlySum = yearlySum,
+                isCustomTargetReached = isCustomTargetReached,
+                customLoggedCount = customLoggedCount,
+                customTargetCount = customTargetCount,
+                isCustomNumeric = isCustomNumeric,
+                customSum = customSum,
                 isSwappedDay = isSwappedDay,
                 swapReplacedDate = swapReplacedDate,
+                isSwappedOutDay = isSwappedOutDay,
+                swappedToDate = swappedToDate,
+                isAutoDeferred = isAutoDeferred,
                 isBonusDay = isBonusDay,
-                isRest = isRest
+                isRest = isRest,
+                hasPendingPastDays = hasPendingPastDays,
+                carriedProgressOffset = carriedProgressOffset,
+                onPendingFlameClick = onPendingFlameClick
             )
 
             Row(
@@ -342,16 +392,20 @@ fun HabitItemRow(
                         onMoveDown = onMoveDown
                     )
                 } else {
-                    HabitRowTimerIndicator(
-                        habit = habit,
-                        currentValue = currentValue,
-                        onAddQuantity = onAddQuantity
-                    )
+                    val isLockedSwappedOut = isSwappedOutDay && !isAutoDeferred
+                    if (!isLockedSwappedOut) {
+                        HabitRowTimerIndicator(
+                            habit = habit,
+                            currentValue = currentValue,
+                            onAddQuantity = onAddQuantity
+                        )
+                    }
 
                     val isPeriodicTargetReached = when (habit.frequency) {
                         "TIMES_WEEKLY" -> isWeeklyTargetReached
                         "TIMES_MONTHLY" -> isMonthlyTargetReached
                         "TIMES_YEARLY" -> isYearlyTargetReached
+                        com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> isCustomTargetReached
                         else -> false
                     }
 
@@ -370,10 +424,17 @@ fun HabitItemRow(
                         animatedProgressRatio = animatedProgressRatio,
                         isPeriodicOptional = isPeriodicOptional,
                         isRest = isRest,
+                        isSick = isSick,
+                        isSwappedOutDay = isSwappedOutDay,
+                        isAutoDeferred = isAutoDeferred,
+                        isPendingHighlight = isPendingHighlight,
+                        isPastDate = isPastDate,
                         vibrationEnabled = vibrationEnabled,
-                        onLongClick = if (isNumerical) { { handleUserLongPressQuantity() } } else null,
+                        onLongClick = if (isNumerical && !isLockedSwappedOut) { { handleUserLongPressQuantity() } } else null,
                         onClick = {
-                            if (isNumerical) {
+                            if (isLockedSwappedOut) {
+                                onLongClick(habit)
+                            } else if (isNumerical) {
                                 handleUserAddQuantity()
                             } else {
                                 handleUserToggle()

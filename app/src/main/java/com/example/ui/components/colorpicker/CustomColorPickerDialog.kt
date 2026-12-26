@@ -2,7 +2,6 @@ package com.example.ui.components.colorpicker
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -14,20 +13,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.tr
 import com.example.ui.components.AppTextField
+import com.example.ui.dialogs.ExplanationDialog
 import com.example.ui.theme.*
 
 @Composable
 fun CustomColorPickerDialog(
     initialColor: Color,
     language: String,
+    accentColor: Color = PrimaryViolet,
     onDismiss: () -> Unit,
     onColorSelected: (String) -> Unit
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
     val hsv = remember(initialColor) {
         val array = FloatArray(3)
         android.graphics.Color.colorToHSV(initialColor.toArgb(), array)
@@ -75,227 +78,257 @@ fun CustomColorPickerDialog(
         sharedPrefs.edit().putString("user_saved_color_slots", newList.joinToString(";")).apply()
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = tr(language, "Individuelle Farbe", "Custom Color"),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
-                }
-            }
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        FrequencyDialogSurface(
+            accentColor = accentColor,
+            shape = FrequencyShapes.DialogShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 420.dp)
+        ) { _ ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Intuitive Color Ring Picker
-                ColorRingPicker(
-                    hue = currentHue,
-                    onHueChanged = { currentHue = it },
-                    centerColor = currentColor,
-                    hexText = currentHex,
-                    modifier = Modifier.size(180.dp)
-                )
-
-                // 1. Saturation Slider
-                val satGradient = remember(currentHue, currentVal) {
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(android.graphics.Color.HSVToColor(floatArrayOf(currentHue, 0f, currentVal))),
-                            Color(android.graphics.Color.HSVToColor(floatArrayOf(currentHue, 1f, currentVal)))
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = tr(
+                            language,
+                            "Individuelle Farbe",
+                            "ინდივიდუალური ფერი",
+                            "自定义颜色",
+                            "Custom Color",
+                            "Couleur personnalisée"
+                        ),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-                ColorSlider(
-                    label = tr(language, "Sättigung", "Saturation"),
-                    value = currentSat,
-                    onValueChange = { currentSat = it },
-                    valueRange = 0f..1f,
-                    gradient = satGradient,
-                    valueText = "${(currentSat * 100).toInt()}%"
-                )
-
-                // 2. Brightness / Value Slider
-                val valGradient = remember(currentHue, currentSat) {
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Black,
-                            Color(android.graphics.Color.HSVToColor(floatArrayOf(currentHue, currentSat, 1f)))
+                    FrequencyIconButton(
+                        onClick = onDismiss,
+                        size = 40.dp,
+                        accentColor = accentColor
+                    ) { tint ->
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = tr(language, "Schließen", "დახურვა", "关闭", "Close", "Fermer"),
+                            tint = tint,
+                            modifier = Modifier.size(18.dp)
                         )
-                    )
+                    }
                 }
-                ColorSlider(
-                    label = tr(language, "Helligkeit", "Brightness"),
-                    value = currentVal,
-                    onValueChange = { currentVal = it },
-                    valueRange = 0f..1f,
-                    gradient = valGradient,
-                    valueText = "${(currentVal * 100).toInt()}%"
-                )
 
-                // 3. Opacity Slider
-                val alphaGradient = remember(baseColor) {
-                    Brush.horizontalGradient(
-                        listOf(
-                            baseColor.copy(alpha = 0.1f),
-                            baseColor.copy(alpha = 1f)
+                HorizontalDivider(color = palette.borderSubtle)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ColorRingPicker(
+                        hue = currentHue,
+                        onHueChanged = { currentHue = it },
+                        centerColor = currentColor,
+                        hexText = currentHex,
+                        modifier = Modifier.size(180.dp)
+                    )
+
+                    val satGradient = remember(currentHue, currentVal) {
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(android.graphics.Color.HSVToColor(floatArrayOf(currentHue, 0f, currentVal))),
+                                Color(android.graphics.Color.HSVToColor(floatArrayOf(currentHue, 1f, currentVal)))
+                            )
                         )
+                    }
+                    ColorSlider(
+                        label = tr(language, "Sättigung", "გაჯერებულობა", "饱和度", "Saturation", "Saturation"),
+                        value = currentSat,
+                        onValueChange = { currentSat = it },
+                        valueRange = 0f..1f,
+                        gradient = satGradient,
+                        valueText = "${(currentSat * 100).toInt()}%",
+                        accentColor = accentColor
                     )
-                }
-                ColorSlider(
-                    label = tr(language, "Deckkraft", "Opacity"),
-                    value = currentAlpha,
-                    onValueChange = { currentAlpha = it },
-                    valueRange = 0.1f..1f,
-                    gradient = alphaGradient,
-                    valueText = "${(currentAlpha * 100).toInt()}%"
-                )
 
-                // Saved Slots Section
-                SavedColorSlotsRow(
-                    savedSlots = savedSlots,
-                    currentHex = currentHex,
-                    selectedSlotIndex = selectedSlotIndex,
-                    language = language,
-                    onSelectSlot = { index, hex ->
-                        selectedSlotIndex = index
-                        try {
-                            val c = Color(android.graphics.Color.parseColor(hex))
-                            val arr = FloatArray(3)
-                            android.graphics.Color.colorToHSV(c.toArgb(), arr)
-                            currentHue = if (arr[0].isNaN()) 0f else arr[0]
-                            currentSat = arr[1]
-                            currentVal = arr[2]
-                            currentAlpha = c.alpha
-                        } catch (e: Exception) {}
-                    },
-                    onSaveSlot = { index, hex ->
-                        saveSlotColor(index, hex)
-                        selectedSlotIndex = index
-                    },
-                    onDeleteSlot = { index ->
-                        saveSlotColor(index, "")
-                        selectedSlotIndex = null
-                    },
-                    onShowInfo = { showSlotInfoDialog = true }
-                )
+                    val valGradient = remember(currentHue, currentSat) {
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.Black,
+                                Color(android.graphics.Color.HSVToColor(floatArrayOf(currentHue, currentSat, 1f)))
+                            )
+                        )
+                    }
+                    ColorSlider(
+                        label = tr(language, "Helligkeit", "სიკაშკაშე", "亮度", "Brightness", "Luminosité"),
+                        value = currentVal,
+                        onValueChange = { currentVal = it },
+                        valueRange = 0f..1f,
+                        gradient = valGradient,
+                        valueText = "${(currentVal * 100).toInt()}%",
+                        accentColor = accentColor
+                    )
 
-                // HEX Input field
-                AppTextField(
-                    value = hexText,
-                    onValueChange = { input ->
-                        hexText = input
-                        val clean = if (input.startsWith("#")) input else "#$input"
-                        if (clean.length == 7) {
+                    val alphaGradient = remember(baseColor) {
+                        Brush.horizontalGradient(
+                            listOf(
+                                baseColor.copy(alpha = 0.1f),
+                                baseColor.copy(alpha = 1f)
+                            )
+                        )
+                    }
+                    ColorSlider(
+                        label = tr(language, "Deckkraft", "გამჭვირვალობა", "不透明度", "Opacity", "Opacité"),
+                        value = currentAlpha,
+                        onValueChange = { currentAlpha = it },
+                        valueRange = 0.1f..1f,
+                        gradient = alphaGradient,
+                        valueText = "${(currentAlpha * 100).toInt()}%",
+                        accentColor = accentColor
+                    )
+
+                    SavedColorSlotsRow(
+                        savedSlots = savedSlots,
+                        currentHex = currentHex,
+                        selectedSlotIndex = selectedSlotIndex,
+                        language = language,
+                        accentColor = accentColor,
+                        onSelectSlot = { index, hex ->
+                            selectedSlotIndex = index
                             try {
-                                val c = Color(android.graphics.Color.parseColor(clean))
-                                val arr = FloatArray(3)
-                                android.graphics.Color.colorToHSV(c.toArgb(), arr)
-                                currentHue = if (arr[0].isNaN()) 0f else arr[0]
-                                currentSat = arr[1]
-                                currentVal = arr[2]
-                                currentAlpha = 1f
-                            } catch (e: Exception) {}
-                        } else if (clean.length == 9) {
-                            try {
-                                val c = Color(android.graphics.Color.parseColor(clean))
+                                val c = Color(android.graphics.Color.parseColor(hex))
                                 val arr = FloatArray(3)
                                 android.graphics.Color.colorToHSV(c.toArgb(), arr)
                                 currentHue = if (arr[0].isNaN()) 0f else arr[0]
                                 currentSat = arr[1]
                                 currentVal = arr[2]
                                 currentAlpha = c.alpha
-                            } catch (e: Exception) {}
-                        }
+                            } catch (_: Exception) {}
+                        },
+                        onSaveSlot = { index, hex ->
+                            saveSlotColor(index, hex)
+                            selectedSlotIndex = index
+                        },
+                        onDeleteSlot = { index ->
+                            saveSlotColor(index, "")
+                            selectedSlotIndex = null
+                        },
+                        onShowInfo = { showSlotInfoDialog = true }
+                    )
+
+                    AppTextField(
+                        value = hexText,
+                        onValueChange = { input ->
+                            hexText = input
+                            val clean = if (input.startsWith("#")) input else "#$input"
+                            if (clean.length == 7) {
+                                try {
+                                    val c = Color(android.graphics.Color.parseColor(clean))
+                                    val arr = FloatArray(3)
+                                    android.graphics.Color.colorToHSV(c.toArgb(), arr)
+                                    currentHue = if (arr[0].isNaN()) 0f else arr[0]
+                                    currentSat = arr[1]
+                                    currentVal = arr[2]
+                                    currentAlpha = 1f
+                                } catch (_: Exception) {}
+                            } else if (clean.length == 9) {
+                                try {
+                                    val c = Color(android.graphics.Color.parseColor(clean))
+                                    val arr = FloatArray(3)
+                                    android.graphics.Color.colorToHSV(c.toArgb(), arr)
+                                    currentHue = if (arr[0].isNaN()) 0f else arr[0]
+                                    currentSat = arr[1]
+                                    currentVal = arr[2]
+                                    currentAlpha = c.alpha
+                                } catch (_: Exception) {}
+                            }
+                        },
+                        labelText = tr(
+                            language,
+                            "HEX-Code (#RRGGBB oder #AARRGGBB)",
+                            "HEX კოდი (#RRGGBB ან #AARRGGBB)",
+                            "HEX 颜色代码 (#RRGGBB 或 #AARRGGBB)",
+                            "HEX Code (#RRGGBB or #AARRGGBB)",
+                            "Code HEX (#RRGGBB ou #AARRGGBB)"
+                        ),
+                        placeholderText = "#8B5CF6",
+                        accentColor = accentColor,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                FrequencyDialogButtons(
+                    dismissText = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
+                    confirmText = tr(language, "Farbe wählen", "ფერის არჩევა", "选择颜色", "Select Color", "Choisir la couleur"),
+                    onDismiss = onDismiss,
+                    onConfirm = {
+                        onColorSelected(currentHex)
+                        onDismiss()
                     },
-                    labelText = "HEX-Code (#RRGGBB oder #AARRGGBB)",
-                    placeholderText = "#8B5CF6",
-                    modifier = Modifier.fillMaxWidth()
+                    accentColor = accentColor
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onColorSelected(currentHex)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    text = tr(language, "Farbe wählen", "Select Color"),
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr(language, "Abbrechen", "Cancel"), color = TextSecondary)
-            }
-        },
-        containerColor = AppCard,
-        shape = RoundedCornerShape(20.dp)
-    )
+        }
+    }
 
     if (showSlotInfoDialog) {
-        AlertDialog(
-            onDismissRequest = { showSlotInfoDialog = false },
-            title = {
-                Text(
-                    text = tr(language, "Farb-Slots Hilfe", "Color Slots Help"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = tr(language, "• Speichern: Tippe auf einen leeren Slot (+), um die aktuelle Farbe zu sichern.", "• Save: Tap an empty slot (+) to store the current color."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = tr(language, "• Verwenden: Tippe auf einen belegten Slot, um die Farbe in den Picker zu laden.", "• Use: Tap an occupied slot to load its color into the picker."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = tr(language, "• Ersetzen: Tippe auf einen Slot und nutze den 'Ersetzen'-Button (oder halte den Slot gedrückt), um ihn mit der aktuellen Farbe zu überschreiben.", "• Replace: Tap a slot and use the 'Replace' button (or long-press the slot) to overwrite it with the current color."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = tr(language, "• Löschen: Wähle einen belegten Slot aus und tippe auf 'Löschen', um ihn wieder freizugeben.", "• Delete: Select an occupied slot and tap 'Delete' to clear it."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSlotInfoDialog = false }) {
-                    Text(tr(language, "Verstanden", "Got it"), color = PrimaryViolet, fontWeight = FontWeight.Bold)
-                }
-            },
-            containerColor = AppCard,
-            shape = RoundedCornerShape(16.dp)
+        val slotHelpText = listOf(
+            tr(
+                language,
+                "• Speichern: Tippe auf einen leeren Slot (+), um die aktuelle Farbe zu sichern.",
+                "• შენახვა: შეეხეთ ცარიელ სლოტს (+) მიმდინარე ფერის შესანახად.",
+                "• 保存：点击空白槽位 (+) 保存当前颜色。",
+                "• Save: Tap an empty slot (+) to store the current color.",
+                "• Enregistrer : appuyez sur un emplacement vide (+) pour enregistrer la couleur."
+            ),
+            tr(
+                language,
+                "• Verwenden: Tippe auf einen belegten Slot, um die Farbe in den Picker zu laden.",
+                "• გამოყენება: შეეხეთ დაკავებულ სლოტს ფერის ჩასატვირთად.",
+                "• 使用：点击已有颜色的槽位即可加载到选色器。",
+                "• Use: Tap an occupied slot to load its color into the picker.",
+                "• Utiliser : appuyez sur un emplacement occupé pour charger sa couleur."
+            ),
+            tr(
+                language,
+                "• Ersetzen: Tippe auf einen Slot und nutze den 'Ersetzen'-Button (oder halte den Slot gedrückt), um ihn mit der aktuellen Farbe zu überschreiben.",
+                "• ჩანაცვლება: აირჩიეთ სლოტი და დააჭირეთ 'ჩანაცვლებას' (ან დიდხანს დააჭირეთ სლოტს).",
+                "• 替换：点击槽位后使用“替换”按钮（或长按槽位）覆盖为当前颜色。",
+                "• Replace: Tap a slot and use the 'Replace' button (or long-press the slot) to overwrite it with the current color.",
+                "• Remplacer : sélectionnez un emplacement et appuyez sur « Remplacer » (ou appui long) pour l'écraser."
+            ),
+            tr(
+                language,
+                "• Löschen: Wähle einen belegten Slot aus und tippe auf 'Löschen', um ihn wieder freizugeben.",
+                "• წაშლა: აირჩიეთ სლოტი და დააჭირეთ 'წაშლას' გასასუფთავებად.",
+                "• 删除：选中已有颜色的槽位并点击“删除”即可清空。",
+                "• Delete: Select an occupied slot and tap 'Delete' to clear it.",
+                "• Supprimer : sélectionnez un emplacement et appuyez sur « Supprimer » pour le vider."
+            )
+        ).joinToString("\n\n")
+
+        ExplanationDialog(
+            title = tr(language, "Farb-Slots Hilfe", "ფერის სლოტების დახმარება", "颜色槽位帮助", "Color Slots Help", "Aide emplacements couleur"),
+            explanation = slotHelpText,
+            language = language,
+            accentColor = accentColor,
+            onDismiss = { showSlotInfoDialog = false }
         )
     }
 }

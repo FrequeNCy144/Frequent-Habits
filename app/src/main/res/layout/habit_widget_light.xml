@@ -18,66 +18,76 @@
         android:orientation="vertical"
         android:padding="12dp">
 
-        <!-- Header Row: Daily progress bar on the left, Streak counter on the right -->
+        <!-- Frequency Header Row: Progress pill on the left, Streak badge on the right -->
         <LinearLayout
             android:id="@+id/widget_header_container"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="24dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:layout_marginBottom="10dp">
 
-            <FrameLayout
+            <ImageView
+                android:id="@+id/widget_progress_bar"
                 android:layout_width="0dp"
-                android:layout_height="14dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginEnd="10dp">
+                android:layout_marginEnd="10dp"
+                android:scaleType="fitXY" />
 
-                <ImageView
-                    android:id="@+id/widget_progress_bar"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitXY" />
-            </FrameLayout>
-
-            <LinearLayout
-                android:id="@+id/widget_streak_container"
+            <RelativeLayout
+                android:id="@+id/widget_streak_wrapper"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/widget_streak_bg_light"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-                
+                android:layout_height="match_parent">
+
                 <ImageView
-                    android:id="@+id/widget_streak_icon"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_fire"
-                    android:scaleType="fitCenter" />
-                    
-                <TextView
-                    android:id="@+id/widget_streak_text"
+                    android:id="@+id/widget_streak_bg"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_alignStart="@id/widget_streak_container"
+                    android:layout_alignEnd="@id/widget_streak_container"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_streak_bg_light" />
+
+                <LinearLayout
+                    android:id="@+id/widget_streak_container"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0d"
-                    android:textColor="#111115"
-                    android:textStyle="bold"
-                    android:textSize="13sp"
-                    android:layout_marginStart="4dp" />
-            </LinearLayout>
+                    android:layout_height="match_parent"
+                    android:paddingHorizontal="9dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/widget_streak_icon"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:src="@drawable/ic_streak_perfect_active"
+                        android:scaleType="fitCenter" />
+
+                    <TextView
+                        android:id="@+id/widget_streak_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="0d"
+                        android:textColor="#0F172A"
+                        android:textStyle="bold"
+                        android:textSize="12sp"
+                        android:layout_marginStart="4dp" />
+                </LinearLayout>
+            </RelativeLayout>
         </LinearLayout>
 
-        <!-- Scrollable Habits List -->
+        <!-- Scrollable Frequency Habits List -->
         <ListView
             android:id="@+id/widget_habits_list"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:divider="@android:color/transparent"
-            android:dividerHeight="8dp"
-            android:choiceMode="none" />
+            android:dividerHeight="0dp"
+            android:choiceMode="none"
+            android:scrollbars="none" />
 
     </LinearLayout>
 </FrameLayout>

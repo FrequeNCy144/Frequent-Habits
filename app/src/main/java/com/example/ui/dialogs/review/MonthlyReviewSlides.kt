@@ -1,254 +1,503 @@
 package com.example.ui.dialogs.review
-import com.frequent.habits.R
 
-import androidx.compose.ui.res.painterResource
-
-import com.example.data.*
-import com.example.ui.components.*
-import com.example.ui.theme.*
-import com.example.tr
-
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.MonthlyReview
-import com.example.ui.HabitIconMapping
-import com.example.ui.dialogs.animatedGlowingBorder
+import com.example.LocalDarkMode
+import com.example.data.MonthlyReviewData
+import com.example.tr
+import com.example.ui.theme.*
+import com.frequent.habits.R
+import java.util.Locale
 
 @Composable
 fun MonthlyReviewCoverSlide(year: Int, month: Int, language: String, reviewData: MonthlyReviewData) {
+    val isEInk = LocalEInkMode.current
+    val isDark = LocalDarkMode.current
+    val textPrimary = reviewTextPrimary()
+    val textSecondary = reviewTextSecondary()
+    val accentTint = if (isEInk) Color(0xFF5B21B6) else PrimaryViolet
+    val animCompletions = animatedReviewInt(reviewData.totalCompletions, delayMs = 200, durationMs = 950)
+    val animSuccessRate = animatedReviewInt(reviewData.successRate, delayMs = 280, durationMs = 950)
+    val animActiveDays = animatedReviewInt(reviewData.activeDaysCount, delayMs = 340, durationMs = 900)
+
+    val loc = when (language) {
+        "de" -> Locale.GERMANY
+        "fr" -> Locale.FRANCE
+        "ka" -> Locale.forLanguageTag("ka")
+        "zh" -> Locale.SIMPLIFIED_CHINESE
+        "ru" -> Locale.forLanguageTag("ru")
+        else -> Locale.US
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(120.dp)
-                .background(Color.White.copy(alpha = 0.12f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_calendar),
-                contentDescription = "Calendar",
-                tint = Color(0xFFA78BFA),
-                modifier = Modifier.size(64.dp)
-            )
+        // Editorial Emblem
+        ReviewStaggeredEntrance(index = 0) {
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .background(
+                        accentTint.copy(alpha = if (isEInk) 0.10f else if (isDark) 0.22f else 0.14f),
+                        CircleShape
+                    )
+                    .border(
+                        1.5.dp,
+                        accentTint.copy(alpha = if (isEInk) 0.78f else 0.55f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_calendar),
+                    contentDescription = "Calendar",
+                    tint = if (isEInk || !isDark) accentTint else Color.White,
+                    modifier = Modifier.size(46.dp)
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        Surface(
-            color = PrimaryViolet.copy(alpha = 0.3f),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.6f))
-        ) {
-            Text(
-                text = "✨ ${reviewData.monthName.uppercase(java.util.Locale.US)} $year ✨",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
+        // Serif Kicker Pill
+        ReviewStaggeredEntrance(index = 1) {
+            Surface(
+                color = accentTint.copy(alpha = if (isEInk) 0.08f else if (isDark) 0.22f else 0.10f),
+                shape = FrequencyShapes.PillShape,
+                border = reviewCardBorder(accentTint)
+            ) {
+                Text(
+                    text = "${reviewData.monthName.uppercase(loc)} $year",
+                    fontFamily = FrequencySerifFontFamily,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.6.sp,
+                    color = if (isEInk || !isDark) accentTint else Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Text(
-            text = tr(language, "Dein Monatsrückblick", "თქვენი ყოველთვიური მიმოხილვა", "你的月度回顾", "Your Monthly Review"),
-            style = MaterialTheme.typography.headlineLarge,
-            color = Color.White,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center
+        // Display Headline
+        ReviewStaggeredEntrance(index = 2) {
+            Text(
+                text = tr(
+                    language,
+                    "Dein Monats-\nrückblick",
+                    "თქვენი თვის\nმიმოხილვა",
+                    "你的月度\n频率回顾",
+                    "Your Monthly\nReview",
+                    "Ton bilan\nmensuel"
+                ),
+                fontFamily = FrequencyDisplayFontFamily,
+                fontSize = 36.sp,
+                lineHeight = 40.sp,
+                letterSpacing = (-1.0).sp,
+                color = textPrimary,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        FrequencyReviewWaveRibbons(
+            accentColor = accentTint,
+            modifier = Modifier.padding(vertical = 12.dp),
+            height = 24.dp,
+            alpha = 0.42f
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        ReviewStaggeredEntrance(index = 3) {
+            Text(
+                text = tr(
+                    language,
+                    "Deine Routine, deine Gewohnheiten und dein Fortschritt im ${reviewData.monthName}.",
+                    "თქვენი რუტინა, ჩვევები და პროგრესი ${reviewData.monthName}-ში.",
+                    "在 ${reviewData.monthName} 中你的日常、习惯与成长轨迹。",
+                    "Your routine, your habits, and your progress in ${reviewData.monthName}.",
+                    "Ta routine, tes habitudes et tes progrès en ${reviewData.monthName}."
+                ),
+                fontFamily = FrequencyBodyFontFamily,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
 
-        Text(
-            text = tr(language, "Deine Routine, deine Gewohnheiten und dein Fortschritt im ${reviewData.monthName}. Lass uns deine Entwicklung feiern!", "თქვენი რუტინა, თქვენი ჩვევები და თქვენი პროგრესი ${reviewData.monthName} -ში. მოდით აღვნიშნოთ თქვენი ზრდა!", "在 ${reviewData.monthName} 中你的日常、习惯与成长轨迹。让我们共同庆祝你的进步！", "Your routine, your habits, and your progress in ${reviewData.monthName}. Let's celebrate your growth!"),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center
-        )
+        if (reviewData.totalCompletions > 0 || reviewData.successRate > 0) {
+            Spacer(modifier = Modifier.height(26.dp))
+            ReviewStaggeredEntrance(index = 4, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CoverHeroStatTile(
+                        value = animCompletions.toString(),
+                        label = tr(language, "Abschlüsse", "შესრულდა", "完成次数", "Done", "Accomplis"),
+                        accentColor = accentTint,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CoverHeroStatTile(
+                        value = "$animSuccessRate%",
+                        label = tr(language, "Quote", "წილი", "成功率", "Rate", "Taux"),
+                        accentColor = if (isEInk) Color(0xFF047857) else SuccessGreen,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CoverHeroStatTile(
+                        value = animActiveDays.toString(),
+                        label = tr(language, "Aktive Tage", "აქტ. დღე", "活跃天", "Active Days", "Jours actifs"),
+                        accentColor = if (isEInk) Color(0xFF1D4ED8) else Color(0xFF38BDF8),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CoverHeroStatTile(
+    value: String,
+    label: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val isEInk = LocalEInkMode.current
+    val textPrimary = reviewTextPrimary()
+    val textSecondary = reviewTextSecondary()
+    Surface(
+        modifier = modifier,
+        color = reviewCardBg(),
+        shape = RoundedCornerShape(18.dp),
+        border = reviewCardBorder(if (isEInk) accentColor else null)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = value,
+                fontFamily = FrequencyDisplayFontFamily,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
+                color = textPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                fontFamily = FrequencyBodyFontFamily,
+                fontSize = 11.5.sp,
+                color = textSecondary,
+                maxLines = 1,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
 @Composable
 fun MonthlyReviewVolumeSlide(year: Int, month: Int, language: String, reviewData: MonthlyReviewData) {
+    val isEInk = LocalEInkMode.current
+    val isDark = LocalDarkMode.current
+    val textPrimary = reviewTextPrimary()
+    val textSecondary = reviewTextSecondary()
+    val greenAccent = if (isEInk) Color(0xFF047857) else SuccessGreen
+    val violetAccent = if (isEInk) Color(0xFF6D28D9) else PrimaryViolet
+    val blueAccent = if (isEInk) Color(0xFF1D4ED8) else Color(0xFF3B82F6)
+
+    val animCompletions = animatedReviewInt(reviewData.totalCompletions, delayMs = 80, durationMs = 950)
+    val animGrowth = animatedReviewInt(reviewData.growthPercentage, delayMs = 200, durationMs = 900)
+    val animSuccessRate = animatedReviewInt(reviewData.successRate, delayMs = 180, durationMs = 900)
+    val animActiveDays = animatedReviewInt(reviewData.activeDaysCount, delayMs = 240, durationMs = 900)
+    val animActivePct = animatedReviewInt(reviewData.activeDaysPercentage, delayMs = 280, durationMs = 900)
+    val animCheckIns = animatedReviewInt(reviewData.totalCheckIns, delayMs = 280, durationMs = 900)
+    val animRestDays = animatedReviewInt(reviewData.restDaysCount, delayMs = 320, durationMs = 850)
+    val animStartScore = animatedReviewInt(reviewData.startScore, delayMs = 340, durationMs = 850)
+    val animEndScore = animatedReviewInt(reviewData.endScore, delayMs = 380, durationMs = 950)
+    val animScoreDelta = animatedReviewInt(reviewData.scoreDelta, delayMs = 420, durationMs = 900)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = tr(language, "Dein Einsatz im ${reviewData.monthName}", "თქვენი თავდადება ${reviewData.monthName} -ში", "你在 ${reviewData.monthName} 的全情投入", "Your Dedication in ${reviewData.monthName}"),
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Completions Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color.White.copy(alpha = 0.1f),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
-        ) {
-            Row(
-                modifier = Modifier.padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color(0xFF8B5CF6).copy(alpha = 0.3f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_analytics),
-                        contentDescription = "Completions",
-                        tint = Color(0xFFA78BFA),
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(
-                        text = "${reviewData.totalCompletions} ${tr(language, "Abschlüsse", "დასრულებები", "完成次数", "Completions")}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    
-                    val compText = if (reviewData.prevMonthCompletions > 0) {
-                        val sign = if (reviewData.growthPercentage >= 0) "+" else ""
-                        tr(language, "$sign${reviewData.growthPercentage}% im Vergleich zum Vormonat (${reviewData.prevMonthCompletions}) 📈", "$sign ${reviewData.growthPercentage} % გასულ თვესთან შედარებით ( ${reviewData.prevMonthCompletions} ) 📈", "较上月 $sign${reviewData.growthPercentage}%（${reviewData.prevMonthCompletions} 次）📈", "$sign${reviewData.growthPercentage}% compared to last month (${reviewData.prevMonthCompletions}) 📈")
-                    } else {
-                        tr(language, "Dein erster aktiver Monat! 🌟", "თქვენი პირველი აქტიური თვე! 🌟", "你的第一个活跃月份！🌟", "Your first active month! 🌟")
-                    }
-                    Text(
-                        text = compText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
-                }
-            }
+        ReviewStaggeredEntrance(index = 0) {
+            Text(
+                text = tr(
+                    language,
+                    "DEIN EINSATZ",
+                    "თქვენი თავდადება",
+                    "全情投入",
+                    "YOUR DEDICATION",
+                    "TON ENGAGEMENT"
+                ),
+                fontFamily = FrequencySerifFontFamily,
+                fontSize = 11.5.sp,
+                letterSpacing = 1.6.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isEInk || !isDark) greenAccent else Color(0xFF34D399)
+            )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // Check-ins Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color.White.copy(alpha = 0.1f),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(Color(0xFF3B82F6).copy(alpha = 0.3f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_task),
-                        contentDescription = "Checkins",
-                        tint = Color(0xFF60A5FA),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = "${reviewData.totalCheckIns} ${tr(language, "Check-ins insgesamt", "სულ ჩექინები", "累计打卡次数", "Total Check-ins")}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = tr(language, "Erfasste Einträge & Fortschritte in diesem Monat", "ამ თვეში ჩაწერილი ჩანაწერები და პროგრესი", "本月记录的打卡与进度", "Logged entries & progress this month"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
+        // Hero Big Number
+        ReviewStaggeredEntrance(index = 1) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = animCompletions.toString(),
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 48.sp,
+                    lineHeight = 50.sp,
+                    letterSpacing = (-1.5).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textPrimary
+                )
+                Text(
+                    text = tr(
+                        language,
+                        "Abschlüsse im ${reviewData.monthName}",
+                        "დასრულება ${reviewData.monthName}-ში",
+                        "${reviewData.monthName} 累计完成",
+                        "completions in ${reviewData.monthName}",
+                        "accomplissements en ${reviewData.monthName}"
+                    ),
+                    fontFamily = FrequencyBodyFontFamily,
+                    fontSize = 14.sp,
+                    color = textSecondary
+                )
+                if (reviewData.prevMonthCompletions > 0) {
+                    val sign = if (reviewData.growthPercentage >= 0) "+" else ""
+                    val deltaTint = when {
+                        isEInk -> textPrimary
+                        reviewData.growthPercentage >= 0 -> Color(0xFF10B981)
+                        else -> Color(0xFFEF4444)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        color = if (isEInk) AppCard else deltaTint.copy(alpha = if (isDark) 0.18f else 0.12f),
+                        shape = FrequencyShapes.PillShape,
+                        border = BorderStroke(1.dp, if (isEInk) Color(0xFF111115) else deltaTint.copy(alpha = 0.42f))
+                    ) {
+                        Text(
+                            text = tr(
+                                language,
+                                "$sign$animGrowth% vs. Vormonat (${reviewData.prevMonthCompletions})",
+                                "$sign$animGrowth% წინა თვესთან (${reviewData.prevMonthCompletions})",
+                                "较上月 $sign$animGrowth%（${reviewData.prevMonthCompletions}）",
+                                "$sign$animGrowth% vs. last month (${reviewData.prevMonthCompletions})",
+                                "$sign$animGrowth % vs. mois préc. (${reviewData.prevMonthCompletions})"
+                            ),
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = deltaTint,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Account Score Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Color.White.copy(alpha = 0.1f),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
-        ) {
+        // 2-Column Compact KPI Grid
+        ReviewStaggeredEntrance(index = 2, modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color(0xFF10B981).copy(alpha = 0.3f), CircleShape),
-                    contentAlignment = Alignment.Center
+                ReviewKpiMetricCard(
+                    iconRes = R.drawable.ic_fire,
+                    iconTint = if (isEInk) Color(0xFF047857) else Color(0xFF34D399),
+                    value = "$animSuccessRate%",
+                    label = tr(language, "Erfolgsquote", "წარმატება", "成功率", "Success Rate", "Réussite"),
+                    subtext = tr(
+                        language,
+                        "$animActiveDays aktiv ($animActivePct%)",
+                        "$animActiveDays აქტ. ($animActivePct%)",
+                        "活跃 $animActiveDays 天 ($animActivePct%)",
+                        "$animActiveDays active ($animActivePct%)",
+                        "$animActiveDays j ($animActivePct %)"
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                ReviewKpiMetricCard(
+                    iconRes = R.drawable.ic_task,
+                    iconTint = if (isEInk) Color(0xFF1D4ED8) else Color(0xFF60A5FA),
+                    value = animCheckIns.toString(),
+                    label = tr(language, "Check-ins", "ჩექინები", "打卡次数", "Check-ins", "Check-ins"),
+                    subtext = if (reviewData.restDaysCount > 0) {
+                        tr(
+                            language,
+                            "$animRestDays Ruhetage",
+                            "$animRestDays დასვენება",
+                            "$animRestDays 个休息日",
+                            "$animRestDays rest days",
+                            "$animRestDays j de repos"
+                        )
+                    } else {
+                        tr(
+                            language,
+                            "${reviewData.perfectDaysCount} perfekte Tage",
+                            "${reviewData.perfectDaysCount} იდ. დღე",
+                            "${reviewData.perfectDaysCount} 完美日",
+                            "${reviewData.perfectDaysCount} perfect days",
+                            "${reviewData.perfectDaysCount} j parfaits"
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Account Score Card
+        ReviewStaggeredEntrance(index = 3, modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = reviewCardBg(),
+                shape = RoundedCornerShape(18.dp),
+                border = reviewCardBorder()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = "Account Score",
-                        tint = Color(0xFF34D399),
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(
+                                greenAccent.copy(alpha = if (isEInk) 0.10f else if (isDark) 0.22f else 0.12f),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = "Account Score",
+                            tint = greenAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(language, "Account-Stärke", "ანგარიშის სიძლიერე", "账号稳固度", "Account Strength", "Force du compte"),
+                            fontFamily = FrequencyBodyFontFamily,
+                            fontSize = 12.sp,
+                            color = textSecondary
+                        )
+                        Text(
+                            text = "$animStartScore  →  $animEndScore",
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 20.sp,
+                            letterSpacing = (-0.4).sp,
+                            color = textPrimary,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    val sign = if (reviewData.scoreDelta >= 0) "+" else ""
+                    val deltaColor = when {
+                        isEInk -> textPrimary
+                        reviewData.scoreDelta >= 0 -> Color(0xFF10B981)
+                        else -> Color(0xFFEF4444)
+                    }
+                    Surface(
+                        color = if (isEInk) AppCard else deltaColor.copy(alpha = if (isDark) 0.18f else 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (isEInk) Color(0xFF111115) else deltaColor.copy(alpha = 0.42f))
+                    ) {
+                        Text(
+                            text = "$sign$animScoreDelta",
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = deltaColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(
-                        text = tr(language, "Account-Stärke", "ანგარიშის სიძლიერე", "账号稳固度", "Account Strength"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
-                    Text(
-                        text = "Score: ${reviewData.startScore} ➔ ${reviewData.endScore}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    val deltaSign = if (reviewData.scoreDelta >= 0) "+" else ""
-                    val deltaColor = if (reviewData.scoreDelta >= 0) "🟢" else "🔴"
-                    Text(
-                        text = tr(language, "Veränderung: $deltaSign${reviewData.scoreDelta} Punkte $deltaColor", "შეცვლა: $deltaSign ${reviewData.scoreDelta} წერტილები $deltaColor", "变动：$deltaSign${reviewData.scoreDelta} 分 $deltaColor", "Change: $deltaSign${reviewData.scoreDelta} points $deltaColor"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
+            }
+        }
+
+        // Weekday Frequency Rhythm Chart
+        if (reviewData.weekdayBreakdown.any { it > 0 }) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val peakIdx = reviewData.weekdayBreakdown.indices.maxByOrNull { reviewData.weekdayBreakdown[it] } ?: 0
+            ReviewStaggeredEntrance(index = 4, modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = reviewCardBg(),
+                    shape = RoundedCornerShape(18.dp),
+                    border = reviewCardBorder()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr(language, "Wochenrhythmus", "კვირის რიტმი", "周度节律", "Weekly Rhythm", "Rythme hebdo"),
+                                fontFamily = FrequencyDisplayFontFamily,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+                            Text(
+                                text = reviewData.bestDayOfWeekName,
+                                fontFamily = FrequencySerifFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isEInk || !isDark) violetAccent else Color(0xFFA78BFA)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        FrequencyMiniRhythmChart(
+                            values = reviewData.weekdayBreakdown,
+                            labels = localizedShortWeekdays(language),
+                            accentColor = blueAccent,
+                            highlightIndex = peakIdx,
+                            barMaxHeight = 56.dp
+                        )
+                    }
                 }
             }
         }
@@ -256,114 +505,71 @@ fun MonthlyReviewVolumeSlide(year: Int, month: Int, language: String, reviewData
 }
 
 @Composable
-fun MonthlyReviewMVPSlide(year: Int, month: Int, language: String, reviewData: MonthlyReviewData) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+internal fun ReviewKpiMetricCard(
+    iconRes: Int,
+    iconTint: Color,
+    value: String,
+    label: String,
+    subtext: String,
+    modifier: Modifier = Modifier
+) {
+    val isEInk = LocalEInkMode.current
+    val isDark = LocalDarkMode.current
+    val textPrimary = reviewTextPrimary()
+    val textSecondary = reviewTextSecondary()
+
+    Surface(
+        modifier = modifier,
+        color = reviewCardBg(),
+        shape = RoundedCornerShape(18.dp),
+        border = reviewCardBorder()
     ) {
-        Text(
-            text = "👑 " + (tr(language, "Gewohnheits-MVP", "ჩვევა MVP", "习惯 MVP", "Habit MVP")),
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = tr(language, "Deine absolut stärkste Routine in diesem Monat", "თქვენი ყველაზე ძლიერი რუტინა თვის", "你本月最稳固的日常习惯", "Your strongest routine of the month"),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        if (reviewData.mvpHabit != null) {
-            val h = reviewData.mvpHabit
-            val hColor = parseHabitColor(h.color)
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color.White.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(2.dp, hColor)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(
+                        iconTint.copy(alpha = if (isEInk) 0.10f else if (isDark) 0.22f else 0.12f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(68.dp)
-                            .background(hColor.copy(alpha = 0.25f), CircleShape)
-                            .border(2.dp, hColor, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = HabitIconMapping.getIcon(h.icon),
-                            contentDescription = h.name,
-                            tint = hColor,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = h.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = tr(language, "${reviewData.mvpCompletions} Abschlüsse im ${reviewData.monthName}", "${reviewData.mvpCompletions} სრულდება ${reviewData.monthName} -ში", "在 ${reviewData.monthName} 累计完成 ${reviewData.mvpCompletions} 次", "${reviewData.mvpCompletions} completions in ${reviewData.monthName}"),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = tr(language, "Gewohnheitsstärke: ${reviewData.mvpStrength}%", "ჩვევის სიძლიერე: ${reviewData.mvpStrength} %", "习惯稳固度：${reviewData.mvpStrength}%", "Habit strength: ${reviewData.mvpStrength}%"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = tr(language, "Unfassbar beständig! Behalte diese überragende Routine im nächsten Monat bei.", "წარმოუდგენელი თანმიმდევრულობა! შეინარჩუნეთ ეს უმაღლესი რუტინა შემდეგ თვეში.", "令人惊叹的自律！下个月继续保持这份卓越的日常。", "Incredible consistency! Maintain this superior routine next month."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        } else {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(
-                    text = tr(language, "Noch keine ausreichenden Daten für diesen Monat.", "ჩვევების მონაცემები ამ თვისთვის ჯერ არ არის ხელმისაწვდომი.", "本月暂无可用的习惯数据。", "No habit data available for this month yet."),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
-                    modifier = Modifier.padding(24.dp),
-                    textAlign = TextAlign.Center
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = label,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
                 )
             }
+            Text(
+                text = value,
+                fontFamily = FrequencyDisplayFontFamily,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.6).sp,
+                color = textPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                fontFamily = FrequencyDisplayFontFamily,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = subtext,
+                fontFamily = FrequencyBodyFontFamily,
+                fontSize = 11.5.sp,
+                color = textSecondary,
+                maxLines = 1
+            )
         }
     }
 }
-
-

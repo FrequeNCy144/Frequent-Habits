@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +38,7 @@ fun FinishableHabitProgressCard(
     totalCount: Int,
     logs: List<HabitLog>,
     language: String,
+    accentColor: Color = PrimaryViolet,
     onInfoClick: (String, String) -> Unit = { _, _ -> }
 ) {
     val totalTarget: Float = habit.totalTargetValue ?: 0f
@@ -53,7 +55,7 @@ fun FinishableHabitProgressCard(
         "SUCCESS_RATE" -> challengeStats.cleanDays.toFloat()
         else -> {
             if (isNegative) challengeStats.cleanDays.toFloat()
-            else if (isNumeric) logs.filter { it.habitId == habit.id && it.value > 0f }.sumOf { it.value.toDouble() }.toFloat()
+            else if (isNumeric) logs.filter { it.habitId == habit.id && it.value > 0f && !it.isPaused }.sumOf { it.value.toDouble() }.toFloat()
             else totalCount.toFloat()
         }
     }
@@ -82,12 +84,17 @@ fun FinishableHabitProgressCard(
         tr(language, "Bereits erreicht! 🎉", "უკვე მიღწეულია! 🎉", "已达成！🎉", "Already completed! 🎉")
     } else if (daysToFinish != null && daysToFinish in 1..3650) {
         val estimatedDate = now.plusDays(daysToFinish)
-        val formatter = DateTimeFormatter.ofPattern("d. MMMM yyyy", when (language) {
+        val pat = if (language == "ru") "d MMMM yyyy" else "d. MMMM yyyy"
+        val formatter = DateTimeFormatter.ofPattern(pat, when (language) {
             "de" -> Locale.GERMANY
+            "fr" -> Locale.FRANCE
             "zh" -> Locale.SIMPLIFIED_CHINESE
+            "ru" -> Locale.forLanguageTag("ru")
             else -> Locale.US
         })
-        val tagWord = if (daysToFinish == 1L) {
+        val tagWord = if (language == "ru") {
+            com.example.ruPlural(daysToFinish.toInt(), "день", "дня", "дней")
+        } else if (daysToFinish == 1L) {
             tr(language, "Tag", "დღე", "天", "day")
         } else {
             tr(language, "Tage", "დღე", "天", "days")
@@ -107,12 +114,20 @@ fun FinishableHabitProgressCard(
         " " + tr(language, "Tage", "დღე", "天", "days")
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val effectiveGold = if (isEInk) Color(0xFFD97706) else HabitYellow
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, HabitYellow.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape,
+                borderColor = effectiveGold.copy(alpha = if (isEInk) 0.85f else 0.65f),
+                borderWidth = 1.5.dp
+            )
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Header
@@ -122,15 +137,20 @@ fun FinishableHabitProgressCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .background(HabitYellow.copy(alpha = 0.18f), CircleShape),
+                        .size(30.dp)
+                        .background(effectiveGold.copy(alpha = if (isEInk) 0.12f else 0.16f), CircleShape)
+                        .border(
+                            1.dp,
+                            effectiveGold.copy(alpha = if (isEInk) 0.70f else 0.35f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_trophy),
                         contentDescription = "Milestone Goal",
-                        tint = HabitYellow,
-                        modifier = Modifier.size(18.dp)
+                        tint = effectiveGold,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -145,10 +165,11 @@ fun FinishableHabitProgressCard(
                             } else {
                                 tr(language, "GESAMTZIELE-FORTSCHRITT", "საერთო მიზნის პროგრესი", "总目标进度", "MILESTONE PROGRESS")
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HabitYellow,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 11.sp,
+                            color = effectiveGold,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
+                            letterSpacing = 0.85.sp
                         )
                         val explanationText = when (habit.challengeMode) {
                             "STREAK" -> tr(
@@ -197,8 +218,9 @@ fun FinishableHabitProgressCard(
                         } else {
                             tr(language, "Abschlussziel: $formattedTarget$unitSuffix", "სამიზნე: $formattedTarget$unitSuffix", "达成总目标：$formattedTarget$unitSuffix", "Total Target: $formattedTarget$unitSuffix")
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta
                     )
                 }
 
@@ -212,17 +234,18 @@ fun FinishableHabitProgressCard(
                     }
                 }
                 Surface(
-                    color = PrimaryViolet.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.3f)),
-                    modifier = Modifier.padding(end = 4.dp)
+                    color = effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.16f),
+                    shape = FrequencyShapes.ChipShape,
+                    border = BorderStroke(1.dp, effectiveAccent.copy(alpha = if (isEInk) 0.65f else 0.45f)),
+                    modifier = Modifier.padding(end = 2.dp)
                 ) {
                     Text(
                         text = modeLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = PrimaryViolet,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        color = palette.accentLuminous,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -236,24 +259,31 @@ fun FinishableHabitProgressCard(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = formattedCurrent,
-                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = TextPrimary
                     )
                     Text(
                         text = " / $formattedTarget$unitSuffix",
-                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(bottom = 2.dp)
+                        color = palette.mutedMeta,
+                        modifier = Modifier.padding(bottom = 3.dp)
                     )
                 }
 
                 Text(
                     text = "$progressPercent%",
-                    style = MaterialTheme.typography.headlineMedium,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (progressPercent >= 100) SuccessGreen else HabitYellow
+                    color = when {
+                        progressPercent >= 100 -> if (isEInk) Color(0xFF047857) else SuccessGreen
+                        isEInk -> effectiveGold
+                        else -> HabitYellow
+                    }
                 )
             }
 
@@ -263,7 +293,8 @@ fun FinishableHabitProgressCard(
                     .fillMaxWidth()
                     .height(12.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(AppBorder)
+                    .background(palette.elevatedBg)
+                    .border(0.8.dp, palette.borderSubtle, RoundedCornerShape(6.dp))
             ) {
                 Box(
                     modifier = Modifier
@@ -271,9 +302,12 @@ fun FinishableHabitProgressCard(
                         .fillMaxWidth((progressPercent / 100f).coerceIn(0.01f, 1f))
                         .clip(RoundedCornerShape(6.dp))
                         .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(HabitYellow, PrimaryViolet)
-                            )
+                            if (isEInk) {
+                                val barColor = if (progressPercent >= 100) SuccessGreen else effectiveGold
+                                Brush.horizontalGradient(listOf(barColor, barColor))
+                            } else {
+                                Brush.horizontalGradient(colors = listOf(HabitYellow, effectiveAccent))
+                            }
                         )
                 )
             }
@@ -281,9 +315,9 @@ fun FinishableHabitProgressCard(
             // For SUCCESS_RATE mode: extra breakdown card
             if (habit.challengeMode == "SUCCESS_RATE") {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, AppBorder.copy(alpha = 0.6f)),
+                    color = palette.elevatedBg,
+                    shape = FrequencyShapes.ControlShape,
+                    border = BorderStroke(if (isEInk) 1.2.dp else 1.dp, palette.borderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -297,12 +331,14 @@ fun FinishableHabitProgressCard(
                             Text(
                                 text = if (isNegative) tr(language, "Clean Days", "სუფთა დღეები", "清爽天数", "Clean Days")
                                        else tr(language, "Erfolgreich", "წარმატებული", "达成天数", "Successful"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                fontFamily = FrequencyBodyFontFamily,
+                                fontSize = 11.sp,
+                                color = palette.mutedMeta
                             )
                             Text(
                                 text = "${challengeStats.cleanDays} / ${challengeStats.totalActiveDays}",
-                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FrequencyDisplayFontFamily,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
                             )
@@ -311,38 +347,46 @@ fun FinishableHabitProgressCard(
                             modifier = Modifier
                                 .height(24.dp)
                                 .width(1.dp),
-                            color = AppBorder
+                            color = palette.borderSubtle
                         )
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = tr(language, "Aktuelle Quote", "მიმდინარე %", "当前成功率", "Current Rate"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                fontFamily = FrequencyBodyFontFamily,
+                                fontSize = 11.sp,
+                                color = palette.mutedMeta
                             )
                             Text(
                                 text = "${challengeStats.currentRatePercent}%",
-                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FrequencyDisplayFontFamily,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (challengeStats.currentRatePercent >= habit.challengeSuccessRate) SuccessGreen else HabitRed
+                                color = if (challengeStats.currentRatePercent >= habit.challengeSuccessRate) {
+                                    if (isEInk) Color(0xFF047857) else SuccessGreen
+                                } else {
+                                    if (isEInk) ErrorRed else HabitRed
+                                }
                             )
                         }
                         HorizontalDivider(
                             modifier = Modifier
                                 .height(24.dp)
                                 .width(1.dp),
-                            color = AppBorder
+                            color = palette.borderSubtle
                         )
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = tr(language, "Gefordert", "სამიზნე %", "目标要求", "Required"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                fontFamily = FrequencyBodyFontFamily,
+                                fontSize = 11.sp,
+                                color = palette.mutedMeta
                             )
                             Text(
                                 text = "${habit.challengeSuccessRate}%",
-                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FrequencyDisplayFontFamily,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryViolet
+                                color = palette.accentLuminous
                             )
                         }
                     }
@@ -351,9 +395,9 @@ fun FinishableHabitProgressCard(
 
             // Forecast info box
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, AppBorder.copy(alpha = 0.6f)),
+                color = palette.elevatedBg,
+                shape = FrequencyShapes.ControlShape,
+                border = BorderStroke(if (isEInk) 1.2.dp else 1.dp, palette.borderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -367,7 +411,7 @@ fun FinishableHabitProgressCard(
                         Icon(
                             painter = if (isNegative) painterResource(id = R.drawable.ic_calendar) else painterResource(id = R.drawable.ic_trending_up),
                             contentDescription = if (isNegative) "Zieltag" else "Prognose",
-                            tint = PrimaryViolet,
+                            tint = effectiveAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -376,15 +420,17 @@ fun FinishableHabitProgressCard(
                             } else {
                                 tr(language, "Voraussichtliche Zielerreichung", "სავარაუდო დასრულების თარიღი", "预计达成日期", "Estimated Completion")
                             },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            fontSize = 12.sp,
+                            color = palette.mutedMeta,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     Text(
                         text = estimatedCompletionDateStr,
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
+                        fontSize = 14.sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -420,8 +466,8 @@ fun FinishableHabitProgressCard(
                         }
                         Text(
                             text = explanationText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            fontFamily = FrequencyBodyFontFamily,
+                            color = palette.mutedMeta,
                             fontSize = 11.sp
                         )
                     } else if (isNegative && remaining > 0f) {
@@ -434,16 +480,16 @@ fun FinishableHabitProgressCard(
                                 "距目标还需坚持 $remainingDaysInt 天",
                                 "$remainingDaysInt clean days remaining to reach goal"
                             ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            fontFamily = FrequencyBodyFontFamily,
+                            color = palette.mutedMeta,
                             fontSize = 11.sp
                         )
                     } else if (!isNegative && avgDailyProgress > 0f && remaining > 0f) {
                         val formattedPace = if (avgDailyProgress >= 10f) avgDailyProgress.toInt().toString() else String.format(Locale.US, "%.1f", avgDailyProgress)
                         Text(
                             text = tr(language, "Aktuelles Tempo: ~$formattedPace pro Tag", "მიმდინარე ტემპი: ~$formattedPace დღეში", "当前节奏：每天 ~$formattedPace", "Current pace: ~$formattedPace / day"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            fontFamily = FrequencyBodyFontFamily,
+                            color = palette.mutedMeta,
                             fontSize = 11.sp
                         )
                     }

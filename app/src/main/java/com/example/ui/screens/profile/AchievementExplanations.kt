@@ -268,4 +268,70 @@ object AchievementExplanations {
             )
         )
     }
+
+    fun frequencyResonanceAndRarityGuide(language: String): String {
+        return tr(
+            language,
+            "Die Frequenz-Resonanz zeigt deinen gesamten Fortschritt über alle Ringe hinweg:\n\n" +
+                    "• Serien: Ausdauer bei einzelnen Gewohnheiten (7 bis 365 Tage)\n" +
+                    "• Abschlüsse: Gesamtanzahl deiner erledigten Einträge (10 bis 1000)\n" +
+                    "• Perfekte Tage: Tage in Folge mit 100% Disziplin\n" +
+                    "• Impulse: Besondere Methoden, Anker und App-Funktionen\n" +
+                    "• Persönliche Ziele: Deine beim Erstellen gesetzten Endziele & Belohnungen\n\n" +
+                    "Seltenheits-Ränge (Farben der Siegel):\n" +
+                    "🔵 Häufig (Common): Erste Impulse & Einstiegs-Meilensteine (z. B. 7 Tage, 10 Abschlüsse)\n" +
+                    "🩵 Selten (Rare): Stabile Routinen & bewährte Methoden (z. B. 30 Tage, Fokus-Timer, Habit Stacking)\n" +
+                    "🟣 Episch (Epic): Tiefe Meisterschaft & Konstanz (z. B. 100 Tage, Comeback, Datensafe)\n" +
+                    "🟡 Legendär (Legendary): Außergewöhnliche Langzeit-Harmonie (365–1000 Tage, 66-Tage-Anker)\n" +
+                    "🟢 Persönlich (Personal): Deine selbst gesetzten Ziele und Belohnungen",
+            "სიხშირის რეზონანსი ასახავს თქვენს სრულ პროგრესს:\n\n" +
+                    "• სერიები: ცალკეული ჩვევების უწყვეტობა (7–365 დღე)\n" +
+                    "• შესრულებები: ჯამური დასრულებული ჩანაწერები\n" +
+                    "• სრულყოფილი დღეები: ზედიზედ 100%-იანი დღეები\n" +
+                    "• იმპულსები: მეთოდები, ღუზები და ფუნქციები\n" +
+                    "• პირადი მიზნები: საკუთარი მიზნები და ჯილდოები\n\n" +
+                    "იშვიათობის დონეები:\n" +
+                    "🔵 ჩვეულებრივი (Common): საწყისი ნაბიჯები\n" +
+                    "🩵 იშვიათი (Rare): სტაბილური რუტინა და მეთოდები\n" +
+                    "🟣 ეპიკური (Epic): მაღალი ოსტატობა\n" +
+                    "🟡 ლეგენდარული (Legendary): გრძელვადიანი ჰარმონია (365+ დღე)\n" +
+                    "🟢 საკუთარი (Personal): თქვენი პირადი მიზნები",
+            "谐振能量场综合展示你在各个维度的成长进度：\n\n" +
+                    "• 连续：单个习惯的坚持天数（7 至 365 天）\n" +
+                    "• 打卡：所有习惯累计完成次数（10 至 1000 次）\n" +
+                    "• 完美日：连续 100% 达标的天数\n" +
+                    "• 脉冲：核心方法论、习惯锚点与功能探索\n" +
+                    "• 个人目标：创建习惯时设定的终点目标与奖励\n\n" +
+                    "稀有度等级说明（徽章光环色）：\n" +
+                    "🔵 常规 (Common)：起步脉冲与早期里程碑（7 天、10 次打卡）\n" +
+                    "🩵 稀有 (Rare)：稳固习惯与核心方法（30 天、专注计时、习惯叠加）\n" +
+                    "🟣 史诗 (Epic)：深度掌控与韧性（100 天、王者归来、数据备份）\n" +
+                    "🟡 传说 (Legendary)：长期巅峰共鸣（365–1000 天、66 天自动化）\n" +
+                    "🟢 自定义 (Personal)：你设定的个人目标与奖励",
+            "Frequency Resonance tracks your overall mastery across all orbital rings:\n\n" +
+                    "• Streaks: Consistency on individual habits (7 to 365 days)\n" +
+                    "• Total: Combined completions across all habits (10 to 1000)\n" +
+                    "• Perfect: Consecutive 100% discipline days\n" +
+                    "• Impulses: Proven habit methods, anchors & app features\n" +
+                    "• Personal Goals: End goals and rewards set when creating habits\n\n" +
+                    "Rarity Ranks (Seal Colors):\n" +
+                    "🔵 Common: First steps & early milestones (7 days, 10 completions)\n" +
+                    "🩵 Rare: Solid routines & core methods (30 days, Focus Timer, Habit Stacking)\n" +
+                    "🟣 Epic: Deep mastery & resilience (100 days, Comeback, Data Safe)\n" +
+                    "🟡 Legendary: Extraordinary long-term harmony (365–1000 days, 66-Day Anchor)\n" +
+                    "🟢 Personal: Your own custom goals and rewards",
+            "La Résonance de fréquence résume votre progression globale :\n\n" +
+                    "• Séries : Régularité par habitude (7 à 365 jours)\n" +
+                    "• Total : Nombre total de validations (10 à 1000)\n" +
+                    "• Parfait : Jours consécutifs à 100 % de discipline\n" +
+                    "• Impulsions : Méthodes clés, ancres et fonctions\n" +
+                    "• Objectifs personnels : Vos buts et récompenses\n\n" +
+                    "Rangs de rareté (couleurs des sceaux) :\n" +
+                    "🔵 Commun : Premiers élans et jalons initiaux\n" +
+                    "🩵 Rare : Routine solide et méthodes clés\n" +
+                    "🟣 Épique : Maîtrise avancée et constance\n" +
+                    "🟡 Légendaire : Harmonie exceptionnelle sur le long terme\n" +
+                    "🟢 Personnel : Vos propres objectifs et récompenses"
+        )
+    }
 }

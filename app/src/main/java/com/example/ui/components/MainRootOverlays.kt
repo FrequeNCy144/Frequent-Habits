@@ -5,26 +5,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.UnlockedAchievementInfo
 import com.example.ui.*
 import com.example.ui.screens.profile.AchievementUnlockedOverlay
-import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.profile.FullScreensCelebrationConfetti
 import com.example.ui.screens.today.HabitSymbolLegendDialog
+import com.example.ui.screens.today.MissedDayGuideDialog
 
 @Composable
 fun MainRootOverlays(
     pendingWidgetHabitId: Int?,
     newlyUnlockedAchievement: UnlockedAchievementInfo?,
-    hasOnboarded: Boolean,
+    showOnboardingCelebration: Boolean,
+    onDismissOnboardingCelebration: () -> Unit,
     viewModel: HabitsViewModel,
-    language: String,
-    onSetShowCreateFirstHabitHint: (Boolean) -> Unit
+    language: String
 ) {
     val showFirstHabitSymbolLegend by viewModel.showFirstHabitSymbolLegend.collectAsStateWithLifecycle()
+    val showFirstMissedDayGuide by viewModel.showFirstMissedDayGuide.collectAsStateWithLifecycle()
+    val pendingWindowDays by viewModel.pendingWindowDays.collectAsStateWithLifecycle()
+    val accentColor by viewModel.accentColor.collectAsStateWithLifecycle()
 
     if (pendingWidgetHabitId != null) {
         WidgetAddValueDialog(
             habitId = pendingWidgetHabitId,
             viewModel = viewModel,
             language = language,
+            accentColor = accentColor,
             onDismiss = { viewModel.clearPendingWidgetHabitId() }
         )
     }
@@ -39,35 +43,35 @@ fun MainRootOverlays(
                     viewModel.redeemMilestoneReward(rewardId)
                 }
                 viewModel.dismissUnlockedAchievement()
-            }
+            },
+            accentColor = accentColor
         )
     }
-
-    var showOnboardingCelebration by remember { mutableStateOf(false) }
 
     if (showOnboardingCelebration) {
         FullScreensCelebrationConfetti(
-            onFinished = { showOnboardingCelebration = false }
+            onFinished = onDismissOnboardingCelebration
         )
     }
 
-    if (showFirstHabitSymbolLegend && hasOnboarded) {
+    if (showFirstHabitSymbolLegend) {
         HabitSymbolLegendDialog(
             language = language,
             isFirstHabitIntro = true,
+            accentColor = accentColor,
             onDismiss = { viewModel.dismissFirstHabitSymbolLegend() }
         )
-    }
-
-    if (!hasOnboarded) {
-        OnboardingScreen(
-            viewModel = viewModel,
+    } else if (showFirstMissedDayGuide) {
+        MissedDayGuideDialog(
             language = language,
-            onFinish = {
-                viewModel.setOnboarded(true)
-                showOnboardingCelebration = true
-                onSetShowCreateFirstHabitHint(true)
-            }
+            pendingWindowDays = pendingWindowDays,
+            isFirstMissedIntro = true,
+            accentColor = accentColor,
+            onOpenCatchUp = {
+                viewModel.dismissFirstMissedDayGuide()
+                viewModel.requestOpenCatchUpSheet()
+            },
+            onDismiss = { viewModel.dismissFirstMissedDayGuide() }
         )
     }
 }

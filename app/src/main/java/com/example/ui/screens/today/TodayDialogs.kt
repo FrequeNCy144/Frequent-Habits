@@ -28,6 +28,9 @@ fun TodayDialogs(
     onRequestCreateFolder: (() -> Unit)? = null,
     showDayOverviewSheet: Boolean,
     onDismissDayOverviewSheet: () -> Unit,
+    pendingCatchUpCount: Int = 0,
+    pendingCatchUpDaysCount: Int = 0,
+    onOpenCatchUp: (() -> Unit)? = null,
     onStartReorder: () -> Unit,
     longPressedHabit: Habit?,
     onDismissLongPressAction: () -> Unit,
@@ -48,18 +51,29 @@ fun TodayDialogs(
     val allFolders by viewModel.allFolders.collectAsState()
     val allHabits by viewModel.allHabits.collectAsStateWithLifecycle()
     val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    val pauseCreditState by viewModel.pauseCreditState.collectAsStateWithLifecycle()
     var showScheduleExceptionSheet by remember { mutableStateOf(false) }
+    var exceptionSheetTargetHabit by remember { mutableStateOf<Habit?>(null) }
 
     val activeExceptionsCountOnDay = remember(allHabits, selectedDate) {
         allHabits.count { !it.isArchived && HabitScheduleExceptionHelper.hasAnyExceptionOnDate(it, selectedDate) }
     }
+    val hasAnyPausedHabitOnSelectedDate = remember(allLogs, selectedDate) {
+        allLogs.any { it.date == selectedDate && it.isPaused && !it.isSick }
+    }
 
     if (showDayOverviewSheet) {
-        val eligibleMvHabits = activeHabitUiItemsForSelectedDate.filter { 
-            (it.habit.minimalViableValue != null && it.habit.minimalViableValue > 0f) || it.habit.minimalViableText.isNotBlank()
+        val eligibleMvHabits = activeHabitUiItemsForSelectedDate.filter {
+            !it.isSwappedOutDay &&
+                ((it.habit.minimalViableValue != null && it.habit.minimalViableValue > 0f) || it.habit.minimalViableText.isNotBlank())
         }
         val hasMinimalViableHabits = eligibleMvHabits.isNotEmpty()
         val allAreMinimalViable = hasMinimalViableHabits && eligibleMvHabits.all { it.isMinimalViable }
+        val actionableHabits = activeHabitUiItemsForSelectedDate.filter { !it.isSwappedOutDay }
+        val allAreSick = actionableHabits.isNotEmpty() && actionableHabits.all { it.isSick }
+        val unpausedHabitIdsForSelectedDate = actionableHabits
+            .filter { !it.isPaused && !it.isSick }
+            .map { it.habit.id }
 
         DayOverviewBottomSheet(
             language = language,
@@ -82,20 +96,41 @@ fun TodayDialogs(
             activeExceptionsCountOnDay = activeExceptionsCountOnDay,
             onOpenScheduleExceptions = {
                 onDismissDayOverviewSheet()
+                exceptionSheetTargetHabit = null
                 showScheduleExceptionSheet = true
             },
+            pendingCatchUpCount = pendingCatchUpCount,
+            pendingCatchUpDaysCount = pendingCatchUpDaysCount,
+            onOpenCatchUp = if (onOpenCatchUp != null) {
+                {
+                    onDismissDayOverviewSheet()
+                    onOpenCatchUp()
+                }
+            } else null,
+            pauseCreditState = pauseCreditState,
+            hasAnyPausedHabitOnSelectedDate = hasAnyPausedHabitOnSelectedDate,
+            unpausedHabitIdsForSelectedDate = unpausedHabitIdsForSelectedDate,
+            allAreSick = allAreSick,
+            onToggleSickDay = {
+                viewModel.toggleSickDayAllHabitsForSelectedDate()
+                onDismissDayOverviewSheet()
+            },
+            accentColor = accentColor,
             onDismiss = onDismissDayOverviewSheet
         )
     }
 
     if (showScheduleExceptionSheet) {
+        val liveTargetHabit = exceptionSheetTargetHabit?.let { target ->
+            allHabits.find { it.id == target.id } ?: target
+        }
         ScheduleExceptionSheet(
             language = language,
             accentColor = accentColor,
             allHabits = allHabits,
             allLogs = allLogs,
             initialDate = selectedDate,
-            fixedHabit = null,
+            fixedHabit = liveTargetHabit,
             onAddSwap = { habitId, activeDate, replacedDate ->
                 viewModel.addSwapException(habitId, activeDate, replacedDate)
             },
@@ -105,7 +140,10 @@ fun TodayDialogs(
             onRemoveException = { habitId, dateStr ->
                 viewModel.removeScheduleException(habitId, dateStr)
             },
-            onDismiss = { showScheduleExceptionSheet = false }
+            onDismiss = {
+                showScheduleExceptionSheet = false
+                exceptionSheetTargetHabit = null
+            }
         )
     }
 
@@ -113,8 +151,11 @@ fun TodayDialogs(
         val habit = longPressedHabit
         val currentUiItem = activeHabitUiItemsForSelectedDate.find { it.habit.id == habit.id }
         val isPausedOnSelectedDate = currentUiItem?.isPaused == true
+        val isSickOnSelectedDate = currentUiItem?.isSick == true
         val isMinimalViableOnSelectedDate = currentUiItem?.isMinimalViable == true
-        val isExceptionOnSelectedDate = currentUiItem != null && (currentUiItem.isBonusDay || currentUiItem.isSwappedDay)
+        val isSwappedOutOnSelectedDate = HabitScheduleExceptionHelper.isSwappedOutOnDate(habit, selectedDate)
+        val isExceptionOnSelectedDate = HabitScheduleExceptionHelper.hasAnyExceptionOnDate(habit, selectedDate)
+        val isBonusExceptionOnSelectedDate = HabitScheduleExceptionHelper.isBonusOnDate(habit, selectedDate)
 
         HabitActionBottomSheet(
             habit = habit,
@@ -148,13 +189,26 @@ fun TodayDialogs(
             },
             onCreateFolderAndMove = onRequestCreateFolder,
             isExceptionOnSelectedDate = isExceptionOnSelectedDate,
-            isBonusExceptionOnSelectedDate = currentUiItem?.isBonusDay == true,
+            isBonusExceptionOnSelectedDate = isBonusExceptionOnSelectedDate,
+            isSwappedOutOnSelectedDate = isSwappedOutOnSelectedDate,
             onRemoveExceptionForDate = if (isExceptionOnSelectedDate) {
                 {
                     viewModel.removeScheduleException(habit.id, selectedDate)
                     onDismissLongPressAction()
                 }
             } else null,
+            onOpenScheduleException = if (HabitScheduleExceptionHelper.supportsScheduleException(habit)) {
+                {
+                    onDismissLongPressAction()
+                    exceptionSheetTargetHabit = habit
+                    showScheduleExceptionSheet = true
+                }
+            } else null,
+            pauseCreditState = pauseCreditState,
+            selectedDateStr = selectedDate,
+            hasAnyPausedHabitOnSelectedDate = hasAnyPausedHabitOnSelectedDate,
+            isSickOnSelectedDate = isSickOnSelectedDate,
+            accentColor = accentColor,
             onDismiss = onDismissLongPressAction
         )
     }
@@ -164,6 +218,7 @@ fun TodayDialogs(
             habit = habitToDelete,
             viewModel = viewModel,
             language = language,
+            accentColor = accentColor,
             onDismiss = onDismissDeleteConfirm
         )
     }
@@ -173,6 +228,7 @@ fun TodayDialogs(
             habit = habitToArchive,
             viewModel = viewModel,
             language = language,
+            accentColor = accentColor,
             onDismiss = onDismissArchiveConfirm
         )
     }
@@ -182,6 +238,7 @@ fun TodayDialogs(
             habitId = manualAddValueHabitId,
             viewModel = viewModel,
             language = language,
+            accentColor = accentColor,
             onDismiss = onDismissManualAddValue
         )
     }
@@ -189,6 +246,7 @@ fun TodayDialogs(
     if (showSaskiaDialog) {
         TodaySaskiaUnlockDialog(
             language = language,
+            accentColor = accentColor,
             onDismiss = onDismissSaskiaDialog
         )
     }
@@ -197,6 +255,7 @@ fun TodayDialogs(
         DailyNoteDialog(
             currentNote = currentNote,
             language = language,
+            accentColor = accentColor,
             onDismiss = onDismissDailyNoteDialog,
             onSave = { noteText ->
                 viewModel.saveDailyNote(selectedDate, noteText)
@@ -206,12 +265,14 @@ fun TodayDialogs(
     }
 
     goalToMaster?.let { (habit, totalAchieved) ->
-        val matchingReward = allMilestoneRewards.find { it.habitId == habit.id }
+        val habitRewards = allMilestoneRewards.filter { it.habitId == habit.id }
+        val matchingReward = habitRewards.firstOrNull { !it.isRedeemed } ?: habitRewards.firstOrNull()
         MasterGoalDialog(
             habit = habit,
             totalAchievedValue = totalAchieved,
             rewardTitle = matchingReward?.rewardText,
             language = language,
+            accentColor = accentColor,
             onDismiss = {
                 onDismissGoalDialog(goalToMaster.first.id)
             },

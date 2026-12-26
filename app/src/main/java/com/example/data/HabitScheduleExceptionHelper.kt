@@ -200,6 +200,26 @@ object HabitScheduleExceptionHelper {
                 combined.add(d)
             }
         }
+        if (combined.isEmpty() && habit.frequency == "INTERVAL") {
+            val extendedFuture = mutableListOf<String>()
+            val extendedPast = mutableListOf<String>()
+            for (offset in -45..90) {
+                if (offset in -6..21) continue
+                val candDate = targetDate.plusDays(offset.toLong())
+                if (candDate.isBefore(startLocalDate)) continue
+                val candStr = candDate.toString()
+                if (isSwappedOutOnDate(habit, candStr)) continue
+                if (isSwappedInOnDate(habit, candStr)) continue
+                if (completedDates.contains(candStr)) continue
+                if (!isHabitActiveOnBaseSchedule(habit, candStr, logs)) continue
+                if (offset > 0) extendedFuture.add(candStr) else extendedPast.add(candStr)
+            }
+            extendedPast.sortDescending()
+            for (d in extendedFuture + extendedPast) {
+                if (combined.size >= maxResults) break
+                combined.add(d)
+            }
+        }
         return combined
     }
 
@@ -215,19 +235,20 @@ object HabitScheduleExceptionHelper {
             return dateStr
         }
         val dayName = when (d.dayOfWeek) {
-            DayOfWeek.MONDAY -> when (language) { "de" -> "Mo"; "fr" -> "Lun"; "ka" -> "ორშ"; "zh" -> "周一"; else -> "Mon" }
-            DayOfWeek.TUESDAY -> when (language) { "de" -> "Di"; "fr" -> "Mar"; "ka" -> "სამ"; "zh" -> "周二"; else -> "Tue" }
-            DayOfWeek.WEDNESDAY -> when (language) { "de" -> "Mi"; "fr" -> "Mer"; "ka" -> "ოთხ"; "zh" -> "周三"; else -> "Wed" }
-            DayOfWeek.THURSDAY -> when (language) { "de" -> "Do"; "fr" -> "Jeu"; "ka" -> "ხუთ"; "zh" -> "周四"; else -> "Thu" }
-            DayOfWeek.FRIDAY -> when (language) { "de" -> "Fr"; "fr" -> "Ven"; "ka" -> "პარ"; "zh" -> "周五"; else -> "Fri" }
-            DayOfWeek.SATURDAY -> when (language) { "de" -> "Sa"; "fr" -> "Sam"; "ka" -> "შაბ"; "zh" -> "周六"; else -> "Sat" }
-            DayOfWeek.SUNDAY -> when (language) { "de" -> "So"; "fr" -> "Dim"; "ka" -> "კვი"; "zh" -> "周日"; else -> "Sun" }
+            DayOfWeek.MONDAY -> when (language) { "de" -> "Mo"; "fr" -> "Lun"; "ka" -> "ორშ"; "zh" -> "周一"; "ru" -> "Пн"; else -> "Mon" }
+            DayOfWeek.TUESDAY -> when (language) { "de" -> "Di"; "fr" -> "Mar"; "ka" -> "სამ"; "zh" -> "周二"; "ru" -> "Вт"; else -> "Tue" }
+            DayOfWeek.WEDNESDAY -> when (language) { "de" -> "Mi"; "fr" -> "Mer"; "ka" -> "ოთხ"; "zh" -> "周三"; "ru" -> "Ср"; else -> "Wed" }
+            DayOfWeek.THURSDAY -> when (language) { "de" -> "Do"; "fr" -> "Jeu"; "ka" -> "ხუთ"; "zh" -> "周四"; "ru" -> "Чт"; else -> "Thu" }
+            DayOfWeek.FRIDAY -> when (language) { "de" -> "Fr"; "fr" -> "Ven"; "ka" -> "პარ"; "zh" -> "周五"; "ru" -> "Пт"; else -> "Fri" }
+            DayOfWeek.SATURDAY -> when (language) { "de" -> "Sa"; "fr" -> "Sam"; "ka" -> "შაბ"; "zh" -> "周六"; "ru" -> "Сб"; else -> "Sat" }
+            DayOfWeek.SUNDAY -> when (language) { "de" -> "So"; "fr" -> "Dim"; "ka" -> "კვი"; "zh" -> "周日"; "ru" -> "Вс"; else -> "Sun" }
             null -> ""
         }
         val locale = when (language) {
             "de" -> java.util.Locale.GERMAN
             "fr" -> java.util.Locale.FRENCH
             "zh" -> java.util.Locale.CHINESE
+            "ru" -> java.util.Locale.forLanguageTag("ru")
             else -> java.util.Locale.ENGLISH
         }
         val formattedDate = d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.", locale))

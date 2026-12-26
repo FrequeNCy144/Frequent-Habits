@@ -1,20 +1,17 @@
 package com.example.ui.screens.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +68,7 @@ fun LazyListScope.localBackupSettingsSubpage(
     language: String,
     autoBackupFolderUri: String?,
     lastBackupTime: String,
+    accentColor: Color = PrimaryViolet,
     onPickFolder: () -> Unit,
     onManualBackup: () -> Unit,
     onPickRestoreFile: () -> Unit,
@@ -81,17 +79,21 @@ fun LazyListScope.localBackupSettingsSubpage(
     // Card 1: Automatisches Ordner-Backup & Status
     item {
         val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
-        val isEInk = LocalEInkMode.current
-        val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-        val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+        val palette = rememberFrequencyPalette(accentColor)
+        val isEInk = palette.isEInk
+        val effectiveAccent = accentColor
+        val iconTint = palette.accentLuminous
+        val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
         val isBackupActive = !autoBackupFolderUri.isNullOrBlank()
+        val emeraldEInk = Color(0xFF047857)
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -110,11 +112,12 @@ fun LazyListScope.localBackupSettingsSubpage(
                         Icon(
                             imageVector = Icons.Default.Backup,
                             contentDescription = null,
-                            tint = PrimaryViolet,
+                            tint = iconTint,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = tr(language, "Automatisches Ordner-Backup", "ავტომატური სარეზერვო ასლი", "自动文件夹备份", "Automatic Folder Backup", "Sauvegarde automatique"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
@@ -124,8 +127,19 @@ fun LazyListScope.localBackupSettingsSubpage(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Surface(
-                        color = if (isBackupActive) SuccessGreen.copy(alpha = 0.15f) else ProgressTrack,
-                        shape = RoundedCornerShape(8.dp)
+                        color = when {
+                            isBackupActive -> palette.successBg
+                            else -> palette.elevatedBg
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isBackupActive && isEInk -> emeraldEInk
+                                isBackupActive -> SuccessGreen.copy(alpha = 0.45f)
+                                else -> palette.border
+                            }
+                        ),
+                        shape = FrequencyShapes.ChipShape
                     ) {
                         Text(
                             text = if (isBackupActive) {
@@ -133,7 +147,12 @@ fun LazyListScope.localBackupSettingsSubpage(
                             } else {
                                 tr(language, "Inaktiv", "არააქტიური", "未启用", "Inactive", "Inactif")
                             },
-                            color = if (isBackupActive) SuccessGreen else TextSecondary,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            color = when {
+                                isBackupActive && isEInk -> emeraldEInk
+                                isBackupActive -> SuccessGreen
+                                else -> palette.mutedMeta
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -150,16 +169,16 @@ fun LazyListScope.localBackupSettingsSubpage(
                         "Select a local folder. The app automatically saves daily backups there (retaining the latest 3 versions).",
                         "Sélectionnez un dossier local pour les sauvegardes quotidiennes automatiques (3 dernières versions conservées)."
                     ),
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.mutedMeta
                 )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ProgressTrack)
-                        .padding(10.dp)
+                Surface(
+                    color = palette.elevatedBg,
+                    shape = FrequencyShapes.ControlShape,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = if (autoBackupFolderUri.isNullOrEmpty()) {
@@ -167,16 +186,23 @@ fun LazyListScope.localBackupSettingsSubpage(
                         } else {
                             autoBackupFolderUri
                         },
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (autoBackupFolderUri.isNullOrEmpty()) ErrorRed else SuccessGreen,
+                        color = when {
+                            autoBackupFolderUri.isNullOrEmpty() -> ErrorRed
+                            isEInk -> emeraldEInk
+                            else -> SuccessGreen
+                        },
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
 
                 if (lastBackupTime.isNotBlank()) {
                     Text(
                         text = tr(language, "Letztes Backup: $lastBackupTime", "ბოლო ასლი: $lastBackupTime", "上次备份：$lastBackupTime", "Last backup: $lastBackupTime", "Dernière sauvegarde : $lastBackupTime"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -187,36 +213,37 @@ fun LazyListScope.localBackupSettingsSubpage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
+                    FrequencyPrimaryButton(
+                        text = tr(language, "Ordner wählen", "არჩევა", "选择文件夹", "Select Folder", "Dossier"),
                         onClick = onPickFolder,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr(language, "Ordner wählen", "არჩევა", "选择文件夹", "Select Folder", "Dossier"), color = Color.White, maxLines = 1)
-                    }
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.Folder,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
 
-                    Button(
+                    FrequencySecondaryButton(
+                        text = tr(language, "Jetzt sichern", "შენახვა", "立即备份", "Backup Now", "Sauvegarder"),
                         onClick = onManualBackup,
+                        accentColor = accentColor,
                         enabled = isBackupActive,
-                        colors = ButtonDefaults.buttonColors(containerColor = ProgressTrack),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Backup, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (isBackupActive) TextPrimary else TextSecondary)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr(language, "Jetzt sichern", "შენახვა", "立即备份", "Backup Now", "Sauvegarder"), color = if (isBackupActive) TextPrimary else TextSecondary, maxLines = 1)
-                    }
+                        iconVector = Icons.Default.Backup,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 if (syncStatus != null) {
                     val isErr = isBackupSyncError(syncStatus)
                     Text(
                         text = syncStatus ?: "",
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isErr) ErrorRed else SuccessGreen,
+                        color = when {
+                            isErr -> ErrorRed
+                            isEInk -> Color(0xFF047857)
+                            else -> SuccessGreen
+                        },
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { viewModel.clearSyncStatus() }
                     )
@@ -228,16 +255,19 @@ fun LazyListScope.localBackupSettingsSubpage(
     // Card 2: Manuelles Exportieren & Einspielen
     item {
         val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
-        val isEInk = LocalEInkMode.current
-        val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-        val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+        val palette = rememberFrequencyPalette(accentColor)
+        val isEInk = palette.isEInk
+        val effectiveAccent = accentColor
+        val iconTint = palette.accentLuminous
+        val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -247,39 +277,42 @@ fun LazyListScope.localBackupSettingsSubpage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.Restore, contentDescription = null, tint = PrimaryViolet, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Restore, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
                     Text(
                         text = tr(language, "Manuelles Backup & Einspielen", "ხელით მართვა და აღდგენა", "手动导出与恢复", "Manual Export & Restore", "Export et restauration manuels"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(language, "Backup einspielen (Wiederherstellen)", "ასლის აღდგენა", "从文件恢复备份", "Restore Backup from File", "Restaurer une sauvegarde"),
                     onClick = onPickRestoreFile,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(tr(language, "Backup einspielen (Wiederherstellen)", "ასლის აღდგენა", "从文件恢复备份", "Restore Backup from File", "Restaurer une sauvegarde"), color = Color.White)
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Restore,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (syncStatus != null) {
                     val isErr = isBackupSyncError(syncStatus)
-                    val tint = if (isErr) ErrorRed else SuccessGreen
+                    val tint = when {
+                        isErr -> ErrorRed
+                        isEInk -> Color(0xFF047857)
+                        else -> SuccessGreen
+                    }
                     Surface(
                         color = tint.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
+                        shape = FrequencyShapes.ControlShape,
+                        border = BorderStroke(1.dp, if (isEInk) tint.copy(alpha = 0.72f) else tint.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { viewModel.clearSyncStatus() }
                     ) {
                         Text(
                             text = syncStatus ?: "",
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.bodySmall,
                             color = tint,
                             fontWeight = FontWeight.Bold,
@@ -292,31 +325,27 @@ fun LazyListScope.localBackupSettingsSubpage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "Herunterladen", "ჩამოტვირთვა", "下载", "Download", "Télécharger"),
                         onClick = onExportBackupFile,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, borderColor),
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.Download,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextPrimary)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr(language, "Herunterladen", "ჩამოტვირთვა", "下载", "Download", "Télécharger"), color = TextPrimary)
-                    }
+                    )
 
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "Teilen", "გაზიარება", "分享", "Share", "Partager"),
                         onClick = onShareBackup,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, borderColor),
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.Share,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextPrimary)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr(language, "Teilen", "გაზიარება", "分享", "Share", "Partager"), color = TextPrimary)
-                    }
+                    )
                 }
 
                 HorizontalDivider(
-                    color = borderColor.copy(alpha = if (isEInk) 0.45f else 0.5f),
+                    color = palette.borderSubtle,
                     thickness = 1.dp,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
@@ -345,6 +374,7 @@ fun LazyListScope.localBackupSettingsSubpage(
                                 "Include audio files (soundscapes)",
                                 "Inclure les fichiers audio (soundscapes)"
                             ),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = TextPrimary
@@ -358,8 +388,9 @@ fun LazyListScope.localBackupSettingsSubpage(
                                 "Off by default: habits & settings back up fast (~50 KB) without large audio files.",
                                 "Désactivé par défaut : sauvegarde rapide (~50 Ko) sans gros fichiers audio."
                             ),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = palette.mutedMeta
                         )
                     }
                     Switch(
@@ -368,13 +399,7 @@ fun LazyListScope.localBackupSettingsSubpage(
                             includeAudios = checked
                             BackupArchiveHelper.setIncludeAudiosInBackup(context, checked)
                         },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryViolet,
-                            uncheckedThumbColor = if (isEInk) Color(0xFF111115) else TextSecondary,
-                            uncheckedTrackColor = ProgressTrack,
-                            uncheckedBorderColor = borderColor
-                        ),
+                        colors = frequencySwitchColors(effectiveAccent),
                         modifier = Modifier.testTag("backup_include_audios_switch")
                     )
                 }

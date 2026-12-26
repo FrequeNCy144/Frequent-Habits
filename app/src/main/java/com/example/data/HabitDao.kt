@@ -24,6 +24,9 @@ interface HabitDao {
     @Update
     suspend fun updateHabit(habit: Habit)
 
+    @Update
+    suspend fun updateHabits(habits: List<Habit>)
+
     @Query("UPDATE habits SET sortOrder = :order, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateHabitSortOrder(id: Int, order: Int, updatedAt: Long = System.currentTimeMillis())
 
@@ -283,7 +286,7 @@ interface HabitDao {
         if (existing.isNotEmpty()) {
             val first = existing.first()
             if (first.isPaused) {
-                if (first.value == 0f) {
+                if (first.value == 0f || first.value == SICK_LOG_VALUE) {
                     deleteLogsForHabitOnDate(habitId, date)
                 } else {
                     val updated = first.copy(isPaused = false, timestamp = System.currentTimeMillis())
@@ -305,13 +308,14 @@ interface HabitDao {
         if (existing.isNotEmpty()) {
             val first = existing.first()
             if (shouldPause) {
-                if (!first.isPaused) {
-                    val updated = first.copy(isPaused = true, timestamp = System.currentTimeMillis())
+                if (!first.isPaused || first.value == SICK_LOG_VALUE) {
+                    val cleanValue = if (first.value == SICK_LOG_VALUE) 0f else first.value
+                    val updated = first.copy(value = cleanValue, isPaused = true, timestamp = System.currentTimeMillis())
                     insertLog(updated)
                 }
             } else {
                 if (first.isPaused) {
-                    if (first.value == 0f) {
+                    if (first.value == 0f || first.value == SICK_LOG_VALUE) {
                         deleteLogsForHabitOnDate(habitId, date)
                     } else {
                         val updated = first.copy(isPaused = false, timestamp = System.currentTimeMillis())
@@ -321,6 +325,23 @@ interface HabitDao {
             }
         } else if (shouldPause) {
             val log = HabitLog(habitId = habitId, date = date, value = 0f, isPaused = true)
+            insertLog(log)
+        }
+    }
+
+    @Transaction
+    suspend fun setSickStateForHabit(habitId: Int, date: String, isSick: Boolean) {
+        val existing = getLogsForHabitOnDate(habitId, date)
+        if (existing.isNotEmpty()) {
+            val first = existing.first()
+            if (isSick) {
+                val updated = first.copy(value = SICK_LOG_VALUE, isPaused = true, timestamp = System.currentTimeMillis())
+                insertLog(updated)
+            } else if (first.value == SICK_LOG_VALUE) {
+                deleteLogsForHabitOnDate(habitId, date)
+            }
+        } else if (isSick) {
+            val log = HabitLog(habitId = habitId, date = date, value = SICK_LOG_VALUE, isPaused = true)
             insertLog(log)
         }
     }
@@ -409,8 +430,18 @@ interface HabitDao {
             } else {
                 insertHabit(habit).toInt()
             }
+            val existingLogsByDate = if (existing != null && !replaceExisting) {
+                getLogsForHabitRaw(habitId).associateBy { it.date }
+            } else {
+                emptyMap()
+            }
             for (log in logs) {
-                insertLog(log.copy(habitId = habitId))
+                val existingLog = existingLogsByDate[log.date]
+                if (existingLog != null) {
+                    insertLog(log.copy(id = existingLog.id, habitId = habitId))
+                } else {
+                    insertLog(log.copy(habitId = habitId))
+                }
             }
         }
     }

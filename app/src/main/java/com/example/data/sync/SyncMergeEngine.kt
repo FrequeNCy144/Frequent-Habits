@@ -53,11 +53,95 @@ object SyncMergeEngine {
                 }
             }
 
+            // 1b. Merge Folders BEFORE Habits (LWW by updatedAt & syncUuid) so habit.folderId can be remapped
+            val remoteFoldersArray = remoteSettingsJson?.optJSONArray("saved_habit_folders")
+                ?: rootJson.optJSONArray("folders")
+            val remoteFolderIdToLocalFolderId = mutableMapOf<Int, Int>()
+            val localFolders = FolderStorageHelper.loadFolders(context).toMutableList()
+            val folderSizeBeforeTombstone = localFolders.size
+            localFolders.removeAll { folder ->
+                folder.syncUuid.isNotBlank() && SyncTombstoneManager.isTombstoned(context, "FOLDER", folder.syncUuid, folder.updatedAt)
+            }
+            var foldersChanged = localFolders.size != folderSizeBeforeTombstone
+
+            if (remoteFoldersArray != null) {
+                val localFolderByUuid = localFolders.filter { it.syncUuid.isNotBlank() }.associateBy { it.syncUuid }.toMutableMap()
+                val localFolderById = localFolders.associateBy { it.id }.toMutableMap()
+
+                for (i in 0 until remoteFoldersArray.length()) {
+                    val fObj = remoteFoldersArray.getJSONObject(i)
+                    val fId = fObj.optInt("id", 0)
+                    val fName = fObj.optString("name", "Ordner")
+                    val fIcon = fObj.optString("icon", "folder")
+                    val fColor = fObj.optString("color", "purple")
+                    val fCollapsed = fObj.optBoolean("isCollapsed", false)
+                    val fSort = fObj.optInt("sortOrder", i)
+                    val fUuid = fObj.optString("syncUuid", "")
+                    val fUpdatedAt = fObj.optLong("updatedAt", System.currentTimeMillis())
+
+                    if (fUuid.isNotBlank() && SyncTombstoneManager.isTombstoned(context, "FOLDER", fUuid, fUpdatedAt)) {
+                        continue
+                    }
+
+                    val byUuid = if (fUuid.isNotBlank()) localFolderByUuid[fUuid] else null
+                    val byId = localFolderById[fId]?.takeIf { local ->
+                        fUuid.isBlank() || local.syncUuid.isBlank() || local.syncUuid == fUuid
+                    }
+                    val existing = byUuid ?: byId
+
+                    if (existing == null) {
+                        val newFolderId = (_allFoldersMaxId(localFolders)) + 1
+                        val newFolder = HabitFolder(
+                            id = newFolderId,
+                            name = fName,
+                            icon = fIcon,
+                            color = fColor,
+                            isCollapsed = fCollapsed,
+                            sortOrder = fSort,
+                            syncUuid = if (fUuid.isNotBlank()) fUuid else UUID.randomUUID().toString(),
+                            updatedAt = fUpdatedAt
+                        )
+                        localFolders.add(newFolder)
+                        localFolderByUuid[newFolder.syncUuid] = newFolder
+                        localFolderById[newFolder.id] = newFolder
+                        if (fId > 0) remoteFolderIdToLocalFolderId[fId] = newFolderId
+                        foldersChanged = true
+                    } else {
+                        if (fId > 0) remoteFolderIdToLocalFolderId[fId] = existing.id
+                        if (fUpdatedAt > existing.updatedAt) {
+                            val updated = existing.copy(
+                                name = fName,
+                                icon = fIcon,
+                                color = fColor,
+                                isCollapsed = fCollapsed,
+                                sortOrder = fSort,
+                                syncUuid = if (existing.syncUuid.isNotBlank()) existing.syncUuid else fUuid,
+                                updatedAt = fUpdatedAt
+                            )
+                            val idx = localFolders.indexOfFirst { it.id == existing.id }
+                            if (idx != -1) {
+                                localFolders[idx] = updated
+                            }
+                            localFolderByUuid[updated.syncUuid] = updated
+                            localFolderById[updated.id] = updated
+                            foldersChanged = true
+                        }
+                    }
+                }
+            }
+            if (foldersChanged) {
+                FolderStorageHelper.saveFolders(context, localFolders)
+            }
+            val validLocalFolderIds = localFolders.map { it.id }.toSet()
+
             val localHabits = habitDao.getAllHabitsRaw()
             val localHabitsByUuid = localHabits.filter { it.syncUuid.isNotBlank() }.associateBy { it.syncUuid }.toMutableMap()
             val localHabitsByName = localHabits.associateBy { it.name.trim().lowercase() }.toMutableMap()
 
             // 2. Merge Remote Habits (LWW + SyncUUID matching)
+            val remoteHabitIdToLocalHabitId = mutableMapOf<Int, Int>()
+            val pendingStackRemaps = mutableListOf<Pair<Int, Int>>() // localHabitId to remoteParentHabitId
+
             for (i in 0 until remoteHabitsArray.length()) {
                 val hJson = remoteHabitsArray.getJSONObject(i)
                 val remoteHabit = parseHabitFromJson(hJson)
@@ -67,6 +151,14 @@ object SyncMergeEngine {
                     continue
                 }
 
+                val remappedFolderId = remoteHabit.folderId?.let { rFid ->
+                    if (remoteFoldersArray != null) {
+                        remoteFolderIdToLocalFolderId[rFid]?.takeIf { it in validLocalFolderIds }
+                    } else {
+                        rFid.takeIf { it in validLocalFolderIds }
+                    }
+                }
+
                 val existingLocal = (if (remoteHabit.syncUuid.isNotBlank()) localHabitsByUuid[remoteHabit.syncUuid] else null)
                     ?: localHabitsByName[remoteHabit.name.trim().lowercase()]
 
@@ -74,25 +166,44 @@ object SyncMergeEngine {
                     // Habit does not exist locally -> Insert as new local habit
                     val newHabit = remoteHabit.copy(
                         id = 0, // let Room generate unique local primary key
+                        folderId = remappedFolderId,
                         syncUuid = if (remoteHabit.syncUuid.isNotBlank()) remoteHabit.syncUuid else UUID.randomUUID().toString()
                     )
                     val newId = habitDao.insertHabit(newHabit).toInt()
                     val saved = newHabit.copy(id = newId)
                     localHabitsByUuid[saved.syncUuid] = saved
                     localHabitsByName[saved.name.trim().lowercase()] = saved
+                    if (remoteHabit.id > 0) remoteHabitIdToLocalHabitId[remoteHabit.id] = newId
+                    if (remoteHabit.stackedOnHabitId != null) {
+                        pendingStackRemaps.add(newId to remoteHabit.stackedOnHabitId)
+                    }
                     habitsAffected++
                 } else {
+                    if (remoteHabit.id > 0) remoteHabitIdToLocalHabitId[remoteHabit.id] = existingLocal.id
                     // Habit exists on both devices -> Apply Last-Write-Wins (LWW)
                     if (remoteHabit.updatedAt > existingLocal.updatedAt) {
                         val mergedHabit = remoteHabit.copy(
                             id = existingLocal.id,
+                            folderId = remappedFolderId,
                             syncUuid = if (remoteHabit.syncUuid.isNotBlank()) remoteHabit.syncUuid else existingLocal.syncUuid
                         )
                         habitDao.updateHabit(mergedHabit)
                         localHabitsByUuid[mergedHabit.syncUuid] = mergedHabit
                         localHabitsByName[mergedHabit.name.trim().lowercase()] = mergedHabit
+                        if (remoteHabit.stackedOnHabitId != null) {
+                            pendingStackRemaps.add(existingLocal.id to remoteHabit.stackedOnHabitId)
+                        }
                         habitsAffected++
                     }
+                }
+            }
+
+            // Remap stackedOnHabitId to local habit IDs once all remote habits have been resolved
+            for ((localId, remoteParentId) in pendingStackRemaps) {
+                val mappedParentId = remoteHabitIdToLocalHabitId[remoteParentId]?.takeIf { it != localId }
+                val current = habitDao.getHabitByIdSuspend(localId)
+                if (current != null && current.stackedOnHabitId != mappedParentId) {
+                    habitDao.updateHabit(current.copy(stackedOnHabitId = mappedParentId))
                 }
             }
 
@@ -244,7 +355,8 @@ object SyncMergeEngine {
                 val remoteHabitUuid = mJson.optString("habitSyncUuid", "")
                 val rawHabitId = mJson.optInt("habitId", 0)
                 val targetHabit = (if (remoteHabitUuid.isNotBlank()) currentHabitByUuid[remoteHabitUuid] else null)
-                    ?: currentHabitById[rawHabitId]
+                    ?: remoteHabitIdToLocalHabitId[rawHabitId]?.let { currentHabitById[it] }
+                    ?: (if (remoteHabitUuid.isBlank()) currentHabitById[rawHabitId] else null)
 
                 if (targetHabit == null) continue
 
@@ -299,86 +411,14 @@ object SyncMergeEngine {
                 }
             }
 
-            // 7. Merge Folders (LWW by updatedAt & syncUuid)
-            val remoteFoldersArray = remoteSettingsJson?.optJSONArray("saved_habit_folders")
-                ?: rootJson.optJSONArray("folders")
-
-            if (remoteFoldersArray != null && remoteFoldersArray.length() > 0) {
-                val localFolders = FolderStorageHelper.loadFolders(context).toMutableList()
-
-                // Filter out local folders that have tombstones
-                localFolders.removeAll { folder ->
-                    folder.syncUuid.isNotBlank() && SyncTombstoneManager.isTombstoned(context, "FOLDER", folder.syncUuid, folder.updatedAt)
-                }
-
-                val localFolderByUuid = localFolders.filter { it.syncUuid.isNotBlank() }.associateBy { it.syncUuid }.toMutableMap()
-                val localFolderById = localFolders.associateBy { it.id }.toMutableMap()
-                var foldersChanged = false
-
-                for (i in 0 until remoteFoldersArray.length()) {
-                    val fObj = remoteFoldersArray.getJSONObject(i)
-                    val fId = fObj.optInt("id", 0)
-                    val fName = fObj.optString("name", "Ordner")
-                    val fIcon = fObj.optString("icon", "folder")
-                    val fColor = fObj.optString("color", "purple")
-                    val fCollapsed = fObj.optBoolean("isCollapsed", false)
-                    val fSort = fObj.optInt("sortOrder", i)
-                    val fUuid = fObj.optString("syncUuid", "")
-                    val fUpdatedAt = fObj.optLong("updatedAt", System.currentTimeMillis())
-
-                    if (fUuid.isNotBlank() && SyncTombstoneManager.isTombstoned(context, "FOLDER", fUuid, fUpdatedAt)) {
-                        continue
-                    }
-
-                    val existing = (if (fUuid.isNotBlank()) localFolderByUuid[fUuid] else null)
-                        ?: localFolderById[fId]
-
-                    if (existing == null) {
-                        val newFolderId = (_allFoldersMaxId(localFolders)) + 1
-                        val newFolder = HabitFolder(
-                            id = newFolderId,
-                            name = fName,
-                            icon = fIcon,
-                            color = fColor,
-                            isCollapsed = fCollapsed,
-                            sortOrder = fSort,
-                            syncUuid = if (fUuid.isNotBlank()) fUuid else UUID.randomUUID().toString(),
-                            updatedAt = fUpdatedAt
-                        )
-                        localFolders.add(newFolder)
-                        localFolderByUuid[newFolder.syncUuid] = newFolder
-                        localFolderById[newFolder.id] = newFolder
-                        foldersChanged = true
-                    } else if (fUpdatedAt > existing.updatedAt) {
-                        val updated = existing.copy(
-                            name = fName,
-                            icon = fIcon,
-                            color = fColor,
-                            isCollapsed = fCollapsed,
-                            sortOrder = fSort,
-                            syncUuid = if (existing.syncUuid.isNotBlank()) existing.syncUuid else fUuid,
-                            updatedAt = fUpdatedAt
-                        )
-                        val idx = localFolders.indexOfFirst { it.id == existing.id }
-                        if (idx != -1) {
-                            localFolders[idx] = updated
-                        }
-                        localFolderByUuid[updated.syncUuid] = updated
-                        localFolderById[updated.id] = updated
-                        foldersChanged = true
-                    }
-                }
-
-                if (foldersChanged) {
-                    FolderStorageHelper.saveFolders(context, localFolders)
-                }
-            }
-
-            // 8. Merge Settings (LWW via settings_updated_at; preserves display-specific modes)
+            // 7. Merge Settings (LWW via settings_updated_at; preserves display-specific modes)
             if (remoteSettingsJson != null) {
                 val prefs = context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
                 val appPrefs = context.getSharedPreferences("habit_app_prefs", Context.MODE_PRIVATE)
-                val localSettingsUpdatedAt = prefs.getLong("settings_updated_at", 0L)
+                val localSettingsUpdatedAt = maxOf(
+                    prefs.getLong("settings_updated_at", 0L),
+                    appPrefs.getLong("settings_updated_at", 0L)
+                )
                 val remoteSettingsUpdatedAt = remoteSettingsJson.optLong("settings_updated_at", 0L)
 
                 if (remoteSettingsUpdatedAt > localSettingsUpdatedAt) {
@@ -406,15 +446,148 @@ object SyncMergeEngine {
                     if (remoteSettingsJson.has("colored_folder_cards_enabled")) putBoolBoth("colored_folder_cards_enabled", remoteSettingsJson.optBoolean("colored_folder_cards_enabled", true))
                     if (remoteSettingsJson.has("notifications_enabled")) putBoolBoth("notifications_enabled", remoteSettingsJson.optBoolean("notifications_enabled", true))
                     if (remoteSettingsJson.has("smart_insights_in_app_enabled")) putBoolBoth("smart_insights_in_app_enabled", remoteSettingsJson.optBoolean("smart_insights_in_app_enabled", true))
+                    if (remoteSettingsJson.has("catch_up_insights_enabled")) putBoolBoth("catch_up_insights_enabled", remoteSettingsJson.optBoolean("catch_up_insights_enabled", true))
                     if (remoteSettingsJson.has("insight_notifications_enabled")) putBoolBoth("insight_notifications_enabled", remoteSettingsJson.optBoolean("insight_notifications_enabled", true))
                     if (remoteSettingsJson.has("monthly_review_enabled")) putBoolBoth("monthly_review_enabled", remoteSettingsJson.optBoolean("monthly_review_enabled", true))
                     if (remoteSettingsJson.has("yearly_review_enabled")) putBoolBoth("yearly_review_enabled", remoteSettingsJson.optBoolean("yearly_review_enabled", true))
+                    if (remoteSettingsJson.has("has_shown_first_habit_symbol_legend")) putBoolBoth("has_shown_first_habit_symbol_legend", remoteSettingsJson.optBoolean("has_shown_first_habit_symbol_legend", false))
+                    if (remoteSettingsJson.has("has_shown_first_missed_day_guide")) putBoolBoth("has_shown_first_missed_day_guide", remoteSettingsJson.optBoolean("has_shown_first_missed_day_guide", false))
                     if (remoteSettingsJson.has("day_start_hour")) putIntBoth("day_start_hour", remoteSettingsJson.optInt("day_start_hour", 0).coerceIn(0, 16))
+                    if (remoteSettingsJson.has(PendingWindowPreferences.KEY_PENDING_WINDOW_DAYS)) {
+                        putIntBoth(
+                            PendingWindowPreferences.KEY_PENDING_WINDOW_DAYS,
+                            remoteSettingsJson.optInt(
+                                PendingWindowPreferences.KEY_PENDING_WINDOW_DAYS,
+                                PendingWindowPreferences.DEFAULT_WINDOW_DAYS
+                            ).coerceIn(PendingWindowPreferences.MIN_WINDOW_DAYS, PendingWindowPreferences.MAX_WINDOW_DAYS)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_FREQUENCY_PRESET)) {
+                        putStrBoth(
+                            FrequencyDisciplinePreferences.KEY_FREQUENCY_PRESET,
+                            remoteSettingsJson.optString(FrequencyDisciplinePreferences.KEY_FREQUENCY_PRESET, FrequencyPreset.FOCUSED.id)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_DEFAULT_CARRY_OVER)) {
+                        putBoolBoth(
+                            FrequencyDisciplinePreferences.KEY_DEFAULT_CARRY_OVER,
+                            remoteSettingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_DEFAULT_CARRY_OVER, false)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_MINIMAL_VIABLE_PROMPT)) {
+                        putBoolBoth(
+                            FrequencyDisciplinePreferences.KEY_MINIMAL_VIABLE_PROMPT,
+                            remoteSettingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_MINIMAL_VIABLE_PROMPT, true)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_RATE)) {
+                        putIntBoth(
+                            FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_RATE,
+                            remoteSettingsJson.optInt(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_RATE, 85).coerceIn(50, 100)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_REQUIRE_WHY_ON_CREATE)) {
+                        putBoolBoth(
+                            FrequencyDisciplinePreferences.KEY_REQUIRE_WHY_ON_CREATE,
+                            remoteSettingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_REQUIRE_WHY_ON_CREATE, false)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_TOO_MANY_HABITS_THRESHOLD)) {
+                        putIntBoth(
+                            FrequencyDisciplinePreferences.KEY_TOO_MANY_HABITS_THRESHOLD,
+                            remoteSettingsJson.optInt(FrequencyDisciplinePreferences.KEY_TOO_MANY_HABITS_THRESHOLD, 5).coerceIn(2, 12)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_MODE)) {
+                        putBoolBoth(
+                            FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_MODE,
+                            remoteSettingsJson.optBoolean(FrequencyDisciplinePreferences.KEY_DEFAULT_CHALLENGE_MODE, false)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_CUSTOM_PRESET_NAME)) {
+                        putStrBoth(
+                            FrequencyDisciplinePreferences.KEY_CUSTOM_PRESET_NAME,
+                            remoteSettingsJson.optString(FrequencyDisciplinePreferences.KEY_CUSTOM_PRESET_NAME, "").take(24)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_CUSTOM_SNAPSHOT_JSON)) {
+                        putStrBoth(
+                            FrequencyDisciplinePreferences.KEY_CUSTOM_SNAPSHOT_JSON,
+                            remoteSettingsJson.optString(FrequencyDisciplinePreferences.KEY_CUSTOM_SNAPSHOT_JSON, "")
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_PAUSE_DAYS_PER_CREDIT)) {
+                        putIntBoth(
+                            FrequencyDisciplinePreferences.KEY_PAUSE_DAYS_PER_CREDIT,
+                            remoteSettingsJson.optInt(FrequencyDisciplinePreferences.KEY_PAUSE_DAYS_PER_CREDIT, 5).coerceIn(1, 30)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_PAUSE_MAX_CREDITS)) {
+                        putIntBoth(
+                            FrequencyDisciplinePreferences.KEY_PAUSE_MAX_CREDITS,
+                            remoteSettingsJson.optInt(FrequencyDisciplinePreferences.KEY_PAUSE_MAX_CREDITS, 3).coerceIn(1, 10)
+                        )
+                    }
+                    if (remoteSettingsJson.has("story_mode_completed")) {
+                        putBoolBoth("story_mode_completed", remoteSettingsJson.optBoolean("story_mode_completed", false))
+                    }
+                    if (remoteSettingsJson.has(StoryModeEngine.PREF_STORY_EXITED)) {
+                        putBoolBoth(StoryModeEngine.PREF_STORY_EXITED, remoteSettingsJson.optBoolean(StoryModeEngine.PREF_STORY_EXITED, false))
+                    }
+                    if (remoteSettingsJson.has(StoryModeEngine.PREF_CYCLE_START_DATE)) {
+                        putStrBoth(StoryModeEngine.PREF_CYCLE_START_DATE, remoteSettingsJson.optString(StoryModeEngine.PREF_CYCLE_START_DATE, ""))
+                    }
+                    if (remoteSettingsJson.has("has_completed_initial_onboarding")) {
+                        putBoolBoth("has_completed_initial_onboarding", remoteSettingsJson.optBoolean("has_completed_initial_onboarding", false))
+                    }
+                    if (remoteSettingsJson.has("onboarding_version_completed")) {
+                        putIntBoth(
+                            "onboarding_version_completed",
+                            remoteSettingsJson.optInt("onboarding_version_completed", 0).coerceAtLeast(0)
+                        )
+                    }
+                    if (remoteSettingsJson.has("suppress_too_many_habits_warning")) {
+                        putBoolBoth("suppress_too_many_habits_warning", remoteSettingsJson.optBoolean("suppress_too_many_habits_warning", false))
+                    }
+                    if (remoteSettingsJson.has("christmas_decor_enabled")) {
+                        putBoolBoth("christmas_decor_enabled", remoteSettingsJson.optBoolean("christmas_decor_enabled", true))
+                    }
+                    if (remoteSettingsJson.has("new_years_eve_decor_enabled")) {
+                        putBoolBoth("new_years_eve_decor_enabled", remoteSettingsJson.optBoolean("new_years_eve_decor_enabled", true))
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_PAUSE_MODE)) {
+                        putStrBoth(
+                            FrequencyDisciplinePreferences.KEY_PAUSE_MODE,
+                            remoteSettingsJson.optString(FrequencyDisciplinePreferences.KEY_PAUSE_MODE, PauseMode.FREE.id)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_BANKED_EARNED_PAUSES)) {
+                        putIntBoth(
+                            FrequencyDisciplinePreferences.KEY_BANKED_EARNED_PAUSES,
+                            remoteSettingsJson.optInt(FrequencyDisciplinePreferences.KEY_BANKED_EARNED_PAUSES, 0)
+                                .coerceIn(0, 10)
+                        )
+                    }
+                    if (remoteSettingsJson.has(FrequencyDisciplinePreferences.KEY_LAST_STREAK_CHUNK)) {
+                        putIntBoth(
+                            FrequencyDisciplinePreferences.KEY_LAST_STREAK_CHUNK,
+                            remoteSettingsJson.optInt(FrequencyDisciplinePreferences.KEY_LAST_STREAK_CHUNK, 0).coerceAtLeast(0)
+                        )
+                    }
+                    val spentPauseArr = remoteSettingsJson.optJSONArray(FrequencyDisciplinePreferences.KEY_SPENT_PAUSE_DATES)
+                    if (spentPauseArr != null) {
+                        val set = mutableSetOf<String>()
+                        for (i in 0 until spentPauseArr.length()) set.add(spentPauseArr.getString(i))
+                        editor.putStringSet(FrequencyDisciplinePreferences.KEY_SPENT_PAUSE_DATES, set)
+                        appEditor.putStringSet(FrequencyDisciplinePreferences.KEY_SPENT_PAUSE_DATES, set)
+                    }
                     editor.putLong("settings_updated_at", remoteSettingsUpdatedAt)
                     appEditor.putLong("settings_updated_at", remoteSettingsUpdatedAt)
-                    editor.apply()
-                    appEditor.apply()
+                    editor.commit()
+                    appEditor.commit()
                     EffectiveDateHelper.reload(context)
+                    PendingWindowPreferences.reload(context)
+                    FrequencyDisciplinePreferences.reload(context)
                 }
             }
 

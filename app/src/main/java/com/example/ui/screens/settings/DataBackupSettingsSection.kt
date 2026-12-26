@@ -1,16 +1,16 @@
 package com.example.ui.screens.settings
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,6 +22,7 @@ fun LazyListScope.dataBackupSettingsSection(
     autoBackupFolderUri: String?,
     isWebDavConfigured: Boolean = false,
     syncStatus: String? = null,
+    accentColor: Color = PrimaryViolet,
     onClearSyncStatus: () -> Unit = {},
     onShowArchivedList: () -> Unit,
     onPickCsvFile: () -> Unit,
@@ -32,18 +33,29 @@ fun LazyListScope.dataBackupSettingsSection(
 ) {
     if (!syncStatus.isNullOrBlank()) {
         item {
+            val palette = rememberFrequencyPalette(accentColor)
+            val isEInk = palette.isEInk
             val isError = isBackupSyncError(syncStatus)
-            val tintColor = if (isError) ErrorRed else SuccessGreen
-            Card(
-                colors = CardDefaults.cardColors(containerColor = tintColor.copy(alpha = 0.12f)),
-                shape = RoundedCornerShape(16.dp),
+            val tintColor = when {
+                isError -> ErrorRed
+                isEInk -> Color(0xFF047857)
+                else -> SuccessGreen
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, tintColor.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    .frequencyCardSurface(
+                        palette = palette,
+                        shape = FrequencyShapes.CardShape,
+                        accentTint = tintColor,
+                        tintStrength = 0.14f,
+                        borderColor = if (isEInk) tintColor.copy(alpha = 0.72f) else tintColor.copy(alpha = 0.45f)
+                    )
                     .clickable { onClearSyncStatus() }
             ) {
                 Text(
                     text = syncStatus,
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.bodySmall,
                     color = tintColor,
                     fontWeight = FontWeight.Bold,
@@ -55,16 +67,16 @@ fun LazyListScope.dataBackupSettingsSection(
 
     // Card 1: Archivierte Gewohnheiten (kompakt, nur 1 Icon)
     item {
-        val isEInk = LocalEInkMode.current
-        val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-        val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+        val palette = rememberFrequencyPalette(accentColor)
+        val iconTint = palette.accentLuminous
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
                 .clickable(onClick = onShowArchivedList)
                 .testTag("open_archive_card")
         ) {
@@ -82,28 +94,30 @@ fun LazyListScope.dataBackupSettingsSection(
                     Icon(
                         imageVector = Icons.Default.Inbox,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
                             text = tr(language, "Archivierte Gewohnheiten", "დაარქივებული ჩვევები", "已归档习惯", "Archived Habits", "Habitudes archivées"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = tr(language, "Inaktive Gewohnheiten ansehen & reaktivieren", "პაუზაზე მყოფი ჩვევების ნახვა", "查看并重新启用已暂停的习惯", "View & reactivate suspended habits", "Voir et réactiver les habitudes"),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = palette.mutedMeta
                         )
                     }
                 }
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextSecondary,
+                    tint = palette.mutedMeta,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -112,16 +126,16 @@ fun LazyListScope.dataBackupSettingsSection(
 
     // Card 2: Loop Habit Tracker Import (CSV / ZIP / DB)
     item {
-        val isEInk = LocalEInkMode.current
-        val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-        val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+        val palette = rememberFrequencyPalette(accentColor)
+        val iconTint = palette.accentLuminous
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -132,11 +146,12 @@ fun LazyListScope.dataBackupSettingsSection(
                     Icon(
                         imageVector = Icons.Default.UploadFile,
                         contentDescription = null,
-                        tint = PrimaryViolet,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = tr(language, "Loop Habit Tracker Import", "Loop Habit Tracker იმპორტი", "Loop Habit Tracker 导入", "Loop Habit Tracker Import", "Import Loop Habit Tracker"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
@@ -152,26 +167,20 @@ fun LazyListScope.dataBackupSettingsSection(
                         "Import your full history directly via ZIP, CSV, or Loop database (.db) from Loop Habit Tracker or HabitBuilder — with editable goals.",
                         "Importez tout votre historique (ZIP, CSV ou base .db) depuis Loop Habit Tracker ou HabitBuilder avec objectifs modifiables."
                     ),
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.mutedMeta
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(language, "CSV / ZIP / DB importieren", "CSV / ZIP / DB იმპორტი", "导入 CSV / ZIP / DB", "Import CSV / ZIP / DB", "Importer CSV / ZIP / DB"),
                     onClick = onPickCsvFile,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(language, "CSV / ZIP / DB importieren", "CSV / ZIP / DB იმპორტი", "导入 CSV / ZIP / DB", "Import CSV / ZIP / DB", "Importer CSV / ZIP / DB"),
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.UploadFile,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -181,6 +190,7 @@ fun LazyListScope.dataBackupSettingsSection(
         WebDavSyncSettingsCard(
             lang = language,
             isConfigured = isWebDavConfigured,
+            accentColor = accentColor,
             onOpenConfig = onOpenWebDav
         )
     }
@@ -189,23 +199,26 @@ fun LazyListScope.dataBackupSettingsSection(
     item {
         ObsidianSettingsCard(
             language = language,
+            accentColor = accentColor,
             onOpenConfig = onOpenObsidian
         )
     }
 
     // Card 5: Backup & Wiederherstellung (einheitlich mit Aktiv-Plakette & Button)
     item {
-        val isEInk = LocalEInkMode.current
-        val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-        val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+        val palette = rememberFrequencyPalette(accentColor)
+        val isEInk = palette.isEInk
+        val iconTint = palette.accentLuminous
         val isBackupActive = !autoBackupFolderUri.isNullOrBlank()
+        val emeraldEInk = Color(0xFF047857)
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape
+                )
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -221,11 +234,12 @@ fun LazyListScope.dataBackupSettingsSection(
                         Icon(
                             imageVector = Icons.Default.Backup,
                             contentDescription = null,
-                            tint = PrimaryViolet,
+                            tint = iconTint,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = tr(language, "Backup & Wiederherstellung", "სარეზერვო ასლი და აღდგენა", "备份与恢复", "Backup & Restore", "Sauvegarde & restauration"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
@@ -235,8 +249,19 @@ fun LazyListScope.dataBackupSettingsSection(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Surface(
-                        color = if (isBackupActive) SuccessGreen.copy(alpha = 0.15f) else ProgressTrack,
-                        shape = RoundedCornerShape(8.dp)
+                        color = when {
+                            isBackupActive -> palette.successBg
+                            else -> palette.elevatedBg
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isBackupActive && isEInk -> emeraldEInk
+                                isBackupActive -> SuccessGreen.copy(alpha = 0.45f)
+                                else -> palette.border
+                            }
+                        ),
+                        shape = FrequencyShapes.ChipShape
                     ) {
                         Text(
                             text = if (isBackupActive) {
@@ -244,7 +269,12 @@ fun LazyListScope.dataBackupSettingsSection(
                             } else {
                                 tr(language, "Inaktiv", "არააქტიური", "未启用", "Inactive", "Inactif")
                             },
-                            color = if (isBackupActive) SuccessGreen else TextSecondary,
+                            fontFamily = FrequencyDisplayFontFamily,
+                            color = when {
+                                isBackupActive && isEInk -> emeraldEInk
+                                isBackupActive -> SuccessGreen
+                                else -> palette.mutedMeta
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -263,56 +293,48 @@ fun LazyListScope.dataBackupSettingsSection(
                         "Automatically saves daily local backups to a chosen folder or lets you manually export and restore.",
                         "Crée automatiquement des sauvegardes locales quotidiennes ou permet d'exporter et restaurer manuellement."
                     ),
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.mutedMeta
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(
+                        language,
+                        "Backup einrichten & verwalten",
+                        "სარეზერვო ასლის მართვა",
+                        "配置与管理备份",
+                        "Configure & Manage Backup",
+                        "Configurer et gérer la sauvegarde"
+                    ),
                     onClick = onOpenBackup,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("setup_backup_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = Color.White
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = tr(
-                            language,
-                            "Backup einrichten & verwalten",
-                            "სარეზერვო ასლის მართვა",
-                            "配置与管理备份",
-                            "Configure & Manage Backup",
-                            "Configurer et gérer la sauvegarde"
-                        ),
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Settings,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "setup_backup_button"
+                )
             }
         }
     }
 
     // Card 6: Gefahrenbereich
     item {
-        val isEInk = LocalEInkMode.current
-        val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-        val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+        val palette = rememberFrequencyPalette(accentColor)
+        val isEInk = palette.isEInk
+        val dangerTint = ErrorRed
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.HeroCardShape,
+                    accentTint = ErrorRed,
+                    tintStrength = 0.05f,
+                    borderColor = ErrorRed.copy(alpha = if (isEInk) 0.72f else 0.35f)
+                )
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -320,31 +342,32 @@ fun LazyListScope.dataBackupSettingsSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(imageVector = Icons.Default.DeleteForever, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(20.dp))
+                    Icon(imageVector = Icons.Default.DeleteForever, contentDescription = null, tint = dangerTint, modifier = Modifier.size(20.dp))
                     Text(
                         text = tr(language, "Gefahrenbereich", "საშიში ზონა", "危险区域", "Danger Zone", "Zone de danger"),
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
-                        color = ErrorRed,
+                        color = dangerTint,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = tr(language, "Hiermit werden alle Gewohnheiten unwiderruflich gelöscht.", "ყველა ჩვევა და ისტორია სამუდამოდ წაიშლება.", "此操作将永久删除所有习惯与历史记录。", "This permanently deletes all habits and tracking history.", "Supprime définitivement toutes les habitudes et l'historique."),
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = palette.mutedMeta,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(language, "Alles löschen", "ყველაფრის წაშლა", "清空所有数据", "Wipe All Data", "Tout supprimer"),
                     onClick = { onShowWipeDialog() },
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(tr(language, "Alles löschen", "ყველაფრის წაშლა", "清空所有数据", "Wipe All Data", "Tout supprimer"), color = Color.White)
-                }
+                    accentColor = accentColor,
+                    containerColor = ErrorRed,
+                    contentColor = Color.White,
+                    iconVector = Icons.Default.DeleteForever,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

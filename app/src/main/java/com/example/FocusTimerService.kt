@@ -169,6 +169,10 @@ class FocusTimerService : Service() {
         when (intent?.action) {
             ACTION_START, ACTION_RESUME -> {
                 FocusTimerManager.setRunning(true)
+                try {
+                    android.preference.PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                        .edit().putBoolean("has_used_focus_timer", true).apply()
+                } catch (_: Exception) {}
                 startForeground(NOTIFICATION_ID, buildNotification())
                 startAudioIfConfigured()
                 startTicker()
@@ -303,7 +307,13 @@ class FocusTimerService : Service() {
                     val db = AppDatabase.getDatabase(applicationContext)
                     val newTotal = currentVal + minutesToLog
                     db.habitDao().logHabitTransaction(habitId.toInt(), selectedDate, newTotal)
+                    val habit = db.habitDao().getHabitByIdSuspend(habitId.toInt())
+                    if (habit != null && habit.syncUuid.isNotBlank()) {
+                        com.example.data.sync.SyncTombstoneManager.removeTombstone(applicationContext, "LOG", "${habit.syncUuid}_${selectedDate}")
+                    }
+                    com.example.data.sync.SyncTombstoneManager.removeTombstone(applicationContext, "LOG", "${habitId.toInt()}_${selectedDate}")
                     HabitWidgetProvider.triggerUpdate(applicationContext)
+                    com.example.data.sync.WebDavAutoSyncObserver.notifyChange(applicationContext)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -337,7 +347,13 @@ class FocusTimerService : Service() {
                         val db = AppDatabase.getDatabase(applicationContext)
                         val newTotal = currentVal + minutesToLog
                         db.habitDao().logHabitTransaction(habitId.toInt(), selectedDate, newTotal)
+                        val habit = db.habitDao().getHabitByIdSuspend(habitId.toInt())
+                        if (habit != null && habit.syncUuid.isNotBlank()) {
+                            com.example.data.sync.SyncTombstoneManager.removeTombstone(applicationContext, "LOG", "${habit.syncUuid}_${selectedDate}")
+                        }
+                        com.example.data.sync.SyncTombstoneManager.removeTombstone(applicationContext, "LOG", "${habitId.toInt()}_${selectedDate}")
                         HabitWidgetProvider.triggerUpdate(applicationContext)
+                        com.example.data.sync.WebDavAutoSyncObserver.notifyChange(applicationContext)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -365,6 +381,7 @@ class FocusTimerService : Service() {
                 "ka" -> "ფოკუსის ტაიმერი"
                 "zh" -> "专注计时器"
                 "fr" -> "Minuteur de concentration"
+                "ru" -> "Таймер фокуса"
                 else -> "Focus Timer"
             }
             val channelDesc = when (language) {
@@ -372,6 +389,7 @@ class FocusTimerService : Service() {
                 "ka" -> "აჩვენებს მიმდინარე ფოკუსის ტაიმერს და ფონის ხმას"
                 "zh" -> "显示正在进行的专注计时器和背景声音"
                 "fr" -> "Affiche le minuteur de concentration actif et l'ambiance sonore"
+                "ru" -> "Показывает активный таймер фокуса и фоновый звук"
                 else -> "Displays the active focus timer and background soundscape"
             }
             val channel = NotificationChannel(
@@ -405,6 +423,7 @@ class FocusTimerService : Service() {
                 "ka" -> "დარჩენილია $timeFormatted"
                 "zh" -> "剩余 $timeFormatted"
                 "fr" -> "Encore $timeFormatted restant"
+                "ru" -> "Осталось $timeFormatted"
                 else -> "$timeFormatted remaining"
             }
         } else {
@@ -413,6 +432,7 @@ class FocusTimerService : Service() {
                 "ka" -> "შეჩერებულია ($timeFormatted)"
                 "zh" -> "已暂停 ($timeFormatted)"
                 "fr" -> "En pause ($timeFormatted)"
+                "ru" -> "На паузе ($timeFormatted)"
                 else -> "Paused ($timeFormatted)"
             }
         }
@@ -445,6 +465,7 @@ class FocusTimerService : Service() {
                 "ka" -> "პაუზა"
                 "zh" -> "暂停"
                 "fr" -> "Pause"
+                "ru" -> "Пауза"
                 else -> "Pause"
             }
         } else {
@@ -453,6 +474,7 @@ class FocusTimerService : Service() {
                 "ka" -> "გაგრძელება"
                 "zh" -> "继续"
                 "fr" -> "Reprendre"
+                "ru" -> "Продолжить"
                 else -> "Resume"
             }
         }
@@ -472,6 +494,7 @@ class FocusTimerService : Service() {
             "ka" -> "დასრულება"
             "zh" -> "完成并保存"
             "fr" -> "Terminer"
+            "ru" -> "Завершить"
             else -> "Finish"
         }
 
@@ -541,6 +564,7 @@ class FocusTimerService : Service() {
             "ka" -> "🎉 ფოკუსის ტაიმერი დასრულდა!"
             "zh" -> "🎉 专注计时完成！"
             "fr" -> "🎉 Minuteur de concentration terminé !"
+            "ru" -> "🎉 Таймер фокуса завершён!"
             else -> "🎉 Focus timer finished!"
         }
         val text = when (language) {
@@ -548,6 +572,7 @@ class FocusTimerService : Service() {
             "ka" -> "$minutesLogged წთ ჩაწერილია '$habitName'-სთვის."
             "zh" -> "已为“$habitName”记录 $minutesLogged 分钟。"
             "fr" -> "$minutesLogged min enregistrées pour '$habitName'."
+            "ru" -> "Записано $minutesLogged мин. для «$habitName»."
             else -> "Logged $minutesLogged min for '$habitName'."
         }
 

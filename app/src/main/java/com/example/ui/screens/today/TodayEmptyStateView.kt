@@ -16,6 +16,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tr
@@ -25,20 +33,27 @@ import com.example.ui.theme.*
 fun TodayReorderBannerCard(
     language: String,
     onCancel: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    accentColor: Color = PrimaryViolet
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = PrimaryViolet.copy(alpha = 0.15f)),
-        border = BorderStroke(1.dp, PrimaryViolet.copy(alpha = 0.5f)),
-        shape = RoundedCornerShape(16.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val dangerFg = FailedRed
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.CardShape,
+                accentTint = accentColor,
+                tintStrength = 0.08f
+            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -50,11 +65,12 @@ fun TodayReorderBannerCard(
                 Icon(
                     imageVector = Icons.Default.SwapVert,
                     contentDescription = null,
-                    tint = PrimaryViolet,
-                    modifier = Modifier.size(22.dp)
+                    tint = palette.accentLuminous,
+                    modifier = Modifier.size(20.dp)
                 )
                 Text(
                     text = tr(language, "Reihenfolge anpassen", "ჩვევების გადაკვეთა", "调整习惯排序", "Reorder Habits"),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
@@ -63,51 +79,35 @@ fun TodayReorderBannerCard(
                 )
             }
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
+                FrequencySecondaryButton(
+                    text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel"),
                     onClick = onCancel,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, FailedRed),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FailedRed),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Cancel",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = tr(language, "Abbrechen", "გაუქმება", "取消", "Cancel"),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Close,
+                    iconTint = dangerFg,
+                    textColor = dangerFg,
+                    containerColor = if (isEInk) palette.cardBg else palette.failedBg,
+                    borderColor = if (isEInk) FailedRed else FailedRed.copy(alpha = 0.55f),
+                    minHeight = 40.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    fontSize = 13.sp
+                )
 
-                Button(
+                FrequencyPrimaryButton(
+                    text = tr(language, "Fertig", "შესრულებულია", "完成", "Done"),
                     onClick = onDone,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryViolet,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Done",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = tr(language, "Fertig", "შესრულებულია", "完成", "Done"),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Check,
+                    minHeight = 40.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    fontSize = 13.sp
+                )
             }
         }
     }
@@ -117,11 +117,34 @@ fun TodayReorderBannerCard(
 fun TodayEmptyStateCard(
     language: String
 ) {
+    val palette = rememberTodayFrequencyPalette(PrimaryViolet)
+    val isEInk = LocalEInkMode.current
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 220.dp)
-            .padding(vertical = 40.dp, horizontal = 24.dp),
+            .padding(top = 8.dp)
+            .heightIn(min = 240.dp)
+            .then(
+                if (!isEInk) {
+                    Modifier.drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.accent.copy(alpha = 0.14f),
+                                    palette.accent.copy(alpha = 0.04f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = size.minDimension * 0.72f
+                            ),
+                            radius = size.minDimension * 0.72f,
+                            center = center
+                        )
+                    }
+                } else Modifier
+            )
+            .padding(vertical = 36.dp, horizontal = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -129,25 +152,86 @@ fun TodayEmptyStateCard(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(
-                Icons.Default.SelfImprovement,
-                contentDescription = "No habits",
-                tint = PrimaryViolet.copy(alpha = 0.85f),
-                modifier = Modifier.size(64.dp)
-            )
+            Box(
+                modifier = Modifier.size(116.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val ringColor = palette.accentLuminous
+                    drawCircle(
+                        color = ringColor.copy(alpha = if (isEInk) 0.28f else 0.11f),
+                        radius = size.minDimension * 0.49f,
+                        style = Stroke(width = if (isEInk) 1.2.dp.toPx() else 1.dp.toPx())
+                    )
+                    drawCircle(
+                        color = ringColor.copy(alpha = if (isEInk) 0.42f else 0.20f),
+                        radius = size.minDimension * 0.37f,
+                        style = Stroke(width = if (isEInk) 1.2.dp.toPx() else 1.dp.toPx())
+                    )
+                    if (!isEInk) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.accent.copy(alpha = 0.24f),
+                                    Color.Transparent
+                                )
+                            ),
+                            radius = size.minDimension * 0.42f
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .background(
+                            color = if (isEInk) Color.White else palette.elevatedBg,
+                            shape = CircleShape
+                        )
+                        .border(
+                            width = if (isEInk) 1.4.dp else 1.dp,
+                            color = palette.accent.copy(alpha = if (isEInk) 0.72f else 0.45f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.SelfImprovement,
+                        contentDescription = "No habits",
+                        tint = palette.accentLuminous,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = tr(language, "Noch keine Habits angelegt.", "ჯერ არ არის ჩვევები.", "尚未创建习惯。", "No habits yet."),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                text = tr(
+                    language,
+                    "Noch keine Frequenzen aktiv",
+                    "ჯერ არ არის ჩვევები.",
+                    "尚未创建习惯",
+                    "No frequencies yet",
+                    "Aucune fréquence active"
+                ),
+                fontFamily = FrequencySerifFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = 19.sp,
                 color = TextPrimary,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = tr(language, "Tippe oben auf '+', um jederzeit eine Gewohnheit hinzuzufügen.", "შეეხეთ „+“-ს ზემოთ ჩვევის დასამატებლად ნებისმიერ დროს.", "点击顶部的 '+' 随时添加新习惯。", "Tap '+' above to add a habit anytime."),
+                text = tr(
+                    language,
+                    "Tippe oben rechts auf +, um deine erste Gewohnheit anzulegen.",
+                    "შეეხეთ „+“-ს ზემოთ ჩვევის დასამატებლად ნებისმიერ დროს.",
+                    "点击右上角的 + 添加你的第一个习惯。",
+                    "Tap + above to start your first habit.",
+                    "Appuyez sur + en haut pour créer votre première habitude."
+                ),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = palette.mutedMeta,
                 textAlign = TextAlign.Center
             )
         }

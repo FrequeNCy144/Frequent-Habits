@@ -23,13 +23,16 @@ sealed class WidgetListItem {
         val totalCount: Int,
         val completedCount: Int,
         val isAllCompleted: Boolean,
-        val isAllFailed: Boolean = false
+        val isAllFailed: Boolean = false,
+        val hasVisibleChildren: Boolean = false
     ) : WidgetListItem()
 
     data class HabitItem(
         val uiItem: HabitUiItem,
         val isNested: Boolean,
-        val folderColor: String? = null
+        val isLastInFolder: Boolean = false,
+        val folderAllCompleted: Boolean = false,
+        val folderAllFailed: Boolean = false
     ) : WidgetListItem()
 }
 
@@ -45,6 +48,7 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
     private var logsMap = mapOf<Int, HabitLog>()
     private var allLogsList = listOf<HabitLog>()
     private var selectedDate = ""
+    private var currentWidgetOpacity: Float = 1f
 
     override fun onCreate() {
         // No-op
@@ -53,6 +57,9 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
     override fun onDataSetChanged() {
         runBlocking {
             try {
+                com.example.data.EffectiveDateHelper.reload(context)
+                com.example.data.PendingWindowPreferences.reload(context)
+                currentWidgetOpacity = com.example.widget.WidgetConfigPreferences.getEffectiveOpacity(context, widgetId)
                 val db = AppDatabase.getDatabase(context)
                 val allHabits = db.habitDao().getAllHabitsRaw().filter { !it.isArchived }
                 allLogsList = db.habitDao().getAllLogsRaw()
@@ -60,81 +67,68 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
                 val todayStr = com.example.data.EffectiveDateHelper.todayString(context)
                 selectedDate = todayStr
 
+                if (com.example.widget.WidgetAlarmHelper.isWidgetDateStale(context, todayStr)) {
+                    HabitWidgetProvider.triggerUpdate(context, fullUpdate = true)
+                }
+
                 val widgetLogs = db.habitDao().getLogsForDateRaw(selectedDate)
                 logsMap = widgetLogs.associateBy { it.habitId }
 
                 val activeUiItems = com.example.ui.HabitUiEngine.calculateActiveHabitUiItems(allHabits, allLogsList, selectedDate)
+                    .filter { !it.isSwappedOutDay }
 
                 val allFolders = FolderStorageHelper.loadFolders(context)
-                val validFolderIds = allFolders.map { it.id }.toSet()
-                val habitsByFolder = activeUiItems
-                    .filter { it.habit.folderId != null && validFolderIds.contains(it.habit.folderId) }
-                    .groupBy { it.habit.folderId!! }
+                val nonEmptyFolderIds = activeUiItems.mapNotNull { it.habit.folderId }.toSet()
+                val visibleFolders = allFolders.filter { it.id in nonEmptyFolderIds }
+                val moveCompletedToBottom = com.example.widget.WidgetConfigPreferences.shouldMoveCompletedToBottom(context, widgetId)
 
-                val looseHabits = activeUiItems.filter { it.habit.folderId == null || !validFolderIds.contains(it.habit.folderId) }
-
-                val visibleFolders = allFolders.filter { folder ->
-                    val contained = habitsByFolder[folder.id] ?: emptyList()
-                    contained.isNotEmpty()
-                }
-
-                val folderGroupItems = visibleFolders.map { folder ->
-                    val contained = habitsByFolder[folder.id] ?: emptyList()
-                    val pos = contained.firstOrNull()?.let { activeUiItems.indexOf(it) } ?: (10000 + folder.sortOrder)
-                    pos to (folder to contained)
-                }
-
-                val looseHabitItems = looseHabits.map { uiItem ->
-                    val pos = activeUiItems.indexOf(uiItem)
-                    pos to uiItem
-                }
-
-                val sortedDisplayItems = (folderGroupItems.map { it.first to (true to it.second) } +
-                        looseHabitItems.map { it.first to (false to it.second) })
-                    .sortedBy { it.first }
+                val displayItems = com.example.ui.screens.today.buildTodayDisplayItems(
+                    displayedHabits = activeUiItems,
+                    allFolders = visibleFolders,
+                    isToday = false,
+                    moveCompletedToBottom = moveCompletedToBottom
+                )
 
                 val items = mutableListOf<WidgetListItem>()
 
-                sortedDisplayItems.forEach { pair ->
-                    val isFolder = pair.second.first
-                    val payload = pair.second.second
-                    if (isFolder) {
-                        @Suppress("UNCHECKED_CAST")
-                        val folderPair = payload as Pair<HabitFolder, List<com.example.data.HabitUiItem>>
-                        val folder = folderPair.first
-                        val contained = folderPair.second
-                        val required = contained.filter { !it.isPaused && !it.isPeriodicBufferOptional }
-                        val total = required.size
-                        val completedCount = required.count {
-                            !it.isFailed && (it.isCompleted || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached)
-                        }
-                        val isAllCompleted = total > 0 && completedCount == total
-                        val isAllFailed = total > 0 && required.all { it.isFailed }
+                displayItems.forEach { displayItem ->
+                    when (displayItem) {
+                        is com.example.ui.screens.today.TodayDisplayItem.FolderGroup -> {
+                            val folder = displayItem.folder
+                            val contained = displayItem.containedHabits
+                            val required = contained.filter { !it.isPaused && !it.isPeriodicBufferOptional }
+                            val isAllCompleted = displayItem.totalCount > 0 && displayItem.completedCount == displayItem.totalCount
+                            val isAllFailed = displayItem.totalCount > 0 && required.all { it.isFailed }
 
-                        items.add(
-                            WidgetListItem.FolderHeader(
-                                folder = folder,
-                                totalCount = total,
-                                completedCount = completedCount,
-                                isAllCompleted = isAllCompleted,
-                                isAllFailed = isAllFailed
-                            )
-                        )
-
-                        if (!folder.isCollapsed) {
-                            contained.forEach { uiItem ->
-                                items.add(
-                                    WidgetListItem.HabitItem(
-                                        uiItem = uiItem,
-                                        isNested = true,
-                                        folderColor = folder.color
-                                    )
+                            val hasVisibleChildren = !folder.isCollapsed && contained.isNotEmpty()
+                            items.add(
+                                WidgetListItem.FolderHeader(
+                                    folder = folder,
+                                    totalCount = displayItem.totalCount,
+                                    completedCount = displayItem.completedCount,
+                                    isAllCompleted = isAllCompleted,
+                                    isAllFailed = isAllFailed,
+                                    hasVisibleChildren = hasVisibleChildren
                                 )
+                            )
+
+                            if (hasVisibleChildren) {
+                                contained.forEachIndexed { index, uiItem ->
+                                    items.add(
+                                        WidgetListItem.HabitItem(
+                                            uiItem = uiItem,
+                                            isNested = true,
+                                            isLastInFolder = (index == contained.lastIndex),
+                                            folderAllCompleted = isAllCompleted,
+                                            folderAllFailed = isAllFailed
+                                        )
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        val uiItem = payload as com.example.data.HabitUiItem
-                        items.add(WidgetListItem.HabitItem(uiItem = uiItem, isNested = false))
+                        is com.example.ui.screens.today.TodayDisplayItem.LooseHabit -> {
+                            items.add(WidgetListItem.HabitItem(uiItem = displayItem.uiItem, isNested = false))
+                        }
                     }
                 }
 
@@ -155,12 +149,17 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         if (position < 0 || position >= widgetItems.size) return null
 
         try {
-            val isDark = com.example.widget.WidgetThemeHelper.isWidgetInDarkMode(context)
-            val isEInk = com.example.widget.WidgetThemeHelper.isEInkMode(context)
+            val isDark = com.example.widget.WidgetThemeHelper.isWidgetInDarkMode(context, widgetId)
+            val isEInk = com.example.widget.WidgetThemeHelper.isEInkMode(context, widgetId)
+            val cardFraction = com.example.widget.WidgetBitmapUtils.resolveCardOpacityFraction(
+                widgetOpacity = currentWidgetOpacity,
+                isDark = isDark,
+                isEInk = isEInk
+            )
 
             return when (val item = widgetItems[position]) {
-                is WidgetListItem.FolderHeader -> renderFolderHeader(item, isDark, isEInk)
-                is WidgetListItem.HabitItem -> renderHabitItem(item.uiItem, item.isNested, item.folderColor, isDark, isEInk)
+                is WidgetListItem.FolderHeader -> renderFolderHeader(item, isDark, isEInk, cardFraction)
+                is WidgetListItem.HabitItem -> renderHabitItem(item, isDark, isEInk, cardFraction)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -168,56 +167,87 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         }
     }
 
-    private fun renderFolderHeader(item: WidgetListItem.FolderHeader, isDark: Boolean, isEInk: Boolean = false): RemoteViews {
+    private fun renderFolderHeader(
+        item: WidgetListItem.FolderHeader,
+        isDark: Boolean,
+        isEInk: Boolean = false,
+        cardFraction: Float = 1f
+    ): RemoteViews {
         val views = RemoteViews(context.packageName, if (isDark) R.layout.widget_folder_item else R.layout.widget_folder_item_light)
         val folder = item.folder
 
-        val folderColorInt = if (isEInk) 0xFF111115.toInt() else getColorInt(folder.color)
-        val iconResId = com.example.ui.HabitIconMapping.getIconDrawableId(folder.icon)
-        views.setImageViewResource(R.id.widget_folder_icon, iconResId)
-        views.setInt(R.id.widget_folder_icon, "setColorFilter", folderColorInt)
+        val folderColorInt = getColorInt(folder.color)
+        val folderBadgeBitmap = com.example.widget.WidgetBitmapUtils.drawFrequencyIconBadgeBitmap(
+            context = context,
+            iconName = folder.icon,
+            colorInt = folderColorInt,
+            isDark = isDark,
+            isEInk = isEInk
+        )
+        views.setImageViewBitmap(R.id.widget_folder_icon, folderBadgeBitmap)
+        views.setInt(R.id.widget_folder_icon, "setColorFilter", 0)
 
         views.setTextViewText(R.id.widget_folder_name, folder.name)
-        val widgetScale = com.example.data.WidgetPreferences.getWidgetScale(context)
-        views.setTextViewTextSize(R.id.widget_folder_name, android.util.TypedValue.COMPLEX_UNIT_SP, 14f * widgetScale)
-        views.setTextColor(R.id.widget_folder_name, if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFFE4E3EC.toInt() else 0xFF111115.toInt())
-
-        val fPadVDp = (6 * widgetScale).toInt().coerceAtLeast(4)
-        val fPadHDp = (10 * widgetScale).toInt().coerceAtLeast(8)
-        val fPadV = dpToPx(fPadVDp)
-        val fPadH = dpToPx(fPadHDp)
-        views.setViewPadding(R.id.widget_folder_layout, fPadH, fPadV, fPadH, fPadV)
-
-        val density = context.resources.displayMetrics.density
-        val contentWidthDp = try {
-            val mgr = AppWidgetManager.getInstance(context)
-            val opts = mgr.getAppWidgetOptions(widgetId)
-            val minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-            val maxW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-            val isPortrait = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-            val wDp = if (isPortrait) (if (minW > 0) minW else maxW) else (if (maxW > 0) maxW else minW)
-            if (wDp > 32) wDp - 24 else 280
-        } catch (_: Exception) { 280 }
-        val rawWidthPx = (contentWidthDp * density).toInt().coerceAtLeast(200)
-        val rawHeightPx = ((28 + 2 * fPadVDp) * density).toInt().coerceAtLeast(60)
-        val scaleDown = if (rawWidthPx > 960) 960f / rawWidthPx.toFloat() else 1f
-        val folderBgBitmap = com.example.widget.WidgetBitmapUtils.drawFolderCardBgBitmap(
-            folderColorInt = folderColorInt,
-            isDark = isDark,
-            isEInk = isEInk,
-            targetWidthPx = (rawWidthPx * scaleDown).toInt().coerceAtLeast(160),
-            targetHeightPx = (rawHeightPx * scaleDown).toInt().coerceAtLeast(48),
-            density = density * scaleDown
+        views.setTextViewTextSize(R.id.widget_folder_name, android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+        views.setTextColor(
+            R.id.widget_folder_name,
+            if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFFF1F5F9.toInt() else 0xFF0F172A.toInt()
         )
-        views.setImageViewBitmap(R.id.widget_folder_bg, folderBgBitmap)
+
+        views.setTextViewText(R.id.widget_folder_count, "${item.completedCount}/${item.totalCount}")
+        val countColor = when {
+            item.isAllCompleted && item.totalCount > 0 -> if (isEInk) 0xFF047857.toInt() else 0xFF10B981.toInt()
+            item.isAllFailed -> if (isEInk) 0xFFDC2626.toInt() else 0xFFEF4444.toInt()
+            isEInk -> 0xFF222226.toInt()
+            isDark -> 0xFF94A3B8.toInt()
+            else -> 0xFF64748B.toInt()
+        }
+        views.setTextColor(R.id.widget_folder_count, countColor)
+
+        val padH = dpToPx(10)
+        val padTop = dpToPx(8)
+        val padBottom = if (item.hasVisibleChildren) dpToPx(6) else dpToPx(8)
+        views.setViewPadding(R.id.widget_folder_outer, 0, 0, 0, if (item.hasVisibleChildren) 0 else dpToPx(7))
+        views.setViewPadding(R.id.widget_folder_layout, padH, padTop, padH, padBottom)
+
+        val folderBgRes = if (item.hasVisibleChildren) {
+            when {
+                isEInk && item.isAllCompleted && item.totalCount > 0 -> R.drawable.widget_folder_top_completed_bg_eink
+                isEInk && item.isAllFailed -> R.drawable.widget_folder_top_failed_bg_eink
+                isEInk -> R.drawable.widget_folder_top_normal_bg_eink
+                item.isAllCompleted && item.totalCount > 0 -> if (isDark) R.drawable.widget_folder_top_completed_bg else R.drawable.widget_folder_top_completed_bg_light
+                item.isAllFailed -> if (isDark) R.drawable.widget_folder_top_failed_bg else R.drawable.widget_folder_top_failed_bg_light
+                else -> if (isDark) R.drawable.widget_folder_top_normal_bg else R.drawable.widget_folder_top_normal_bg_light
+            }
+        } else {
+            when {
+                isEInk && item.isAllCompleted && item.totalCount > 0 -> R.drawable.widget_item_completed_bg_eink
+                isEInk && item.isAllFailed -> R.drawable.widget_item_failed_bg_eink
+                isEInk -> R.drawable.widget_item_normal_bg_eink
+                item.isAllCompleted && item.totalCount > 0 -> if (isDark) R.drawable.widget_item_completed_bg else R.drawable.widget_item_completed_bg_light
+                item.isAllFailed -> if (isDark) R.drawable.widget_item_failed_bg else R.drawable.widget_item_failed_bg_light
+                else -> if (isDark) R.drawable.widget_item_normal_bg else R.drawable.widget_item_normal_bg_light
+            }
+        }
+        val folderAlphaInt = when {
+            isEInk -> 255
+            item.hasVisibleChildren -> com.example.widget.WidgetBitmapUtils.resolveLayerListAlphaInt(cardFraction * 0.92f)
+            else -> (cardFraction * 255f).toInt().coerceIn(0, 255)
+        }
+        views.setImageViewResource(R.id.widget_folder_bg, folderBgRes)
+        views.setInt(R.id.widget_folder_bg, "setImageAlpha", folderAlphaInt)
 
         val chevronResId = if (folder.isCollapsed) R.drawable.ic_arrow_drop_down else R.drawable.ic_arrow_drop_up
         views.setImageViewResource(R.id.widget_folder_chevron, chevronResId)
-        views.setInt(R.id.widget_folder_chevron, "setColorFilter", if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFF9E9E9E.toInt() else 0xFF757575.toInt())
+        views.setInt(
+            R.id.widget_folder_chevron,
+            "setColorFilter",
+            if (isEInk) 0xFF111115.toInt() else if (isDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
+        )
 
         val checkResId = when {
-            item.isAllCompleted && item.totalCount > 0 -> if (isEInk) R.drawable.ic_widget_circle_checked_eink else R.drawable.ic_widget_circle_checked
-            item.isAllFailed -> if (isEInk) R.drawable.ic_widget_failed_cross_eink else R.drawable.ic_widget_failed_cross
+            item.isAllCompleted && item.totalCount > 0 -> R.drawable.ic_widget_circle_checked
+            item.isAllFailed -> R.drawable.ic_widget_failed_cross
             isEInk -> R.drawable.ic_widget_circle_unchecked_eink
             else -> R.drawable.ic_widget_circle_unchecked
         }
@@ -231,6 +261,7 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         }
         views.setOnClickFillInIntent(R.id.widget_folder_chevron, collapseIntent)
         views.setOnClickFillInIntent(R.id.widget_folder_name, collapseIntent)
+        views.setOnClickFillInIntent(R.id.widget_folder_count, collapseIntent)
         views.setOnClickFillInIntent(R.id.widget_folder_icon, collapseIntent)
         views.setOnClickFillInIntent(R.id.widget_folder_layout, collapseIntent)
 
@@ -245,56 +276,110 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
     }
 
     private fun renderHabitItem(
-        uiItem: HabitUiItem,
-        isNested: Boolean,
-        folderColor: String?,
+        item: WidgetListItem.HabitItem,
         isDark: Boolean,
-        isEInk: Boolean = false
+        isEInk: Boolean = false,
+        cardFraction: Float = 1f
     ): RemoteViews {
+        val uiItem = item.uiItem
         val habit = uiItem.habit
         val log = logsMap[habit.id]
         val views = RemoteViews(context.packageName, if (isDark) R.layout.widget_habit_item else R.layout.widget_habit_item_light)
 
-        val widgetScale = com.example.data.WidgetPreferences.getWidgetScale(context)
-        val padV = dpToPx((8 * widgetScale).toInt().coerceAtLeast(6))
-        val padH = dpToPx((10 * widgetScale).toInt().coerceAtLeast(8))
-        val padLeft = if (isNested) dpToPx((16 * widgetScale).toInt().coerceAtLeast(14)) else padH
+        val outerBottomGap = if (!item.isNested || item.isLastInFolder) dpToPx(7) else 0
+        views.setViewPadding(R.id.widget_habit_outer, 0, 0, 0, outerBottomGap)
 
-        if (isNested) {
-            views.setViewVisibility(R.id.widget_folder_indicator, android.view.View.VISIBLE)
-            val fColorInt = if (isEInk) 0xFF111115.toInt() else getColorInt(folderColor ?: "purple")
-            views.setInt(R.id.widget_folder_indicator, "setBackgroundColor", fColorInt)
+        val cardAlphaInt = if (isEInk) 255 else (cardFraction * 255f).toInt().coerceIn(0, 255)
+
+        if (item.isNested) {
+            val groupBgRes = if (item.isLastInFolder) {
+                when {
+                    isEInk && item.folderAllCompleted -> R.drawable.widget_folder_last_completed_bg_eink
+                    isEInk && item.folderAllFailed -> R.drawable.widget_folder_last_failed_bg_eink
+                    isEInk -> R.drawable.widget_folder_last_normal_bg_eink
+                    item.folderAllCompleted -> if (isDark) R.drawable.widget_folder_last_completed_bg else R.drawable.widget_folder_last_completed_bg_light
+                    item.folderAllFailed -> if (isDark) R.drawable.widget_folder_last_failed_bg else R.drawable.widget_folder_last_failed_bg_light
+                    else -> if (isDark) R.drawable.widget_folder_last_normal_bg else R.drawable.widget_folder_last_normal_bg_light
+                }
+            } else {
+                when {
+                    isEInk && item.folderAllCompleted -> R.drawable.widget_folder_mid_completed_bg_eink
+                    isEInk && item.folderAllFailed -> R.drawable.widget_folder_mid_failed_bg_eink
+                    isEInk -> R.drawable.widget_folder_mid_normal_bg_eink
+                    item.folderAllCompleted -> if (isDark) R.drawable.widget_folder_mid_completed_bg else R.drawable.widget_folder_mid_completed_bg_light
+                    item.folderAllFailed -> if (isDark) R.drawable.widget_folder_mid_failed_bg else R.drawable.widget_folder_mid_failed_bg_light
+                    else -> if (isDark) R.drawable.widget_folder_mid_normal_bg else R.drawable.widget_folder_mid_normal_bg_light
+                }
+            }
+            val shellAlphaInt = if (isEInk) 255 else com.example.widget.WidgetBitmapUtils.resolveLayerListAlphaInt(cardFraction * 0.88f)
+            views.setViewVisibility(R.id.widget_habit_group_bg, android.view.View.VISIBLE)
+            views.setImageViewResource(R.id.widget_habit_group_bg, groupBgRes)
+            views.setInt(R.id.widget_habit_group_bg, "setImageAlpha", shellAlphaInt)
+            views.setViewPadding(
+                R.id.widget_habit_card_box,
+                dpToPx(4),
+                0,
+                dpToPx(4),
+                if (item.isLastInFolder) dpToPx(5) else dpToPx(4)
+            )
+            views.setViewPadding(R.id.widget_habit_layout, dpToPx(8), dpToPx(7), dpToPx(8), dpToPx(7))
         } else {
-            views.setViewVisibility(R.id.widget_folder_indicator, android.view.View.GONE)
+            views.setViewVisibility(R.id.widget_habit_group_bg, android.view.View.GONE)
+            views.setImageViewResource(R.id.widget_habit_group_bg, 0)
+            views.setViewPadding(R.id.widget_habit_card_box, 0, 0, 0, 0)
+            views.setViewPadding(R.id.widget_habit_layout, dpToPx(10), dpToPx(8), dpToPx(10), dpToPx(8))
         }
-        views.setViewPadding(R.id.widget_habit_layout, padLeft, padV, padH, padV)
 
         val isPeriodicFrequency = com.example.data.PeriodicStreakCalculator.isPeriodicHabit(habit)
-        val isPeriodicTargetReached = uiItem.isWeeklyTargetReached || uiItem.isMonthlyTargetReached || uiItem.isYearlyTargetReached
-        val isTodayCompleted = log != null && com.example.data.isLogCompleted(habit, log)
+        val isPeriodicTargetReached = uiItem.isWeeklyTargetReached || uiItem.isMonthlyTargetReached || uiItem.isYearlyTargetReached || uiItem.isCustomTargetReached
+        val isTodayCompleted = uiItem.isCompleted
         val isPeriodicTargetOnly = isPeriodicFrequency && isPeriodicTargetReached && !isTodayCompleted && !uiItem.isRest
         val isPeriodicBufferOptional = uiItem.isPeriodicBufferOptional
 
-        val bgRes = when {
-            isEInk && (isTodayCompleted || uiItem.isRest) -> R.drawable.widget_item_completed_bg_eink
-            isEInk -> R.drawable.widget_item_normal_bg_eink
-            uiItem.isPaused -> if (isDark) R.drawable.widget_item_paused_bg else R.drawable.widget_item_paused_bg_light
-            isTodayCompleted -> if (isDark) R.drawable.widget_item_completed_bg else R.drawable.widget_item_completed_bg_light
-            uiItem.isRest -> if (isDark) R.drawable.widget_item_rest_bg else R.drawable.widget_item_rest_bg_light
-            uiItem.isFailed -> if (isDark) R.drawable.widget_item_failed_bg else R.drawable.widget_item_failed_bg_light
-            else -> if (isDark) R.drawable.widget_item_normal_bg else R.drawable.widget_item_normal_bg_light
+        val bgRes = if (item.isNested) {
+            when {
+                isEInk && uiItem.isPaused -> R.drawable.widget_nested_item_paused_bg_eink
+                isEInk && isTodayCompleted -> R.drawable.widget_nested_item_completed_bg_eink
+                isEInk && uiItem.isRest -> R.drawable.widget_nested_item_rest_bg_eink
+                isEInk && uiItem.isFailed -> R.drawable.widget_nested_item_failed_bg_eink
+                isEInk -> R.drawable.widget_nested_item_normal_bg_eink
+                uiItem.isPaused -> if (isDark) R.drawable.widget_nested_item_paused_bg else R.drawable.widget_nested_item_paused_bg_light
+                isTodayCompleted -> if (isDark) R.drawable.widget_nested_item_completed_bg else R.drawable.widget_nested_item_completed_bg_light
+                uiItem.isRest -> if (isDark) R.drawable.widget_nested_item_rest_bg else R.drawable.widget_nested_item_rest_bg_light
+                uiItem.isFailed -> if (isDark) R.drawable.widget_nested_item_failed_bg else R.drawable.widget_nested_item_failed_bg_light
+                else -> if (isDark) R.drawable.widget_nested_item_normal_bg else R.drawable.widget_nested_item_normal_bg_light
+            }
+        } else {
+            when {
+                isEInk && uiItem.isPaused -> R.drawable.widget_item_paused_bg_eink
+                isEInk && isTodayCompleted -> R.drawable.widget_item_completed_bg_eink
+                isEInk && uiItem.isRest -> R.drawable.widget_item_rest_bg_eink
+                isEInk && uiItem.isFailed -> R.drawable.widget_item_failed_bg_eink
+                isEInk -> R.drawable.widget_item_normal_bg_eink
+                uiItem.isPaused -> if (isDark) R.drawable.widget_item_paused_bg else R.drawable.widget_item_paused_bg_light
+                isTodayCompleted -> if (isDark) R.drawable.widget_item_completed_bg else R.drawable.widget_item_completed_bg_light
+                uiItem.isRest -> if (isDark) R.drawable.widget_item_rest_bg else R.drawable.widget_item_rest_bg_light
+                uiItem.isFailed -> if (isDark) R.drawable.widget_item_failed_bg else R.drawable.widget_item_failed_bg_light
+                else -> if (isDark) R.drawable.widget_item_normal_bg else R.drawable.widget_item_normal_bg_light
+            }
         }
-        views.setInt(R.id.widget_habit_layout, "setBackgroundResource", bgRes)
+        views.setImageViewResource(R.id.widget_habit_bg, bgRes)
+        views.setInt(R.id.widget_habit_bg, "setImageAlpha", cardAlphaInt)
 
-        val habitColorInt = when {
-            isEInk && uiItem.isPaused -> 0xFF71717A.toInt()
-            isEInk -> 0xFF111115.toInt()
-            uiItem.isPaused -> getColorInt("orange")
-            else -> getColorInt(habit.color)
+        val habitColorInt = if (uiItem.isPaused) {
+            getColorInt("orange")
+        } else {
+            getColorInt(habit.color)
         }
-        val iconResId = com.example.ui.HabitIconMapping.getIconDrawableId(habit.icon)
-        views.setImageViewResource(R.id.widget_habit_icon, iconResId)
-        views.setInt(R.id.widget_habit_icon, "setColorFilter", habitColorInt)
+        val habitBadgeBitmap = com.example.widget.WidgetBitmapUtils.drawFrequencyIconBadgeBitmap(
+            context = context,
+            iconName = habit.icon,
+            colorInt = habitColorInt,
+            isDark = isDark,
+            isEInk = isEInk
+        )
+        views.setImageViewBitmap(R.id.widget_habit_icon, habitBadgeBitmap)
+        views.setInt(R.id.widget_habit_icon, "setColorFilter", 0)
         views.setViewVisibility(R.id.widget_habit_icon, android.view.View.VISIBLE)
 
         val isNumerical = (habit.type == "NUMBER" || habit.type == "NUMERICAL" || (habit.targetValue > 1f && habit.type != "BINARY"))
@@ -306,8 +391,47 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         }
         val nameText = "${habit.name}$suffix"
         views.setTextViewText(R.id.widget_habit_name, nameText)
-        views.setTextViewTextSize(R.id.widget_habit_name, android.util.TypedValue.COMPLEX_UNIT_SP, 14f * widgetScale)
-        views.setTextColor(R.id.widget_habit_name, if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFFE4E3EC.toInt() else 0xFF111115.toInt())
+        views.setTextViewTextSize(R.id.widget_habit_name, android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+        views.setTextColor(
+            R.id.widget_habit_name,
+            if (isEInk) 0xFF000000.toInt() else if (isDark) 0xFFF1F5F9.toInt() else 0xFF0F172A.toInt()
+        )
+
+        val subtitleParts = mutableListOf<String>()
+        if (isNumerical) {
+            val currentVal = if (uiItem.isFailed && !habit.isNegative) {
+                0f
+            } else {
+                (log?.value?.takeIf { it > 0f } ?: 0f) + uiItem.carriedProgressOffset
+            }
+            val effectiveTarget = if (log?.isMinimalViable == true && habit.minimalViableValue != null) {
+                habit.minimalViableValue
+            } else {
+                habit.targetValue
+            }
+            val unitSuffix = if (habit.unit.isNotBlank()) " ${habit.unit.trim()}" else ""
+            subtitleParts.add("${formatCompactWidgetNumber(currentVal)} / ${formatCompactWidgetNumber(effectiveTarget)}$unitSuffix")
+        }
+        val subtitleText = subtitleParts.joinToString(" · ")
+        if (subtitleText.isNotEmpty()) {
+            views.setViewVisibility(R.id.widget_habit_subtitle, android.view.View.VISIBLE)
+            views.setTextViewText(R.id.widget_habit_subtitle, subtitleText)
+            val subtitleColor = when {
+                isEInk && (isTodayCompleted || uiItem.isRest) -> 0xFF047857.toInt()
+                isEInk && uiItem.isFailed -> 0xFFDC2626.toInt()
+                isEInk && uiItem.isPaused -> 0xFFD97706.toInt()
+                isEInk -> 0xFF222226.toInt()
+                isDark && (isTodayCompleted || uiItem.isRest) -> 0xFF6EE7B7.toInt()
+                isDark && uiItem.isFailed -> 0xFFFCA5A5.toInt()
+                isDark -> 0xFF94A3B8.toInt()
+                isTodayCompleted || uiItem.isRest -> 0xFF047857.toInt()
+                uiItem.isFailed -> 0xFFDC2626.toInt()
+                else -> 0xFF64748B.toInt()
+            }
+            views.setTextColor(R.id.widget_habit_subtitle, subtitleColor)
+        } else {
+            views.setViewVisibility(R.id.widget_habit_subtitle, android.view.View.GONE)
+        }
 
         val optionalIcon = when {
             isEInk && isNumerical -> R.drawable.ic_widget_circle_plus_optional_eink
@@ -317,15 +441,11 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
         }
 
         val checkIcon = when {
-            uiItem.isPaused -> if (isEInk) R.drawable.ic_widget_circle_paused_eink else R.drawable.ic_widget_circle_paused
-            uiItem.isFailed -> if (isEInk) R.drawable.ic_widget_failed_cross_eink else R.drawable.ic_widget_failed_cross
-            uiItem.isRest -> if (isEInk) R.drawable.ic_widget_circle_rest_eink else R.drawable.ic_widget_circle_rest
-            isTodayCompleted -> if (isEInk) R.drawable.ic_widget_circle_checked_eink else R.drawable.ic_widget_circle_checked
-            isPeriodicTargetOnly -> if (isNumerical) {
-                if (isEInk) R.drawable.ic_widget_circle_plus_checked_eink else R.drawable.ic_widget_circle_plus_checked
-            } else {
-                if (isEInk) R.drawable.ic_widget_circle_weekly_done_eink else R.drawable.ic_widget_circle_weekly_done
-            }
+            uiItem.isPaused -> R.drawable.ic_widget_circle_paused
+            uiItem.isFailed -> R.drawable.ic_widget_failed_cross
+            uiItem.isRest -> R.drawable.ic_widget_circle_rest
+            isTodayCompleted -> R.drawable.ic_widget_circle_checked
+            isPeriodicTargetOnly -> if (isNumerical) R.drawable.ic_widget_circle_plus_checked else R.drawable.ic_widget_circle_weekly_done
             isPeriodicBufferOptional -> optionalIcon
             isNumerical -> if (isEInk) R.drawable.ic_widget_circle_plus_eink else R.drawable.ic_widget_circle_plus
             else -> if (isEInk) R.drawable.ic_widget_circle_unchecked_eink else R.drawable.ic_widget_circle_unchecked
@@ -361,10 +481,19 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
 
         views.setOnClickFillInIntent(R.id.widget_habit_icon, openAppIntent)
         views.setOnClickFillInIntent(R.id.widget_habit_name, openAppIntent)
+        views.setOnClickFillInIntent(R.id.widget_habit_subtitle, openAppIntent)
         views.setOnClickFillInIntent(R.id.widget_habit_layout, openAppIntent)
-        views.setOnClickFillInIntent(R.id.widget_folder_indicator, openAppIntent)
 
         return views
+    }
+
+    private fun formatCompactWidgetNumber(value: Float): String {
+        val rounded = value.toLong()
+        return if (kotlin.math.abs(value - rounded.toFloat()) < 0.01f) {
+            rounded.toString()
+        } else {
+            String.format(Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')
+        }
     }
 
     private fun dpToPx(dp: Int): Int {
@@ -373,17 +502,11 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
 
     override fun getLoadingView(): RemoteViews? = null
 
-    override fun getViewTypeCount(): Int = 2
+    override fun getViewTypeCount(): Int = 4
 
-    override fun getItemId(position: Int): Long {
-        if (position < 0 || position >= widgetItems.size) return position.toLong()
-        return when (val item = widgetItems[position]) {
-            is WidgetListItem.FolderHeader -> -(item.folder.id.toLong() + 100000L)
-            is WidgetListItem.HabitItem -> item.uiItem.habit.id.toLong()
-        }
-    }
+    override fun getItemId(position: Int): Long = position.toLong()
 
-    override fun hasStableIds(): Boolean = true
+    override fun hasStableIds(): Boolean = false
 
     private fun getColorInt(colorName: String): Int {
         return com.example.widget.WidgetBitmapUtils.getColorInt(colorName)

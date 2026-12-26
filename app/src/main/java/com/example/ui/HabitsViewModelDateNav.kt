@@ -27,16 +27,14 @@ fun HabitsViewModel.navigateCalendarMonth(offsetDelta: Int) {
 fun HabitsViewModel.selectDate(date: String) {
     val todayStr = com.example.data.EffectiveDateHelper.todayString(getApplication())
     if (date > todayStr) return
-    val minDate = getMinDateStr()
-    if (date < minDate) return
+    if (date < "2000-01-01") return
     _selectedDate.value = date
 }
 
 fun HabitsViewModel.selectDateAndSyncWeek(dateStr: String) {
     val todayStr = com.example.data.EffectiveDateHelper.todayString(getApplication())
     if (dateStr > todayStr) return
-    val minDate = getMinDateStr()
-    if (dateStr < minDate) return
+    if (dateStr < "2000-01-01") return
     _selectedDate.value = dateStr
     val sdfDb = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     try {

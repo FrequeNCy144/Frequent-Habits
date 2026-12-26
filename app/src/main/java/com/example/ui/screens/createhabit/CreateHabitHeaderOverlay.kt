@@ -13,11 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.tr
 import com.example.ui.components.ModernBackButton
 import com.example.ui.theme.*
@@ -31,10 +35,15 @@ fun CreateHabitHeaderOverlay(
     accentColor: Color = PrimaryViolet,
     onSaveClick: (() -> Unit)? = null,
     customTitle: String? = null,
+    topSafePadding: Dp = 0.dp,
     stepperContent: (@Composable () -> Unit)? = null
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else accentColor
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val saveBg = effectiveAccent
+    val saveBorder = if (isEInk) lerp(effectiveAccent, Color.Black, 0.35f) else lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    val saveContent = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
     val titleText = customTitle ?: if (isEditing) {
         tr(
             language,
@@ -59,22 +68,25 @@ fun CreateHabitHeaderOverlay(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .background(AppBg)
+                .background(if (isEInk) palette.canvasBg else Color.Transparent)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, top = 28.dp, end = 16.dp, bottom = 10.dp),
+                    .padding(start = 16.dp, top = topSafePadding + 14.dp, end = 16.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ModernBackButton(
                     onClick = onDismiss,
-                    testTag = "create_back_button"
+                    testTag = "create_back_button",
+                    accentColor = accentColor
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = titleText,
-                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 20.sp,
+                    letterSpacing = (-0.3).sp,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Start,
@@ -87,18 +99,18 @@ fun CreateHabitHeaderOverlay(
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         onClick = onSaveClick,
-                        shape = CircleShape,
-                        color = if (isEInk) Color(0xFF111115) else accentColor.copy(alpha = 0.16f),
-                        border = BorderStroke(1.5.dp, effectiveAccent),
+                        shape = FrequencyShapes.ControlShape,
+                        color = saveBg,
+                        border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, saveBorder),
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .testTag("header_save_habit_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = tr(language, "Speichern", "შენახვა", "保存", "Save", "Enregistrer"),
-                                tint = if (isEInk) Color.White else accentColor,
+                                tint = saveContent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -109,7 +121,7 @@ fun CreateHabitHeaderOverlay(
             stepperContent()
 
             HorizontalDivider(
-                color = if (isEInk) Color(0xFF111115) else AppBorder.copy(alpha = 0.6f),
+                color = if (isEInk) Color(0xFF111115) else palette.borderSubtle,
                 thickness = 1.dp
             )
         }
@@ -122,10 +134,10 @@ fun CreateHabitHeaderOverlay(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            AppBg,
-                            AppBg,
-                            AppBg.copy(alpha = 0.9f),
-                            AppBg.copy(alpha = 0.5f),
+                            palette.canvasBg,
+                            palette.canvasBg,
+                            palette.canvasBg.copy(alpha = 0.9f),
+                            palette.canvasBg.copy(alpha = 0.5f),
                             Color.Transparent
                         )
                     )
@@ -139,11 +151,13 @@ fun CreateHabitHeaderOverlay(
             ) {
                 ModernBackButton(
                     onClick = onDismiss,
-                    testTag = "create_back_button"
+                    testTag = "create_back_button",
+                    accentColor = accentColor
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
                     text = titleText,
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.displayMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
@@ -155,9 +169,9 @@ fun CreateHabitHeaderOverlay(
                 if (onSaveClick != null) {
                     Surface(
                         onClick = onSaveClick,
-                        shape = CircleShape,
-                        color = if (isEInk) Color(0xFF111115) else accentColor.copy(alpha = 0.2f),
-                        border = BorderStroke(1.5.dp, effectiveAccent),
+                        shape = FrequencyShapes.ControlShape,
+                        color = saveBg,
+                        border = BorderStroke(if (isEInk) 1.5.dp else 1.dp, saveBorder),
                         modifier = Modifier
                             .size(42.dp)
                             .testTag("header_save_habit_button")
@@ -166,8 +180,8 @@ fun CreateHabitHeaderOverlay(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = tr(language, "Speichern", "შენახვა", "保存", "Save", "Enregistrer"),
-                                tint = if (isEInk) Color.White else accentColor,
-                                modifier = Modifier.size(24.dp)
+                                tint = saveContent,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }

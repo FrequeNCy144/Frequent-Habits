@@ -2,11 +2,8 @@ package com.example.ui.screens.settings
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -21,7 +18,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tr
-import com.example.ui.dialogs.animatedGlowingBorder
 import com.example.ui.theme.*
 import com.frequent.habits.BuildConfig
 
@@ -32,17 +28,29 @@ fun SupportFeedbackCard(
     uriHandler: UriHandler,
     accentColor: Color = PrimaryViolet
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val borderStroke = BorderStroke(if (isEInk) 1.5.dp else 1.dp, palette.border)
+    val outlinedColors = ButtonDefaults.outlinedButtonColors(
+        containerColor = palette.elevatedBg,
+        contentColor = TextPrimary
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .animatedGlowingBorder(
-                glowColor = accentColor,
-                cornerRadius = 20.dp,
-                borderWidth = 2.dp,
-                baseColor = accentColor
+            .frequencyGlowingBorder(
+                glowColor = if (isEInk) Color.Black else accentColor,
+                cornerRadius = FrequencyShapes.HeroCardRadius,
+                borderWidth = if (isEInk) 1.5.dp else 1.75.dp,
+                isDark = palette.isDark
+            )
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape,
+                borderColor = Color.Transparent,
+                borderWidth = 0.dp
             )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -59,72 +67,56 @@ fun SupportFeedbackCard(
                 )
                 Text(
                     text = tr(language, "Projekt & Feedback", "Project & Feedback"),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = tr(language, "Frequent Habits ist zu 100% werbefrei, open-source und offline-first. Unterstütze das Projekt gerne oder gib uns Feedback!", "Frequent Habits is 100% ad-free, open-source and offline-first. Support the project or give us feedback!"),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = palette.mutedMeta,
                 lineHeight = 20.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Grid of Action Buttons
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Row 1: GitHub & Feedback / Issues
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "GitHub Repo", "GitHub რეპო", "开源代码", "GitHub Repo"),
                         onClick = { uriHandler.openUri("https://github.com/FrequeNCy144/Frequent-Habits") },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        border = BorderStroke(1.dp, AppBorder),
-                        shape = RoundedCornerShape(12.dp),
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.Code,
+                        iconTint = palette.accentLuminous,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Code, contentDescription = "GitHub", modifier = Modifier.size(18.dp), tint = HabitPurple)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "GitHub Repo", "GitHub რეპო", "开源代码", "GitHub Repo"),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
 
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "Feedback & Issues", "უკუკავშირი", "反馈与 Issue", "Feedback & Issues"),
                         onClick = { uriHandler.openUri("https://github.com/FrequeNCy144/Frequent-Habits/issues/new/choose") },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        border = BorderStroke(1.dp, AppBorder),
-                        shape = RoundedCornerShape(12.dp),
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.BugReport,
+                        iconTint = ErrorRed,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.BugReport, contentDescription = "Feedback", modifier = Modifier.size(18.dp), tint = ErrorRed)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "Feedback & Issues", "უკუკავშირი", "反馈与 Issue", "Feedback & Issues"),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
                 }
 
-                // Row 3: Share & Website
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "App teilen", "გაზიარება", "分享应用", "Share App"),
                         onClick = {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -136,39 +128,22 @@ fun SupportFeedbackCard(
                             }
                             context.startActivity(Intent.createChooser(shareIntent, tr(language, "Teilen mit...", "Share with...")))
                         },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        border = BorderStroke(1.dp, AppBorder),
-                        shape = RoundedCornerShape(12.dp),
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.Share,
+                        iconTint = if (isEInk) Color(0xFF047857) else SuccessGreen,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(18.dp), tint = SuccessGreen)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "App teilen", "გაზიარება", "分享应用", "Share App"),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
 
-                    OutlinedButton(
+                    FrequencySecondaryButton(
+                        text = tr(language, "Website", "ვებსაიტი", "官网", "Website"),
                         onClick = { uriHandler.openUri("https://www.frequency-apps.com/") },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        border = BorderStroke(1.dp, AppBorder),
-                        shape = RoundedCornerShape(12.dp),
+                        accentColor = accentColor,
+                        iconVector = Icons.Default.Language,
+                        iconTint = if (isEInk) Color(0xFFD97706) else HabitOrange,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Language, contentDescription = "Website", modifier = Modifier.size(18.dp), tint = HabitOrange)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr(language, "Website", "ვებსაიტი", "官网", "Website"),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -176,57 +151,27 @@ fun SupportFeedbackCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                FrequencyPrimaryButton(
+                    text = "Ko-fi",
                     onClick = { uriHandler.openUri("https://ko-fi.com/frequency_144") },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFF5E5B)
-                    ),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Ko-fi",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Favorite,
+                    containerColor = Color(0xFFFF5E5B),
+                    contentColor = Color.White,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1f)
+                )
 
-                Button(
+                FrequencyPrimaryButton(
+                    text = "Liberapay",
                     onClick = { uriHandler.openUri("https://liberapay.com/FrequeNCy144") },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF6C915)
-                    ),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = null,
-                        tint = Color(0xFF1A1A1A),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Liberapay",
-                        color = Color(0xFF1A1A1A),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1
-                    )
-                }
+                    accentColor = accentColor,
+                    iconVector = Icons.Default.Favorite,
+                    containerColor = Color(0xFFF6C915),
+                    contentColor = Color(0xFF1A1A1A),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1f)
+                )
             }
             Spacer(modifier = Modifier.height(14.dp))
             Row(
@@ -236,8 +181,9 @@ fun SupportFeedbackCard(
             ) {
                 Text(
                     text = "Frequent Habits v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary.copy(alpha = 0.6f),
+                    color = palette.mutedMeta.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center
                 )
             }

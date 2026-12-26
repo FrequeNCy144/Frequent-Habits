@@ -189,5 +189,54 @@ class HabitScheduleExceptionTest {
         assertEquals(1, itemsWed.size)
         assertTrue(itemsWed.first().isBonusDay)
         assertFalse(itemsWed.first().isSwappedDay)
+        assertFalse(itemsWed.first().isSwappedOutDay)
+    }
+
+    @Test
+    fun swapException_emitsSwappedOutUiItemOnReplacedDay_withoutAffectingProgress() {
+        val week1Mon = EffectiveDateHelper.today()
+            .minusWeeks(2)
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val week2Wed = week1Mon.plusDays(9)
+        val week2Thu = week1Mon.plusDays(10)
+        val startMs = millisFor(week1Mon)
+
+        val baseHabit = Habit(
+            id = 3,
+            name = "Yoga",
+            frequency = "SPECIFIC",
+            specificDays = "2,4",
+            startDate = startMs,
+            createdAt = startMs
+        )
+        val swappedHabit = HabitScheduleExceptionHelper.withAddedSwap(
+            habit = baseHabit,
+            activeDate = week2Wed.toString(),
+            replacedDate = week2Thu.toString()
+        )
+
+        val itemsOnWed = HabitUiEngine.calculateActiveHabitUiItems(listOf(swappedHabit), emptyList(), week2Wed.toString())
+        assertEquals(1, itemsOnWed.size)
+        assertTrue(itemsOnWed.first().isSwappedDay)
+        assertFalse(itemsOnWed.first().isSwappedOutDay)
+        assertEquals(week2Thu.toString(), itemsOnWed.first().swapReplacedDate)
+
+        val itemsOnThu = HabitUiEngine.calculateActiveHabitUiItems(listOf(swappedHabit), emptyList(), week2Thu.toString())
+        assertEquals(1, itemsOnThu.size)
+        assertTrue(itemsOnThu.first().isSwappedOutDay)
+        assertFalse(itemsOnThu.first().isSwappedDay)
+        assertFalse(itemsOnThu.first().isFailed)
+        assertFalse(itemsOnThu.first().isCompleted)
+        assertFalse(itemsOnThu.first().isPaused)
+        assertFalse(itemsOnThu.first().isPendingHighlight)
+        assertEquals(week2Wed.toString(), itemsOnThu.first().swappedToDate)
+
+        // Swapped-out day should NOT count toward Today's progress denominator
+        val progressOnThu = HabitUiEngine.calculateTodayProgress(
+            habits = listOf(swappedHabit),
+            logs = emptyList(),
+            date = week2Thu.toString()
+        )
+        assertEquals(0 to 0, progressOnThu)
     }
 }

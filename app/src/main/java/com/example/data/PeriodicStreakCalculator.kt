@@ -16,21 +16,47 @@ object PeriodicStreakCalculator {
         targetDateStr: String?,
         completedDates: Set<String>,
         failedDates: Set<String>,
-        pausedDates: Set<String>
+        pausedDates: Set<String>,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
     ): Pair<Int, Int>? {
-        if (habit.frequency != "TIMES_WEEKLY" && habit.frequency != "TIMES_MONTHLY" && habit.frequency != "TIMES_YEARLY") {
+        val detailed = calculatePeriodicStreakDetailed(
+            habit = habit,
+            logs = logs,
+            validStartMillis = validStartMillis,
+            targetDateStr = targetDateStr,
+            completedDates = completedDates,
+            failedDates = failedDates,
+            pausedDates = pausedDates,
+            pendingWindowDays = pendingWindowDays
+        ) ?: return null
+        return detailed.currentStreak to detailed.longestStreak
+    }
+
+    fun calculatePeriodicStreakDetailed(
+        habit: Habit,
+        logs: List<HabitLog>,
+        validStartMillis: Long,
+        targetDateStr: String?,
+        completedDates: Set<String>,
+        failedDates: Set<String>,
+        pausedDates: Set<String>,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
+    ): HabitStreakResult? {
+        if (!habit.isPeriodicFrequency()) {
             return null
         }
 
         val defaultTarget = when (habit.frequency) {
             "TIMES_WEEKLY" -> 3
             "TIMES_MONTHLY" -> 15
+            HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> 5
             else -> 50
         }
         val targetTimes = habit.getPeriodicTargetCount(defaultTarget)
         val today = if (targetDateStr != null) {
             try { LocalDate.parse(targetDateStr) } catch (e: Exception) { EffectiveDateHelper.today() }
         } else EffectiveDateHelper.today()
+        val todayStr = today.toString()
 
         val habitStartDate = try {
             Instant.ofEpochMilli(validStartMillis).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -38,7 +64,7 @@ object PeriodicStreakCalculator {
             today
         }
 
-        if (habitStartDate.isAfter(today)) return 0 to 0
+        if (habitStartDate.isAfter(today)) return HabitStreakResult(0, 0, false)
 
         val isCalendar = habit.isCalendarPeriodicMode()
         val habitLogs = logs.filter { it.habitId == habit.id }
@@ -52,7 +78,8 @@ object PeriodicStreakCalculator {
                 targetTimes = targetTimes,
                 completedDates = completedDates,
                 failedDates = failedDates,
-                pausedDates = pausedDates
+                pausedDates = pausedDates,
+                pendingWindowDays = pendingWindowDays
             )
         }
 
@@ -60,6 +87,8 @@ object PeriodicStreakCalculator {
         var tempStreak = 0
         var currDate = habitStartDate
         val daysSuccessMap = mutableMapOf<LocalDate, Boolean>()
+        val daysPendingMap = mutableMapOf<LocalDate, Boolean>()
+        var hasPendingPastDays = false
 
         while (!currDate.isAfter(today)) {
             val currStr = currDate.toString()
@@ -68,13 +97,12 @@ object PeriodicStreakCalculator {
                 continue
             }
 
-            val startOfWindow = when (habit.frequency) {
-                "TIMES_WEEKLY" -> currDate.minusDays(6)
-                "TIMES_MONTHLY" -> currDate.minusDays(29)
-                else -> currDate.minusDays(364)
-            }
+            val windowDays = habit.getApproxPeriodicWindowDays().toLong().coerceAtLeast(1L)
+            val startOfWindow = currDate.minusDays(windowDays - 1L)
             val effectiveStart = if (startOfWindow.isBefore(habitStartDate)) habitStartDate else startOfWindow
 
+            val isSuccess: Boolean
+            val hasExplicitFailInDay: Boolean
             if (habit.type == "NUMBER" && habit.isAggregateSum) {
                 val startStr = effectiveStart.toString()
                 val endStr = currStr
@@ -83,17 +111,15 @@ object PeriodicStreakCalculator {
                 }
                 val effectiveNumericTarget = habit.targetValue
                 val windowSum = habitLogsInWindow.filter { !it.isPaused && it.value > 0f }.sumOf { it.value.toDouble() }.toFloat()
-                val isSuccess = if (habit.isNegative) {
+                val hasExplicitFail = habitLogsInWindow.any { !it.isPaused && it.value == -1f }
+                hasExplicitFailInDay = failedDates.contains(currStr) || (habit.isNegative && (hasExplicitFail || windowSum > effectiveNumericTarget))
+                isSuccess = if (habit.isNegative) {
                     val hasAnyCheckIn = habitLogsInWindow.any { !it.isPaused && (it.value > 0f || it.value == -2f) }
-                    val hasExplicitFail = habitLogsInWindow.any { !it.isPaused && it.value == -1f }
                     hasAnyCheckIn && !hasExplicitFail && windowSum <= effectiveNumericTarget
                 } else {
                     windowSum >= effectiveNumericTarget
                 }
-                daysSuccessMap[currDate] = isSuccess
             } else {
-                val effectiveTarget = targetTimes
-
                 var completedInWindow = 0
                 var pausedInWindow = 0
                 var dDate = effectiveStart
@@ -106,30 +132,50 @@ object PeriodicStreakCalculator {
                     }
                     dDate = dDate.plusDays(1)
                 }
-                val adjustedTarget = (effectiveTarget - pausedInWindow).coerceAtLeast(1)
-                val isSuccess = completedInWindow >= adjustedTarget
-                daysSuccessMap[currDate] = isSuccess
+                val adjustedTarget = (targetTimes - pausedInWindow).coerceAtLeast(1)
+                isSuccess = completedInWindow >= adjustedTarget
+                hasExplicitFailInDay = failedDates.contains(currStr)
             }
 
-            if (daysSuccessMap[currDate] == true) {
+            daysSuccessMap[currDate] = isSuccess
+            val inPendingWindow = isHabitDateInPendingWindow(habit, currStr, todayStr, pendingWindowDays)
+            val isPendingDay = !isSuccess && !hasExplicitFailInDay && inPendingWindow
+            daysPendingMap[currDate] = isPendingDay
+            if (isPendingDay &&
+                currDate.isBefore(today) &&
+                !completedDates.contains(currStr) &&
+                isHabitActiveOnDate(habit, currStr, habitLogs, todayStr) &&
+                !isPeriodicBufferDay(habit, currStr, habitLogs, todayStr)
+            ) {
+                val isCatchUpDay = if (habit.type == "NUMBER" && habit.isAggregateSum && !habit.isNegative) {
+                    val dayLog = habitLogs.firstOrNull { it.date == currStr }
+                    evaluatePositiveAggregatePeriodStatus(
+                        habit = habit,
+                        log = dayLog,
+                        dateStr = currStr,
+                        todayStr = todayStr,
+                        logs = habitLogs,
+                        pendingWindowDays = pendingWindowDays
+                    ) == "PENDING"
+                } else {
+                    true
+                }
+                if (isCatchUpDay) {
+                    hasPendingPastDays = true
+                }
+            }
+
+            if (isSuccess) {
                 tempStreak++
                 if (tempStreak > longestStreak) longestStreak = tempStreak
-            } else {
-                if (currDate != today) {
-                    tempStreak = 0
-                }
+            } else if (!isPendingDay) {
+                tempStreak = 0
             }
             currDate = currDate.plusDays(1)
         }
 
         var currentStreak = 0
         var checkDate = today
-        if (pausedDates.contains(today.toString()) || daysSuccessMap[today] != true) {
-            checkDate = today.minusDays(1)
-            while (!checkDate.isBefore(habitStartDate) && pausedDates.contains(checkDate.toString())) {
-                checkDate = checkDate.minusDays(1)
-            }
-        }
         while (!checkDate.isBefore(habitStartDate)) {
             val checkStr = checkDate.toString()
             if (pausedDates.contains(checkStr)) {
@@ -139,12 +185,14 @@ object PeriodicStreakCalculator {
             if (daysSuccessMap[checkDate] == true) {
                 currentStreak++
                 checkDate = checkDate.minusDays(1)
+            } else if (daysPendingMap[checkDate] == true) {
+                checkDate = checkDate.minusDays(1)
             } else {
                 break
             }
         }
 
-        return currentStreak to longestStreak
+        return HabitStreakResult(currentStreak, longestStreak, hasPendingPastDays)
     }
 
     private fun calculateCalendarPeriodicStreak(
@@ -155,24 +203,28 @@ object PeriodicStreakCalculator {
         targetTimes: Int,
         completedDates: Set<String>,
         failedDates: Set<String>,
-        pausedDates: Set<String>
-    ): Pair<Int, Int> {
+        pausedDates: Set<String>,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
+    ): HabitStreakResult {
         var tempStreak = 0
         var longestStreak = 0
+        var hasPendingPastDays = false
         var periodCursor = habitStartDate
+        val todayStr = today.toString()
 
         while (!periodCursor.isAfter(today)) {
-            val (periodStart, periodEnd) = when (habit.frequency) {
-                "TIMES_WEEKLY" -> periodCursor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) to
-                    periodCursor.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
-                "TIMES_MONTHLY" -> periodCursor.withDayOfMonth(1) to
-                    periodCursor.withDayOfMonth(periodCursor.lengthOfMonth())
-                else -> periodCursor.withDayOfYear(1) to
-                    periodCursor.withMonth(12).withDayOfMonth(31)
-            }
-            val effectiveStart = if (periodStart.isBefore(habitStartDate)) habitStartDate else periodStart
-            val effectiveEnd = if (periodEnd.isAfter(today)) today else periodEnd
+            val win = habit.resolvePeriodicWindow(
+                curDate = periodCursor,
+                habitStartDate = habitStartDate,
+                isCalendar = true,
+                todayDate = today
+            )
+            val periodStart = win.windowStart
+            val periodEnd = win.periodEnd
+            val effectiveStart = win.windowStart
+            val effectiveEnd = win.windowEnd
             val isFinished = periodEnd.isBefore(today)
+            val periodEndStillPending = isFinished && isHabitDateInPendingWindow(habit, periodEnd.toString(), todayStr, pendingWindowDays)
 
             var unpausedDays = 0
             var pausedInPeriod = 0
@@ -206,8 +258,26 @@ object PeriodicStreakCalculator {
                     if (succeeded) {
                         tempStreak += unpausedDays
                         if (tempStreak > longestStreak) longestStreak = tempStreak
-                    } else if (isFinished || (habit.isNegative && (hasExplicitFail || windowSum > habit.targetValue))) {
+                    } else if (habit.isNegative && (hasExplicitFail || windowSum > habit.targetValue)) {
                         tempStreak = 0
+                    } else if (isFinished) {
+                        val hasCatchUpDayInWindow = periodEndStillPending && hasCatchUpDayInCalendarPeriod(
+                            habit = habit,
+                            habitLogs = habitLogs,
+                            effectiveStart = effectiveStart,
+                            effectiveEnd = effectiveEnd,
+                            today = today,
+                            todayStr = todayStr,
+                            pausedDates = pausedDates,
+                            completedDates = completedDates,
+                            failedDates = failedDates,
+                            pendingWindowDays = pendingWindowDays
+                        )
+                        if (hasCatchUpDayInWindow) {
+                            hasPendingPastDays = true
+                        } else {
+                            tempStreak = 0
+                        }
                     }
                 } else {
                     val adjustedTarget = (targetTimes - pausedInPeriod).coerceAtLeast(1)
@@ -216,17 +286,48 @@ object PeriodicStreakCalculator {
                         tempStreak += unpausedDays
                         if (tempStreak > longestStreak) longestStreak = tempStreak
                     } else if (isFinished) {
-                        tempStreak = 0
+                        val hasCatchUpDayInWindow = periodEndStillPending && hasCatchUpDayInCalendarPeriod(
+                            habit = habit,
+                            habitLogs = habitLogs,
+                            effectiveStart = effectiveStart,
+                            effectiveEnd = effectiveEnd,
+                            today = today,
+                            todayStr = todayStr,
+                            pausedDates = pausedDates,
+                            completedDates = completedDates,
+                            failedDates = failedDates,
+                            pendingWindowDays = pendingWindowDays
+                        )
+                        if (hasCatchUpDayInWindow) {
+                            hasPendingPastDays = true
+                        } else {
+                            tempStreak = 0
+                        }
                     } else {
                         val missing = (adjustedTarget - completedInPeriod).coerceAtLeast(0)
                         val remainingAfterToday = ChronoUnit.DAYS.between(today, periodEnd).toInt().coerceAtLeast(0)
-                        val todayStr = today.toString()
                         val canStillCompleteToday = !pausedDates.contains(todayStr) &&
                             !completedDates.contains(todayStr) &&
                             !failedDates.contains(todayStr)
                         val possibleRemaining = remainingAfterToday + (if (canStillCompleteToday) 1 else 0)
                         if (possibleRemaining < missing) {
-                            tempStreak = 0
+                            val hasCatchUpDayInWindow = hasCatchUpDayInCalendarPeriod(
+                                habit = habit,
+                                habitLogs = habitLogs,
+                                effectiveStart = effectiveStart,
+                                effectiveEnd = effectiveEnd,
+                                today = today,
+                                todayStr = todayStr,
+                                pausedDates = pausedDates,
+                                completedDates = completedDates,
+                                failedDates = failedDates,
+                                pendingWindowDays = pendingWindowDays
+                            )
+                            if (hasCatchUpDayInWindow) {
+                                hasPendingPastDays = true
+                            } else {
+                                tempStreak = 0
+                            }
                         }
                     }
                 }
@@ -235,17 +336,63 @@ object PeriodicStreakCalculator {
             periodCursor = periodEnd.plusDays(1)
         }
 
-        return tempStreak to longestStreak
+        return HabitStreakResult(tempStreak, longestStreak, hasPendingPastDays)
     }
 
-    fun isPeriodicTargetSatisfied(habit: Habit, dateStr: String, logs: List<HabitLog>): Boolean {
-        if (habit.frequency != "TIMES_WEEKLY" && habit.frequency != "TIMES_MONTHLY" && habit.frequency != "TIMES_YEARLY") {
+    private fun hasCatchUpDayInCalendarPeriod(
+        habit: Habit,
+        habitLogs: List<HabitLog>,
+        effectiveStart: LocalDate,
+        effectiveEnd: LocalDate,
+        today: LocalDate,
+        todayStr: String,
+        pausedDates: Set<String>,
+        completedDates: Set<String>,
+        failedDates: Set<String>,
+        pendingWindowDays: Int
+    ): Boolean {
+        val span = ChronoUnit.DAYS.between(effectiveStart, effectiveEnd)
+        if (span < 0) return false
+        return (0L..span).any { off ->
+            val chkDate = effectiveStart.plusDays(off)
+            val chkStr = chkDate.toString()
+            if (!chkDate.isBefore(today) ||
+                pausedDates.contains(chkStr) ||
+                completedDates.contains(chkStr) ||
+                failedDates.contains(chkStr) ||
+                !isHabitActiveOnDate(habit, chkStr, habitLogs, todayStr)
+            ) {
+                false
+            } else if (habit.type == "NUMBER" && habit.isAggregateSum && !habit.isNegative) {
+                val chkLog = habitLogs.firstOrNull { it.date == chkStr }
+                evaluatePositiveAggregatePeriodStatus(
+                    habit = habit,
+                    log = chkLog,
+                    dateStr = chkStr,
+                    todayStr = todayStr,
+                    logs = habitLogs,
+                    pendingWindowDays = pendingWindowDays
+                ) == "PENDING"
+            } else {
+                isHabitDateInPendingWindow(habit, chkStr, todayStr, pendingWindowDays)
+            }
+        }
+    }
+
+    fun isPeriodicTargetSatisfied(
+        habit: Habit,
+        dateStr: String,
+        logs: List<HabitLog>,
+        todayStr: String = EffectiveDateHelper.todayString()
+    ): Boolean {
+        if (!habit.isPeriodicFrequency()) {
             return false
         }
         val targetTimes = habit.getPeriodicTargetCount(
             when (habit.frequency) {
                 "TIMES_WEEKLY" -> 3
                 "TIMES_MONTHLY" -> 15
+                HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> 5
                 else -> 50
             }
         )
@@ -259,14 +406,15 @@ object PeriodicStreakCalculator {
         if (habitStartDate.isAfter(curDate)) return false
 
         val isCalendar = habit.isCalendarPeriodicMode()
-        val startOfWindow = when (habit.frequency) {
-            "TIMES_WEEKLY" -> if (isCalendar) curDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)) else curDate.minusDays(6)
-            "TIMES_MONTHLY" -> if (isCalendar) curDate.withDayOfMonth(1) else curDate.minusDays(29)
-            else -> if (isCalendar) curDate.withDayOfYear(1) else curDate.minusDays(364)
-        }
-        val effectiveStart = if (startOfWindow.isBefore(habitStartDate)) habitStartDate else startOfWindow
-        val startStr = effectiveStart.toString()
-        val endStr = curDate.toString()
+        val todayDate = try { LocalDate.parse(todayStr) } catch (_: Exception) { EffectiveDateHelper.today() }
+        val win = habit.resolvePeriodicWindow(
+            curDate = curDate,
+            habitStartDate = habitStartDate,
+            isCalendar = isCalendar,
+            todayDate = todayDate
+        )
+        val startStr = win.windowStart.toString()
+        val endStr = win.windowEnd.toString()
         val habitLogsInWindow = logs.filter { l ->
             l.habitId == habit.id && l.date in startStr..endStr
         }
@@ -288,24 +436,35 @@ object PeriodicStreakCalculator {
         return completedInWindow >= adjustedTarget
     }
 
-    fun isPeriodicTargetSatisfiedWithoutDate(habit: Habit, dateStr: String, logs: List<HabitLog>): Boolean {
+    fun isPeriodicTargetSatisfiedWithoutDate(
+        habit: Habit,
+        dateStr: String,
+        logs: List<HabitLog>,
+        todayStr: String = EffectiveDateHelper.todayString()
+    ): Boolean {
         if (!isPeriodicHabit(habit)) return false
         if (habit.type == "NUMBER" && habit.isAggregateSum && !habit.isNegative) return false
         val logsWithoutDate = logs.filter { !(it.habitId == habit.id && it.date == dateStr) }
-        return isPeriodicTargetSatisfied(habit, dateStr, logsWithoutDate)
+        return isPeriodicTargetSatisfied(habit, dateStr, logsWithoutDate, todayStr)
     }
 
     fun isPeriodicHabit(habit: Habit): Boolean {
-        return habit.frequency == "TIMES_WEEKLY" ||
-            habit.frequency == "TIMES_MONTHLY" ||
-            habit.frequency == "TIMES_YEARLY"
+        return habit.isPeriodicFrequency()
     }
 
-    fun isPeriodicBufferDay(habit: Habit, dateStr: String, logs: List<HabitLog>): Boolean {
+    fun isPeriodicBufferDay(
+        habit: Habit,
+        dateStr: String,
+        logs: List<HabitLog>,
+        todayStr: String = EffectiveDateHelper.todayString()
+    ): Boolean {
         if (!isPeriodicHabit(habit)) return false
-        if (!isHabitActiveOnDate(habit, dateStr, logs)) return false
+        if (!isHabitActiveOnDate(habit, dateStr, logs, todayStr)) return false
 
         val curDate = try { LocalDate.parse(dateStr) } catch (_: Exception) { EffectiveDateHelper.today() }
+        val todayDate = try { LocalDate.parse(todayStr) } catch (_: Exception) { EffectiveDateHelper.today() }
+        val evalDate = if (todayDate.isAfter(curDate)) todayDate else curDate
+
         val validStartMillis = if (habit.startDate > 946684800000L) habit.startDate else habit.createdAt
         val habitStartDate = try {
             Instant.ofEpochMilli(validStartMillis.coerceAtLeast(946684800000L)).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -317,38 +476,33 @@ object PeriodicStreakCalculator {
             if (todayLog.isPaused || todayLog.value == -1f) return false
             if (isLogCompleted(habit, todayLog)) return false
         }
-        if (isPeriodicTargetSatisfied(habit, dateStr, logs)) return false
+        if (isPeriodicTargetSatisfied(habit, dateStr, logs, todayStr)) return false
 
         val isCalendar = habit.isCalendarPeriodicMode()
-        val windowDays = when (habit.frequency) {
-            "TIMES_WEEKLY" -> 7L
-            "TIMES_MONTHLY" -> 30L
-            else -> 365L
-        }
+        val windowDays = habit.getApproxPeriodicWindowDays().toLong().coerceAtLeast(1L)
 
         val defaultTarget = when (habit.frequency) {
             "TIMES_WEEKLY" -> 3
             "TIMES_MONTHLY" -> 15
+            HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> 5
             else -> 50
         }
         val targetTimes = habit.getPeriodicTargetCount(defaultTarget)
 
         if (isCalendar) {
-            val periodStart = when (habit.frequency) {
-                "TIMES_WEEKLY" -> curDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                "TIMES_MONTHLY" -> curDate.withDayOfMonth(1)
-                else -> curDate.withDayOfYear(1)
-            }
-            val periodEnd = when (habit.frequency) {
-                "TIMES_WEEKLY" -> curDate.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
-                "TIMES_MONTHLY" -> curDate.withDayOfMonth(curDate.lengthOfMonth())
-                else -> curDate.withMonth(12).withDayOfMonth(31)
-            }
-            val effectiveStart = if (periodStart.isBefore(habitStartDate)) habitStartDate else periodStart
-            val remainingDaysAfterToday = java.time.temporal.ChronoUnit.DAYS.between(curDate, periodEnd).toInt().coerceAtLeast(0)
+            val win = habit.resolvePeriodicWindow(
+                curDate = curDate,
+                habitStartDate = habitStartDate,
+                isCalendar = true,
+                todayDate = curDate
+            )
+            val effectiveStart = win.windowStart
+            val periodEnd = win.periodEnd
+            if (evalDate.isAfter(periodEnd)) return false
+            val remainingDaysAfterEval = java.time.temporal.ChronoUnit.DAYS.between(evalDate, periodEnd).toInt().coerceAtLeast(0)
 
             val startStr = effectiveStart.toString()
-            val endStr = curDate.toString()
+            val endStr = evalDate.toString()
             val habitLogsInWindow = logs.filter { it.habitId == habit.id && it.date in startStr..endStr }
 
             if (habit.type == "NUMBER" && habit.isAggregateSum) {
@@ -357,20 +511,21 @@ object PeriodicStreakCalculator {
                         habitLogsInWindow.filter { !it.isPaused && it.value > 0f }.sumOf { it.value.toDouble() }.toFloat() > habit.targetValue
                     if (windowFailed) return false
                 }
-                return remainingDaysAfterToday >= 1
+                return remainingDaysAfterEval >= 1
             }
 
             val pausedInWindow = habitLogsInWindow.count { it.isPaused }
             val completedInWindow = habitLogsInWindow.count { !it.isPaused && isLogCompleted(habit, it) }
             val adjustedTarget = (targetTimes - pausedInWindow).coerceAtLeast(1)
             val missingCompletions = (adjustedTarget - completedInWindow).coerceAtLeast(0)
-            return remainingDaysAfterToday >= missingCompletions
+            return remainingDaysAfterEval >= missingCompletions
         } else {
             val initialWindowEnd = habitStartDate.plusDays(windowDays - 1L)
             if (curDate.isBefore(initialWindowEnd)) {
-                val remainingDaysAfterToday = java.time.temporal.ChronoUnit.DAYS.between(curDate, initialWindowEnd).toInt().coerceAtLeast(0)
+                if (evalDate.isAfter(initialWindowEnd)) return false
+                val remainingDaysAfterEval = java.time.temporal.ChronoUnit.DAYS.between(evalDate, initialWindowEnd).toInt().coerceAtLeast(0)
                 val startStr = habitStartDate.toString()
-                val endStr = curDate.toString()
+                val endStr = evalDate.toString()
                 val habitLogsInWindow = logs.filter { it.habitId == habit.id && it.date in startStr..endStr }
                 if (habit.type == "NUMBER" && habit.isAggregateSum) {
                     if (habit.isNegative) {
@@ -378,13 +533,13 @@ object PeriodicStreakCalculator {
                             habitLogsInWindow.filter { !it.isPaused && it.value > 0f }.sumOf { it.value.toDouble() }.toFloat() > habit.targetValue
                         if (windowFailed) return false
                     }
-                    return remainingDaysAfterToday >= 1
+                    return remainingDaysAfterEval >= 1
                 }
                 val pausedInWindow = habitLogsInWindow.count { it.isPaused }
                 val completedInWindow = habitLogsInWindow.count { !it.isPaused && isLogCompleted(habit, it) }
                 val adjustedTarget = (targetTimes - pausedInWindow).coerceAtLeast(1)
                 val missingCompletions = (adjustedTarget - completedInWindow).coerceAtLeast(0)
-                return remainingDaysAfterToday >= missingCompletions
+                return remainingDaysAfterEval >= missingCompletions
             }
 
             // Steady-state rolling mode: buffer is active only while at least one completion
@@ -393,8 +548,8 @@ object PeriodicStreakCalculator {
             val rollingStart = curDate.minusDays(windowDays - 1L)
             val effectiveStart = if (rollingStart.isBefore(habitStartDate)) habitStartDate else rollingStart
             val startStr = effectiveStart.toString()
-            val endStr = curDate.toString()
-            val habitLogsInWindow = logs.filter { it.habitId == habit.id && it.date in startStr..endStr }
+            val endStr = evalDate.toString()
+            val habitLogsInWindow = logs.filter { it.habitId == habit.id && it.date in startStr..curDate.toString() }
 
             if (habit.type == "NUMBER" && habit.isAggregateSum) {
                 if (habit.isNegative) {
@@ -407,7 +562,8 @@ object PeriodicStreakCalculator {
                     .mapNotNull { try { LocalDate.parse(it.date) } catch (_: Exception) { null } }
                     .minOrNull() ?: return false
                 val expiryDate = oldestPositiveDate.plusDays(windowDays - 1L)
-                val remainingBeforeExpiry = java.time.temporal.ChronoUnit.DAYS.between(curDate, expiryDate).toInt().coerceAtLeast(0)
+                if (evalDate.isAfter(expiryDate)) return false
+                val remainingBeforeExpiry = java.time.temporal.ChronoUnit.DAYS.between(evalDate, expiryDate).toInt().coerceAtLeast(0)
                 return remainingBeforeExpiry >= 1
             }
 
@@ -416,14 +572,18 @@ object PeriodicStreakCalculator {
             if (completedLogsInWindow.isEmpty()) return false
 
             val adjustedTarget = (targetTimes - pausedInWindow).coerceAtLeast(1)
-            val missingCompletions = (adjustedTarget - completedLogsInWindow.size).coerceAtLeast(0)
+            val futureCompletions = logs.count {
+                it.habitId == habit.id && it.date > curDate.toString() && it.date <= endStr && !it.isPaused && isLogCompleted(habit, it)
+            }
+            val missingCompletions = (adjustedTarget - completedLogsInWindow.size - futureCompletions).coerceAtLeast(0)
             if (missingCompletions == 0) return false
 
             val oldestCompletedDate = completedLogsInWindow
                 .mapNotNull { try { LocalDate.parse(it.date) } catch (_: Exception) { null } }
                 .minOrNull() ?: return false
             val expiryDate = oldestCompletedDate.plusDays(windowDays - 1L)
-            val remainingBeforeExpiry = java.time.temporal.ChronoUnit.DAYS.between(curDate, expiryDate).toInt().coerceAtLeast(0)
+            if (evalDate.isAfter(expiryDate)) return false
+            val remainingBeforeExpiry = java.time.temporal.ChronoUnit.DAYS.between(evalDate, expiryDate).toInt().coerceAtLeast(0)
             return remainingBeforeExpiry >= missingCompletions
         }
     }
@@ -433,25 +593,28 @@ object PeriodicStreakCalculator {
         log: HabitLog?,
         dateStr: String,
         todayStr: String,
-        logs: List<HabitLog>?
+        logs: List<HabitLog>?,
+        pendingWindowDays: Int = PendingWindowPreferences.currentWindowDays()
     ): String {
+        val inPendingWindow = isHabitDateInPendingWindow(habit, dateStr, todayStr, pendingWindowDays)
         if (log != null && (log.value == -2f || log.value > 0f)) {
             if (isLogCompleted(habit, log)) return "SUCCESS"
             val (periodMet, periodOpen) = checkPositiveAggregatePeriodState(habit, dateStr, todayStr, logs)
             return when {
                 periodMet -> "SUCCESS"
-                dateStr == todayStr || periodOpen -> "PENDING"
+                dateStr == todayStr || periodOpen || inPendingWindow -> "PENDING"
                 else -> "FAILED"
             }
         }
         if (log != null && log.value != -3f && log.value != 0f) {
             return "FAILED"
         }
-        val (periodMet, _) = checkPositiveAggregatePeriodState(habit, dateStr, todayStr, logs)
+        val (periodMet, periodOpen) = checkPositiveAggregatePeriodState(habit, dateStr, todayStr, logs)
         if (dateStr == todayStr) {
             return if (periodMet && log?.value == -3f) "REST" else "PENDING"
         }
-        return if (periodMet) "REST" else "INACTIVE"
+        if (periodMet) return "REST"
+        return if (!periodOpen && inPendingWindow) "PENDING" else "INACTIVE"
     }
 
     private fun checkPositiveAggregatePeriodState(
@@ -471,16 +634,15 @@ object PeriodicStreakCalculator {
         if (habitStartDate.isAfter(curDate)) return false to false
 
         if (habit.isCalendarPeriodicMode()) {
-            val (periodStart, periodEnd) = when (habit.frequency) {
-                "TIMES_WEEKLY" -> curDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) to
-                    curDate.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
-                "TIMES_MONTHLY" -> curDate.withDayOfMonth(1) to
-                    curDate.withDayOfMonth(curDate.lengthOfMonth())
-                else -> curDate.withDayOfYear(1) to
-                    curDate.withMonth(12).withDayOfMonth(31)
-            }
-            val effectiveStart = if (periodStart.isBefore(habitStartDate)) habitStartDate else periodStart
-            val effectiveEnd = if (periodEnd.isAfter(todayDate)) todayDate else periodEnd
+            val win = habit.resolvePeriodicWindow(
+                curDate = curDate,
+                habitStartDate = habitStartDate,
+                isCalendar = true,
+                todayDate = todayDate
+            )
+            val effectiveStart = win.windowStart
+            val periodEnd = win.periodEnd
+            val effectiveEnd = win.windowEnd
             val startStr = effectiveStart.toString()
             val endStr = effectiveEnd.toString()
             val periodLogs = logs.filter { it.habitId == habit.id && !it.isPaused && it.date in startStr..endStr }
@@ -490,15 +652,11 @@ object PeriodicStreakCalculator {
             return periodMet to periodOpen
         }
 
-        val windowDays = when (habit.frequency) {
-            "TIMES_WEEKLY" -> 7L
-            "TIMES_MONTHLY" -> 30L
-            else -> 365L
-        }
+        val windowDays = habit.getApproxPeriodicWindowDays().toLong().coerceAtLeast(1L)
         val maxCheckEnd = curDate.plusDays(windowDays - 1L).let { if (it.isAfter(todayDate)) todayDate else it }
         var checkDate = curDate
         while (!checkDate.isAfter(maxCheckEnd)) {
-            if (isPeriodicTargetSatisfied(habit, checkDate.toString(), logs)) {
+            if (isPeriodicTargetSatisfied(habit, checkDate.toString(), logs, todayStr)) {
                 return true to false
             }
             checkDate = checkDate.plusDays(1)

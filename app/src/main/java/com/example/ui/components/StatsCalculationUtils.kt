@@ -125,18 +125,30 @@ fun calculateHabitTrendPoints(
                 points.add(TrendPoint(monthName, score, 0))
             }
         }
-        2 -> { // Yearly
-            for (i in 3 downTo 0) {
-                val yearDate = today.minusYears(i.toLong())
-                val startOfYear = yearDate.withDayOfYear(1)
-                val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
+        2 -> { // Yearly (default 4 years, auto-expands back to earliest history)
+            val earliestLogYear = logs.filter { it.habitId == habit.id }
+                .minOfOrNull { it.date.take(4).toIntOrNull() ?: today.year }
+            val startYear = resolveYearlyStartYear(today, getHabitStartLocalDate(habit), earliestLogYear)
+            for (year in startYear..today.year) {
+                val startOfYear = LocalDate.of(year, 1, 1)
+                val endOfYear = startOfYear.withDayOfYear(startOfYear.lengthOfYear())
                 val score = calculateHabitAverageScoreInRange(habit, logs, startOfYear, endOfYear)
-                val yearLabel = yearDate.year.toString()
-                points.add(TrendPoint(yearLabel, score, 0))
+                points.add(TrendPoint(year.toString(), score, 0))
             }
         }
     }
     return points
+}
+
+private fun resolveYearlyStartYear(
+    today: LocalDate,
+    earliestHabitDate: LocalDate?,
+    earliestLogYear: Int? = null
+): Int {
+    val defaultStart = today.year - 3
+    val habitYear = earliestHabitDate?.year ?: today.year
+    val logYear = earliestLogYear ?: today.year
+    return minOf(defaultStart, habitYear, logYear).coerceIn(1970, today.year)
 }
 
 fun calculateOverallTrendPoints(
@@ -185,14 +197,15 @@ fun calculateOverallTrendPoints(
                 points.add(TrendPoint(monthName, score, 0))
             }
         }
-        2 -> { // Yearly
-            for (i in 3 downTo 0) {
-                val yearDate = today.minusYears(i.toLong())
-                val startOfYear = yearDate.withDayOfYear(1)
-                val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
+        2 -> { // Yearly (default 4 years, auto-expands back to earliest history)
+            val earliestHabitDate = activeHabits.minOfOrNull { getHabitStartLocalDate(it) }
+            val earliestLogYear = allLogs.minOfOrNull { it.date.take(4).toIntOrNull() ?: today.year }
+            val startYear = resolveYearlyStartYear(today, earliestHabitDate, earliestLogYear)
+            for (year in startYear..today.year) {
+                val startOfYear = LocalDate.of(year, 1, 1)
+                val endOfYear = startOfYear.withDayOfYear(startOfYear.lengthOfYear())
                 val score = calculateOverallAverageScoreInRange(activeHabits, allLogs, startOfYear, endOfYear)
-                val yearLabel = yearDate.year.toString()
-                points.add(TrendPoint(yearLabel, score, 0))
+                points.add(TrendPoint(year.toString(), score, 0))
             }
         }
     }
@@ -220,11 +233,15 @@ fun calculateOverallVolumePoints(
             val monthName = monthDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
             Triple(monthName, startOfMonth, endOfMonth)
         }
-        else -> (3 downTo 0).map { i ->
-            val yearDate = today.minusYears(i.toLong())
-            val startOfYear = yearDate.withDayOfYear(1)
-            val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
-            Triple(yearDate.year.toString(), startOfYear, endOfYear)
+        else -> {
+            val earliestHabitDate = activeHabits.minOfOrNull { getHabitStartLocalDate(it) }
+            val earliestLogYear = allLogs.minOfOrNull { it.date.take(4).toIntOrNull() ?: today.year }
+            val startYear = resolveYearlyStartYear(today, earliestHabitDate, earliestLogYear)
+            (startYear..today.year).map { year ->
+                val startOfYear = LocalDate.of(year, 1, 1)
+                val endOfYear = startOfYear.withDayOfYear(startOfYear.lengthOfYear())
+                Triple(year.toString(), startOfYear, endOfYear)
+            }
         }
     }
 
@@ -307,7 +324,7 @@ fun calculateHabitVolumeStats(
     val habitStartDate = getHabitStartLocalDate(habit)
     val habitLogs = logs.filter { it.habitId == habit.id }
     val logsByDate = habitLogs.associateBy { it.date }
-    val isAggregate = habit.type == "NUMBER" && habit.isAggregateSum
+    val isAggregate = habit.type == "NUMBER" && habit.isAggregateSum && PeriodicStreakCalculator.isPeriodicHabit(habit)
 
     val periodRanges: List<Triple<String, LocalDate, LocalDate>> = when (timeframeIndex) {
         0 -> (5 downTo 0).map { i ->
@@ -322,21 +339,26 @@ fun calculateHabitVolumeStats(
             val monthName = monthDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
             Triple(monthName, startOfMonth, endOfMonth)
         }
-        else -> (3 downTo 0).map { i ->
-            val yearDate = today.minusYears(i.toLong())
-            val startOfYear = yearDate.withDayOfYear(1)
-            val endOfYear = yearDate.withDayOfYear(yearDate.lengthOfYear())
-            Triple(yearDate.year.toString(), startOfYear, endOfYear)
+        else -> {
+            val earliestLogYear = habitLogs.minOfOrNull { it.date.take(4).toIntOrNull() ?: today.year }
+            val startYear = resolveYearlyStartYear(today, habitStartDate, earliestLogYear)
+            (startYear..today.year).map { year ->
+                val startOfYear = LocalDate.of(year, 1, 1)
+                val endOfYear = startOfYear.withDayOfYear(startOfYear.lengthOfYear())
+                Triple(year.toString(), startOfYear, endOfYear)
+            }
         }
     }
 
     fun targetForRange(start: LocalDate, end: LocalDate, applyStartClip: Boolean): Float? {
+        val mult = habit.getPeriodicMultiplier().toFloat()
+        val spanDays = (ChronoUnit.DAYS.between(start, end) + 1).toFloat().coerceAtLeast(1f)
         if (isAggregate) {
-            val baseTarget = habit.targetValue
+            val baseTarget = habit.targetValue / mult
             return when (habit.frequency) {
                 "TIMES_WEEKLY" -> when (timeframeIndex) {
                     0 -> baseTarget
-                    1 -> baseTarget * (ChronoUnit.DAYS.between(start, end) + 1) / 7f
+                    1 -> baseTarget * spanDays / 7f
                     else -> baseTarget * 52f
                 }
                 "TIMES_MONTHLY" -> when (timeframeIndex) {
@@ -349,6 +371,12 @@ fun calculateHabitVolumeStats(
                     1 -> baseTarget / 12f
                     else -> baseTarget
                 }
+                HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> {
+                    val periodDays = HabitSchedulePackageCHelper.approxPeriodDays(
+                        HabitSchedulePackageCHelper.parseCustomPeriodicSpec(habit.specificDays)
+                    ).toFloat().coerceAtLeast(1f)
+                    habit.targetValue * (spanDays / periodDays)
+                }
                 else -> null
             }
         }
@@ -356,15 +384,15 @@ fun calculateHabitVolumeStats(
         val daysInRange = (ChronoUnit.DAYS.between(activeStart, end) + 1).toInt().coerceAtLeast(0)
         return when (habit.frequency) {
             "TIMES_WEEKLY" -> {
-                val t = habit.getPeriodicTargetCount(3).toFloat()
+                val t = habit.getPeriodicTargetCount(3).toFloat() / mult
                 when (timeframeIndex) {
                     0 -> t
-                    1 -> t * ((ChronoUnit.DAYS.between(start, end) + 1) / 7f)
+                    1 -> t * (spanDays / 7f)
                     else -> t * 52f
                 }
             }
             "TIMES_MONTHLY" -> {
-                val t = habit.getPeriodicTargetCount(15).toFloat()
+                val t = habit.getPeriodicTargetCount(15).toFloat() / mult
                 when (timeframeIndex) {
                     0 -> t * (7f / 30f)
                     1 -> t
@@ -372,22 +400,27 @@ fun calculateHabitVolumeStats(
                 }
             }
             "TIMES_YEARLY" -> {
-                val t = habit.getPeriodicTargetCount(50).toFloat()
+                val t = habit.getPeriodicTargetCount(50).toFloat() / mult
                 when (timeframeIndex) {
                     0 -> t / 52f
                     1 -> t / 12f
                     else -> t
                 }
             }
+            HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> {
+                val cSpec = HabitSchedulePackageCHelper.parseCustomPeriodicSpec(habit.specificDays)
+                val periodDays = HabitSchedulePackageCHelper.approxPeriodDays(cSpec).toFloat().coerceAtLeast(1f)
+                cSpec.targetCount * (spanDays / periodDays)
+            }
             "DAILY" -> if (daysInRange > 0) daysInRange.toFloat() else null
             "SPECIFIC", "INTERVAL" -> {
-                if (habit.frequency == "INTERVAL" && !habit.specificDays.contains(":alternate")) {
+                if (habit.frequency == "INTERVAL" && HabitSchedulePatternHelper.isFlexibleIntervalHabit(habit)) {
                     null
                 } else {
                     var scheduled = 0
                     var d = activeStart
                     while (!d.isAfter(end)) {
-                        if (isHabitActiveOnDate(habit, d.toString(), habitLogs)) {
+                        if (isHabitActiveOnDate(habit, d.toString(), habitLogs, today.toString())) {
                             scheduled++
                         }
                         d = d.plusDays(1)
@@ -444,8 +477,9 @@ fun calculateHabitVolumeStats(
         }
 
         val rawTarget = targetForRange(start, end, applyStartClip = true)
-        val adjustedTarget = if (rawTarget != null && !isAggregate && (habit.frequency == "DAILY" || habit.frequency == "SPECIFIC" || PeriodicStreakCalculator.isPeriodicHabit(habit) || (habit.frequency == "INTERVAL" && habit.specificDays.contains(":alternate")))) {
-            (rawTarget - pausedDays).coerceAtLeast(1f)
+        val adjustedTarget = if (rawTarget != null && !isAggregate && (habit.frequency == "DAILY" || habit.frequency == "SPECIFIC" || PeriodicStreakCalculator.isPeriodicHabit(habit) || (habit.frequency == "INTERVAL" && !HabitSchedulePatternHelper.isFlexibleIntervalHabit(habit)))) {
+            val remaining = rawTarget - pausedDays
+            if (remaining <= 0f) null else remaining.coerceAtLeast(1f)
         } else rawTarget
 
         val possibleDays = (ChronoUnit.DAYS.between(start, end) + 1).toInt()

@@ -27,13 +27,28 @@ fun Modifier.habitRowCardBackground(
     isCompleted: Boolean,
     isFailed: Boolean,
     isRest: Boolean = false,
+    isSwappedOutDay: Boolean = false,
     isEInk: Boolean = false
 ): Modifier = this.drawBehind {
-    // 1. Draw animated background
+    // 1. Draw animated background + subtle top vertical glass sheen
+    val cardRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
     drawRoundRect(
         color = animatedBgColor,
-        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx())
+        cornerRadius = cardRadius
     )
+    if (!isEInk && !isSwappedOutDay) {
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.032f),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = size.height * 0.55f
+            ),
+            cornerRadius = cardRadius
+        )
+    }
 
     // 1a. Visual Connection Line for Stacked Habits
     if (anchorName != null) {
@@ -129,13 +144,23 @@ fun Modifier.habitRowCardBackground(
                     SuccessGreen.copy(alpha = glowAlpha)
                 )
             ),
-            cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx())
+            cornerRadius = cardRadius
         )
     }
 
     // 2. Draw animated or gradient border
     val brush = if (isEInk) {
-        SolidColor(Color(0xFF111115))
+        SolidColor(
+            when {
+                isSwappedOutDay -> Color(0xFF71717A)
+                isPaused -> HabitOrange
+                isCompleted || isRest -> SuccessGreen
+                isFailed -> FailedRed
+                else -> animatedBorderColor
+            }
+        )
+    } else if (isSwappedOutDay) {
+        SolidColor(animatedBorderColor)
     } else {
         when {
             isPaused -> {
@@ -176,16 +201,25 @@ fun Modifier.habitRowCardBackground(
 
     val strokeWidth = if (isEInk) {
         if (isCompleted || isFailed || isPaused || isRest) 1.8.dp.toPx() else 1.4.dp.toPx()
-    } else if (popProgress > 0f && popProgress < 1f) {
-        (1.2.dp.toPx() + 2.dp.toPx() * kotlin.math.sin(popProgress * Math.PI.toFloat()))
-    } else if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) {
-        1.5.dp.toPx() + (0.5.dp.toPx() * stackTargetEffectProgress)
-    } else {
+    } else if (isSwappedOutDay) {
         1.2.dp.toPx()
+    } else if (popProgress > 0f && popProgress < 1f) {
+        (1.0.dp.toPx() + 2.dp.toPx() * kotlin.math.sin(popProgress * Math.PI.toFloat()))
+    } else if (isStackAuraActive && !isCompleted && !isFailed && !isPaused && !isRest) {
+        1.4.dp.toPx() + (0.5.dp.toPx() * stackTargetEffectProgress)
+    } else if (isCompleted || isFailed || isPaused || isRest) {
+        1.15.dp.toPx()
+    } else {
+        1.0.dp.toPx()
     }
     drawRoundRect(
         brush = brush,
-        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
-        style = Stroke(width = strokeWidth)
+        cornerRadius = cardRadius,
+        style = Stroke(
+            width = strokeWidth,
+            pathEffect = if (isSwappedOutDay) {
+                PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()), 0f)
+            } else null
+        )
     )
 }

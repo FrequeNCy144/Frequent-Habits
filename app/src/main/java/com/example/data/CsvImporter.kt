@@ -132,20 +132,23 @@ object CsvImporter {
                     createdAt = earliestDateMillis,
                     syncUuid = UUID.randomUUID().toString()
                 )
-                val logs = importedHabit.logs.map { logData ->
-                    val normalizedValue = when {
-                        logData.isPaused -> 0f
-                        finalType == "BINARY" && logData.value > 0f -> -2f
-                        else -> logData.value
+                val logs = importedHabit.logs
+                    .associateBy { it.date }
+                    .values
+                    .map { logData ->
+                        val normalizedValue = when {
+                            logData.isPaused -> 0f
+                            finalType == "BINARY" && logData.value > 0f -> -2f
+                            else -> logData.value
+                        }
+                        HabitLog(
+                            habitId = 0,
+                            date = logData.date,
+                            value = normalizedValue,
+                            isPaused = logData.isPaused,
+                            timestamp = now
+                        )
                     }
-                    HabitLog(
-                        habitId = 0,
-                        date = logData.date,
-                        value = normalizedValue,
-                        isPaused = logData.isPaused,
-                        timestamp = now
-                    )
-                }
                 habit to logs
             }
             db.habitDao().importHabitsAndLogsTransaction(prepared, replaceExisting)
@@ -226,10 +229,8 @@ object CsvImporter {
                         if (row.size >= 2) {
                             val normDate = normalizeDate(row[0])
                             if (normDate != null) {
-                                val valStr = row[1].trim()
-                                val floatVal = parseLogValue(valStr)
-                                if (floatVal != 0f) {
-                                    logs.add(ImportedLogData(normDate, floatVal, isPaused = valStr == "3"))
+                                parseGenericLogData(normDate, row[1])?.let { log ->
+                                    logs.add(log)
                                     datesFound.add(normDate)
                                 }
                             }
@@ -319,11 +320,9 @@ object CsvImporter {
                 if (habitName.isBlank()) continue
 
                 val valStr = if (valueColIdx in 0 until row.size) row[valueColIdx].trim() else "1"
-                val parsedVal = parseLogValue(valStr)
-
-                if (parsedVal != 0f) {
+                parseGenericLogData(normDate, valStr)?.let { log ->
                     val logsList = habitsMap.getOrPut(habitName) { mutableListOf() }
-                    logsList.add(ImportedLogData(normDate, parsedVal, isPaused = valStr.lowercase(Locale.ROOT) == "skip" || valStr == "3"))
+                    logsList.add(log)
                     allDates.add(normDate)
                     totalLogs++
                 }
@@ -366,10 +365,8 @@ object CsvImporter {
                         if (row.size > colIdx) {
                             val normDate = normalizeDate(row[0])
                             if (normDate != null) {
-                                val rawVal = row[colIdx].trim()
-                                val parsedVal = parseLogValue(rawVal)
-                                if (parsedVal != 0f) {
-                                    logs.add(ImportedLogData(normDate, parsedVal, isPaused = rawVal == "3"))
+                                parseGenericLogData(normDate, row[colIdx])?.let { log ->
+                                    logs.add(log)
                                     allDates.add(normDate)
                                 }
                             }
@@ -413,10 +410,8 @@ object CsvImporter {
                 for (cIdx in 1 until row.size) {
                     val normDate = if (cIdx - 1 < headerDates.size) headerDates[cIdx - 1] else null
                     if (normDate != null) {
-                        val rawVal = row[cIdx].trim()
-                        val parsedVal = parseLogValue(rawVal)
-                        if (parsedVal != 0f) {
-                            logs.add(ImportedLogData(normDate, parsedVal, isPaused = rawVal == "3"))
+                        parseGenericLogData(normDate, row[cIdx])?.let { log ->
+                            logs.add(log)
                             allDates.add(normDate)
                         }
                     }
@@ -452,6 +447,20 @@ object CsvImporter {
     // ----------------------------------------------------------------------------------
     // HELPERS & PARSING UTILITIES DELEGATED TO CsvImportUtilities
     // ----------------------------------------------------------------------------------
+
+    private fun parseGenericLogData(date: String, rawVal: String): ImportedLogData? {
+        val clean = rawVal.trim().trim('"', '\'')
+        val lower = clean.lowercase(Locale.ROOT)
+        if (lower == "skip" || clean == "3") {
+            return ImportedLogData(date = date, value = 0f, isPaused = true)
+        }
+        val parsedVal = parseLogValue(rawVal)
+        return if (parsedVal != 0f) {
+            ImportedLogData(date = date, value = parsedVal, isPaused = false)
+        } else {
+            null
+        }
+    }
 
     private fun readCsvLinesFromReader(reader: BufferedReader): List<List<String>> = CsvImportUtilities.readCsvLinesFromReader(reader)
     private fun detectDelimiter(sampleLine: String): Char = CsvImportUtilities.detectDelimiter(sampleLine)

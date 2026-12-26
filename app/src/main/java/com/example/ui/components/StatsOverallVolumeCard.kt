@@ -1,8 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -11,7 +18,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -27,82 +40,202 @@ import com.frequent.habits.R
 fun CompletionsBarChart(
     points: List<TrendPoint>,
     habitColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    language: String = "de",
+    animationKey: Any = points
 ) {
-    if (points.isEmpty()) return
-    val isEInk = LocalEInkMode.current
-    val maxCount = remember(points) { (points.maxOfOrNull { it.completions } ?: 1).coerceAtLeast(1) }
+    val displayPoints = remember(points) {
+        if (points.isNotEmpty()) points else List(6) { TrendPoint("-", 0f, 0) }
+    }
+    val hasAnyActivity = remember(points) {
+        points.any { it.completions > 0 }
+    }
+    val palette = rememberFrequencyPalette(habitColor)
+    val isEInk = palette.isEInk
+    val maxCount = remember(displayPoints) { (displayPoints.maxOfOrNull { it.completions } ?: 1).coerceAtLeast(1) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+    val (hasEnteredViewport, viewportModifier) = rememberChartViewportVisibility()
+    val masterAnim = remember(points, animationKey) { Animatable(if (isEInk) 1f else 0f) }
+    LaunchedEffect(points, animationKey, isEInk, hasEnteredViewport) {
+        if (isEInk) {
+            masterAnim.snapTo(1f)
+        } else if (!hasEnteredViewport) {
+            masterAnim.snapTo(0f)
+        } else {
+            masterAnim.snapTo(0f)
+            val duration = (640 + displayPoints.size * 48).coerceIn(820, 1150)
+            masterAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = duration, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+    val masterProgress = masterAnim.value
+
+    val isScrollable = displayPoints.size > 6
+    val scrollState = rememberScrollState()
+    LaunchedEffect(displayPoints.size, animationKey, isScrollable, scrollState.maxValue > 0) {
+        if (isScrollable && scrollState.maxValue > 0) {
+            scrollState.scrollTo(scrollState.maxValue)
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val contentWidth = if (isScrollable) {
+            maxOf(maxWidth, 52.dp * displayPoints.size)
+        } else {
+            maxWidth
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+        ) {
+        Column(modifier = Modifier.width(contentWidth)) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(160.dp)
-                .padding(top = 10.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom
+                .then(viewportModifier)
+                .padding(top = 10.dp, bottom = 4.dp)
         ) {
-            points.forEach { pt ->
-                val ratio = pt.completions.toFloat() / maxCount.toFloat()
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    if (pt.completions > 0) {
-                        Text(
-                            text = "${pt.completions}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val midY = size.height * 0.5f
+                val baseY = size.height
+                drawLine(
+                    color = if (isEInk) Color(0xFF111115).copy(alpha = 0.22f) else palette.borderSubtle,
+                    start = Offset(0f, midY),
+                    end = Offset(size.width, midY),
+                    strokeWidth = 0.8.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                )
+                drawLine(
+                    color = if (isEInk) Color(0xFF111115).copy(alpha = 0.45f) else palette.border,
+                    start = Offset(0f, baseY),
+                    end = Offset(size.width, baseY),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                val barShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+                val barCount = displayPoints.size
+                val barSpan = 0.45f
+                val staggerSpan = 1f - barSpan
+
+                displayPoints.forEachIndexed { idx, pt ->
+                    val ratio = pt.completions.toFloat() / maxCount.toFloat()
+                    val isFilled = pt.completions > 0
+                    val startT = if (barCount > 1) (idx.toFloat() / (barCount - 1)) * staggerSpan else 0f
+                    val rawBarT = if (isEInk) 1f else ((masterProgress - startT) / barSpan).coerceIn(0f, 1f)
+                    val barT = FastOutSlowInEasing.transform(rawBarT)
+                    val animatedHeightFraction = (ratio.coerceAtLeast(0.05f) * barT).coerceIn(0f, 1f)
+                    val labelAlpha = if (isEInk) 1f else ((barT - 0.50f) / 0.50f).coerceIn(0f, 1f)
+
+                    val barBrush = when {
+                        isFilled && isEInk -> SolidColor(habitColor)
+                        isFilled -> Brush.verticalGradient(
+                            colors = listOf(
+                                lerp(habitColor, Color.White, 0.22f),
+                                habitColor.copy(alpha = 0.88f)
+                            )
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        isEInk -> SolidColor(palette.elevatedBg)
+                        else -> SolidColor(palette.elevatedBg)
                     }
-                    Box(
+                    val barBorderColor = when {
+                        isEInk && isFilled -> lerp(habitColor, Color.Black, 0.22f)
+                        isEInk -> palette.border
+                        isFilled -> lerp(habitColor, Color.White, 0.36f).copy(alpha = 0.48f)
+                        else -> palette.borderSubtle
+                    }
+
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .fillMaxHeight(ratio.coerceAtLeast(0.05f))
-                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                            .background(
-                                when {
-                                    pt.completions > 0 && isEInk -> Color(0xFF111115)
-                                    pt.completions > 0 -> habitColor
-                                    isEInk -> Color(0xFFE4E4E7)
-                                    else -> ProgressTrack
-                                }
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        if (isFilled) {
+                            Text(
+                                text = "${pt.completions}",
+                                fontFamily = FrequencyDisplayFontFamily,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.graphicsLayer { alpha = labelAlpha }
                             )
-                            .then(
-                                if (isEInk) {
-                                    Modifier.border(
-                                        1.dp,
-                                        Color(0xFF111115),
-                                        RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
-                                    )
-                                } else Modifier
-                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.56f)
+                                .fillMaxHeight(animatedHeightFraction)
+                                .graphicsLayer { alpha = if (barT > 0.02f) 1f else 0f }
+                                .clip(barShape)
+                                .background(brush = barBrush, shape = barShape)
+                                .border(
+                                    width = if (isEInk) 1.dp else 0.8.dp,
+                                    color = barBorderColor,
+                                    shape = barShape
+                                )
+                        )
+                    }
+                }
+            }
+
+            if (!hasAnyActivity) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(FrequencyShapes.ChipShape)
+                        .background(palette.elevatedBg.copy(alpha = 0.92f))
+                        .border(1.dp, palette.borderSubtle, FrequencyShapes.ChipShape)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = tr(
+                            language,
+                            "Noch keine Aktivität im Zeitraum",
+                            "ამ პერიოდში აქტივობა არ არის",
+                            "该时间段暂无活动",
+                            "No activity in this period",
+                            "Aucune activité sur cette période"
+                        ),
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 11.5.sp,
+                        color = palette.mutedMeta
                     )
                 }
             }
         }
 
+        Spacer(modifier = Modifier.height(4.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            points.forEach { pt ->
+            displayPoints.forEach { pt ->
                 Text(
                     text = pt.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    fontFamily = FrequencyBodyFontFamily,
+                    color = palette.mutedMeta,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+        }
         }
     }
 }
@@ -121,29 +254,32 @@ fun OverallVolumeProgressionCard(
         calculateOverallVolumePoints(allHabits, allLogs, selectedTimeframeIndex)
     }
 
-    val isEInkOverall = LocalEInkMode.current
-    val effectiveAccent = if (isEInkOverall) Color(0xFF111115) else accentColor
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInkOverall = palette.isEInk
+    val effectiveAccent = accentColor
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                if (isEInkOverall) 1.5.dp else 1.2.dp,
-                if (isEInkOverall) Color(0xFF111115) else AppBorder,
-                RoundedCornerShape(20.dp)
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
             )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(30.dp)
                         .background(
-                            if (isEInkOverall) Color(0xFF111115).copy(alpha = 0.08f) else accentColor.copy(alpha = 0.18f),
+                            accentColor.copy(alpha = if (isEInkOverall) 0.12f else 0.16f),
+                            CircleShape
+                        )
+                        .border(
+                            1.dp,
+                            accentColor.copy(alpha = if (isEInkOverall) 0.65f else 0.30f),
                             CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -155,11 +291,13 @@ fun OverallVolumeProgressionCard(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = tr(language, "GESAMT-VOLUMEN", "მთლიანი მოცულობის პროგრესი", "累计完成量走势", "TOTAL VOLUME PROGRESSION", "VOLUME TOTAL"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    fontFamily = FrequencyDisplayFontFamily,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.85.sp,
+                    color = palette.mutedMeta,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -195,7 +333,9 @@ fun OverallVolumeProgressionCard(
 
             CompletionsBarChart(
                 points = volumePoints,
-                habitColor = accentColor
+                habitColor = accentColor,
+                language = language,
+                animationKey = selectedTimeframeIndex
             )
         }
     }

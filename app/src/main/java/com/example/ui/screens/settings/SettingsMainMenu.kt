@@ -2,14 +2,10 @@ package com.example.ui.screens.settings
 
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
@@ -25,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.tr
 import com.example.ui.theme.*
 import com.frequent.habits.R
@@ -53,14 +51,14 @@ fun LazyListScope.settingsMainMenu(
         val categories = listOf(
             SettingsMenuCategory(
                 key = "profile",
-                title = tr(language, "Profil & Konto", "პროფილი და ანგარიში", "个人资料与账户", "Profile & Account", "Profil et compte"),
+                title = tr(language, "Name & Begrüßung", "სახელი და მისალმება", "昵称与问候", "Name & Greeting", "Nom et accueil"),
                 subtitle = if (userName.isNotBlank()) userName else tr(
                     language,
-                    "Profilbild & Nutzername bearbeiten",
-                    "პროფილის ფოტო და სახელი",
-                    "编辑头像与用户名",
-                    "Edit profile picture & name",
-                    "Modifier la photo et le nom"
+                    "Optionaler Name für Begrüßungen & Teilen",
+                    "არასავალდებულო სახელი მისალმებისთვის",
+                    "用于问候与分享的可选昵称",
+                    "Optional name for greetings & sharing",
+                    "Nom optionnel pour l'accueil et le partage"
                 ),
                 icon = painterResource(id = R.drawable.ic_person),
                 tintColor = Color(0xFF22C55E)
@@ -91,7 +89,7 @@ fun LazyListScope.settingsMainMenu(
                     "Début du jour ($dayStartBadgeText), mode, haptique et légende"
                 ),
                 icon = painterResource(id = R.drawable.ic_clock),
-                tintColor = PrimaryViolet
+                tintColor = accentColor
             ),
             SettingsMenuCategory(
                 key = "notifications",
@@ -139,6 +137,7 @@ fun LazyListScope.settingsMainMenu(
 
         SettingsCategoryGroupCard(
             categories = categories,
+            accentColor = accentColor,
             onSelectSubpage = onSelectSubpage
         )
     }
@@ -156,26 +155,33 @@ fun LazyListScope.settingsMainMenu(
 @Composable
 private fun SettingsCategoryGroupCard(
     categories: List<SettingsMenuCategory>,
+    accentColor: Color,
     onSelectSubpage: (String) -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column {
             categories.forEachIndexed { index, cat ->
+                val effectiveTint = if (isEInk) {
+                    when {
+                        cat.tintColor.luminance() > 0.45f -> androidx.compose.ui.graphics.lerp(cat.tintColor, Color(0xFF0F172A), 0.30f)
+                        else -> cat.tintColor
+                    }
+                } else cat.tintColor
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelectSubpage(cat.key) }
-                        .padding(horizontal = 16.dp, vertical = 11.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                         .testTag("settings_category_${cat.key}"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -187,28 +193,35 @@ private fun SettingsCategoryGroupCard(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .background(cat.tintColor.copy(alpha = 0.15f), CircleShape),
+                                .background(
+                                    effectiveTint.copy(alpha = 0.14f),
+                                    CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = cat.icon,
                                 contentDescription = cat.title,
-                                tint = cat.tintColor,
-                                modifier = Modifier.size(22.dp)
+                                tint = effectiveTint,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.padding(end = 8.dp)) {
                             Text(
                                 text = cat.title,
+                                fontFamily = FrequencyDisplayFontFamily,
                                 style = MaterialTheme.typography.titleMedium,
+                                fontSize = 15.5.sp,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
+                            Spacer(modifier = Modifier.height(1.dp))
                             Text(
                                 text = cat.subtitle,
+                                fontFamily = FrequencyBodyFontFamily,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
+                                color = palette.mutedMeta,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -217,13 +230,13 @@ private fun SettingsCategoryGroupCard(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_chevron_right),
                         contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        tint = palette.mutedMeta,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 if (index < categories.size - 1) {
                     HorizontalDivider(
-                        color = borderColor,
+                        color = palette.borderSubtle,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }

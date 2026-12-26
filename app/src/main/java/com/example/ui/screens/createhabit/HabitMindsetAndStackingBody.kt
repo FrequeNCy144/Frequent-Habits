@@ -35,20 +35,41 @@ internal fun HabitMindsetSectionBody(
     onMotivationWhyChange: (String) -> Unit,
     minimalViableRule: String,
     onMinimalViableRuleChange: (String) -> Unit,
+    highlightMinimalViablePrompt: Boolean = true,
+    isWhyRequired: Boolean = false,
+    whyError: Boolean = false,
     onShowInfoDialog: (String, String) -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = activeColor
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Motivation "Why"
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = tr(language, "Dein „Warum“ (Motivation)", "შენი „რატომ“", "你的动机", "Your 'Why' (Motivation)", "Votre motivation"),
+                fontFamily = FrequencyDisplayFontFamily,
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
+                color = if (whyError) ErrorRed else if (isWhyRequired) TextPrimary else palette.mutedMeta,
                 fontWeight = FontWeight.SemiBold
             )
+            if (isWhyRequired) {
+                Surface(
+                    shape = FrequencyShapes.ChipShape,
+                    color = if (whyError) ErrorRed.copy(alpha = 0.14f) else effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.16f),
+                    border = BorderStroke(1.dp, if (whyError) ErrorRed.copy(alpha = 0.65f) else effectiveAccent.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = tr(language, "Pflicht", "სავალდებულო", "必填", "Required", "Requis"),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (whyError) ErrorRed else palette.accentLuminous,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
             InfoIconButton(
                 title = tr(language, "Dein „Warum“", "შენი „რატომ“", "你的“为什么”", "Your 'Why'", "Votre motivation"),
                 explanation = tr(
@@ -59,7 +80,8 @@ internal fun HabitMindsetSectionBody(
                     "Your personal reason helps keep you grounded on tough days and powers motivational reminders.",
                     "Votre raison personnelle vous aide à rester motivé dans les moments difficiles."
                 ),
-                onClick = onShowInfoDialog
+                onClick = onShowInfoDialog,
+                accentColor = effectiveAccent
             )
         }
 
@@ -76,17 +98,49 @@ internal fun HabitMindsetSectionBody(
             ),
             singleLine = false,
             maxLines = 3,
-            accentColor = effectiveAccent
+            accentColor = if (whyError) ErrorRed else effectiveAccent
         )
+        if (whyError) {
+            Text(
+                text = tr(
+                    language,
+                    "Bitte trage dein „Warum“ ein, um diese Gewohnheit zu erstellen.",
+                    "გთხოვთ შეავსოთ „რატომ“.",
+                    "请填写你的动机（“为什么”）以创建习惯。",
+                    "Please enter your 'Why' to create this habit.",
+                    "Veuillez renseigner votre « Pourquoi » pour créer cette habitude."
+                ),
+                fontFamily = FrequencyBodyFontFamily,
+                style = MaterialTheme.typography.labelSmall,
+                color = ErrorRed
+            )
+        }
 
         // Minimal Viable Rule
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = tr(language, "Notfall-Regel (Minimalversion)", "მინიმალური ვერსია", "最小可行版本", "Minimal Viable Rule", "Règle minimale"),
+                fontFamily = FrequencyDisplayFontFamily,
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
+                color = if (highlightMinimalViablePrompt) TextPrimary else palette.mutedMeta,
                 fontWeight = FontWeight.SemiBold
             )
+            if (highlightMinimalViablePrompt) {
+                Surface(
+                    shape = FrequencyShapes.ChipShape,
+                    color = effectiveAccent.copy(alpha = if (isEInk) 0.12f else 0.16f),
+                    border = BorderStroke(1.dp, effectiveAccent.copy(alpha = 0.4f))
+                ) {
+                    Text(
+                        text = tr(language, "Empfohlen", "რეკომენდებული", "推荐", "Suggested", "Recommandé"),
+                        fontFamily = FrequencyDisplayFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accentLuminous,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
             InfoIconButton(
                 title = tr(language, "Minimal Viable Version", "მინიმალური ვერსია", "最小可行版本", "Minimal Viable Version", "Version minimale"),
                 explanation = tr(
@@ -97,7 +151,8 @@ internal fun HabitMindsetSectionBody(
                     "The smallest doable version on busy days (e.g. just 1 page or 1 minute) so you keep your momentum alive.",
                     "La plus petite version possible les jours chargés (ex. 1 page ou 1 minute)."
                 ),
-                onClick = onShowInfoDialog
+                onClick = onShowInfoDialog,
+                accentColor = effectiveAccent
             )
         }
 
@@ -126,9 +181,10 @@ internal fun HabitStackingSectionBody(
     allFolders: List<HabitFolder>,
     onShowInfoDialog: (String, String) -> Unit
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = activeColor
+    val borderColor = if (isEInk) palette.border else palette.borderSubtle
     var showSelectDialog by remember { mutableStateOf(false) }
 
     if (showSelectDialog) {
@@ -150,8 +206,9 @@ internal fun HabitStackingSectionBody(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = tr(language, "Nach welcher Gewohnheit ausführen?", "რომელი ჩვევის შემდეგ?", "紧随哪个现有习惯？", "Trigger after which habit?", "Après quelle habitude ?"),
+                fontFamily = FrequencyDisplayFontFamily,
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
+                color = palette.mutedMeta,
                 fontWeight = FontWeight.SemiBold
             )
             InfoIconButton(
@@ -164,14 +221,15 @@ internal fun HabitStackingSectionBody(
                     "Attach this habit to an existing daily anchor: 'After I finish [Anchor], I will immediately start [New Habit].'",
                     "Reliez cette habitude à une routine déjà acquise pour créer un déclencheur automatique."
                 ),
-                onClick = onShowInfoDialog
+                onClick = onShowInfoDialog,
+                accentColor = effectiveAccent
             )
         }
 
         if (selectedStackedHabit != null) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = ProgressTrack.copy(alpha = 0.65f),
+                shape = FrequencyShapes.ControlShape,
+                color = palette.elevatedBg,
                 border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -191,13 +249,14 @@ internal fun HabitStackingSectionBody(
                             "\"After '${selectedStackedHabit.name}'...\"",
                             "« Après '${selectedStackedHabit.name}'… »"
                         ),
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                        color = effectiveAccent,
+                        color = palette.accentLuminous,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { onSelectStackedHabit(null) }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { onSelectStackedHabit(null) }) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = palette.mutedMeta, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -205,9 +264,9 @@ internal fun HabitStackingSectionBody(
 
         Surface(
             onClick = { showSelectDialog = true },
-            shape = RoundedCornerShape(12.dp),
-            color = ProgressTrack.copy(alpha = 0.7f),
-            border = BorderStroke(1.dp, borderColor),
+            shape = FrequencyShapes.ControlShape,
+            color = palette.inputBg,
+            border = BorderStroke(if (isEInk) 1.25.dp else 1.dp, palette.border),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -224,7 +283,7 @@ internal fun HabitStackingSectionBody(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Search, contentDescription = null, tint = palette.mutedMeta, modifier = Modifier.size(18.dp))
                     Text(
                         text = selectedStackedHabit?.name ?: tr(
                             language,
@@ -234,13 +293,14 @@ internal fun HabitStackingSectionBody(
                             "Choose anchor habit...",
                             "Choisir une habitude d'ancrage..."
                         ),
+                        fontFamily = FrequencyBodyFontFamily,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (selectedStackedHabit != null) TextPrimary else TextSecondary,
+                        color = if (selectedStackedHabit != null) TextPrimary else palette.mutedMeta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextSecondary)
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = palette.mutedMeta)
             }
         }
     }

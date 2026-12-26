@@ -11,6 +11,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +22,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
@@ -51,6 +53,7 @@ import java.util.concurrent.Executors
 @Composable
 fun WebDavQrScannerDialog(
     lang: String,
+    accentColor: Color = PrimaryViolet,
     onQrScanned: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -81,11 +84,13 @@ fun WebDavQrScannerDialog(
                 if (hasCameraPermission) {
                     CameraPreviewWithScanner(
                         onQrScanned = onQrScanned,
-                        lang = lang
+                        lang = lang,
+                        accentColor = accentColor
                     )
                 } else {
                     CameraPermissionRationale(
                         lang = lang,
+                        accentColor = accentColor,
                         onRequestPermission = {
                             permissionLauncher.launch(Manifest.permission.CAMERA)
                         },
@@ -100,7 +105,8 @@ fun WebDavQrScannerDialog(
                         .statusBarsPadding()
                         .padding(16.dp)
                         .align(Alignment.TopEnd)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                         .testTag("close_qr_scanner_button")
                 ) {
                     Icon(
@@ -117,7 +123,8 @@ fun WebDavQrScannerDialog(
 @Composable
 private fun CameraPreviewWithScanner(
     onQrScanned: (String) -> Unit,
-    lang: String
+    lang: String,
+    accentColor: Color = PrimaryViolet
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasDetected by remember { mutableStateOf(false) }
@@ -202,7 +209,7 @@ private fun CameraPreviewWithScanner(
         )
 
         // Overlay with cutout reticle
-        ScannerOverlay()
+        ScannerOverlay(accentColor = accentColor)
 
         // Instructions banner at bottom
         Column(
@@ -210,7 +217,8 @@ private fun CameraPreviewWithScanner(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 36.dp, start = 24.dp, end = 24.dp)
-                .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                .background(Color.Black.copy(alpha = 0.74f), RoundedCornerShape(FrequencyShapes.CardRadius))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(FrequencyShapes.CardRadius))
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -223,6 +231,7 @@ private fun CameraPreviewWithScanner(
                     "Align Nextcloud QR code inside frame",
                     "Centrez le QR code Nextcloud dans le cadre"
                 ),
+                fontFamily = FrequencyDisplayFontFamily,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
@@ -238,6 +247,7 @@ private fun CameraPreviewWithScanner(
                     "Hint: In Nextcloud go to Settings → Security → 'New app password'",
                     "Astuce : Dans Nextcloud, Paramètres → Sécurité → 'Nouveau mot de passe d\\'application'"
                 ),
+                fontFamily = FrequencyBodyFontFamily,
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
@@ -247,7 +257,8 @@ private fun CameraPreviewWithScanner(
 }
 
 @Composable
-private fun ScannerOverlay() {
+private fun ScannerOverlay(accentColor: Color = PrimaryViolet) {
+    val cornerColor = if (LocalEInkMode.current) lerp(accentColor, Color.White, 0.2f) else accentColor
     Canvas(modifier = Modifier.fillMaxSize()) {
         val boxSize = size.minDimension * 0.7f
         val left = (size.width - boxSize) / 2f
@@ -266,7 +277,6 @@ private fun ScannerOverlay() {
         // Reticle Corners
         val strokeWidth = 4.dp.toPx()
         val cornerLength = 32.dp.toPx()
-        val cornerColor = PrimaryViolet
 
         // Top-left
         drawLine(cornerColor, Offset(left, top), Offset(left + cornerLength, top), strokeWidth)
@@ -289,9 +299,16 @@ private fun ScannerOverlay() {
 @Composable
 private fun CameraPermissionRationale(
     lang: String,
+    accentColor: Color = PrimaryViolet,
     onRequestPermission: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val effectiveAccent = accentColor
+    val onAccentColor = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val luminousTint = lerp(accentColor, Color.White, 0.26f)
+    val badgeBg = accentColor.copy(alpha = 0.2f)
+    val badgeBorder = accentColor.copy(alpha = 0.45f)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -302,13 +319,14 @@ private fun CameraPermissionRationale(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .background(PrimaryViolet.copy(alpha = 0.2f), CircleShape),
+                .background(badgeBg, CircleShape)
+                .border(1.dp, badgeBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.QrCodeScanner,
                 contentDescription = null,
-                tint = PrimaryViolet,
+                tint = luminousTint,
                 modifier = Modifier.size(36.dp)
             )
         }
@@ -324,6 +342,7 @@ private fun CameraPermissionRationale(
                 "Camera permission required",
                 "Permission caméra requise"
             ),
+            fontFamily = FrequencyDisplayFontFamily,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = Color.White,
@@ -341,6 +360,7 @@ private fun CameraPermissionRationale(
                 "To scan the Nextcloud credentials QR code, camera access is needed. Processing is 100% local on device (FOSS).",
                 "Pour scanner le QR code Nextcloud, l\\'accès à la caméra est nécessaire. Traitement 100% local (FOSS)."
             ),
+            fontFamily = FrequencyBodyFontFamily,
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White.copy(alpha = 0.8f),
             textAlign = TextAlign.Center
@@ -348,31 +368,26 @@ private fun CameraPermissionRationale(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Button(
+        FrequencyPrimaryButton(
+            text = tr(lang, "Kamera erlauben", "ნებართვის მიცემა", "开启相机权限", "Allow Camera", "Autoriser la caméra"),
             onClick = onRequestPermission,
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().testTag("grant_camera_permission_button")
-        ) {
-            Text(
-                text = tr(lang, "Kamera erlauben", "ნებართვის მიცემა", "开启相机权限", "Allow Camera", "Autoriser la caméra"),
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-        }
+            accentColor = accentColor,
+            containerColor = effectiveAccent,
+            contentColor = onAccentColor,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "grant_camera_permission_button"
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedButton(
+        FrequencySecondaryButton(
+            text = tr(lang, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
             onClick = onDismiss,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-            shape = RoundedCornerShape(12.dp),
+            accentColor = accentColor,
+            containerColor = Color.Transparent,
+            borderColor = Color.White.copy(alpha = 0.35f),
+            textColor = Color.White,
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = tr(lang, "Abbrechen", "გაუქმება", "取消", "Cancel", "Annuler"),
-                color = Color.White
-            )
-        }
+        )
     }
 }

@@ -187,13 +187,14 @@ object AchievementEvaluator {
         }.toMutableList()
 
         // Add custom milestone rewards as virtual achievements
-        val customMilestones = rewards.filter { it.conditionType == "STREAK" || it.conditionType == "COMPLETIONS" }
+        val customMilestones = rewards.filter { it.conditionType == "STREAK" || it.conditionType == "COMPLETIONS" || it.conditionType == "GOAL_COMPLETE" }
         customMilestones.forEach { reward ->
             val habitStat = stats.habitStreaks.find { it.habit.id == reward.habitId }
             if (habitStat != null) {
                 val isReached = when (reward.conditionType) {
                     "STREAK" -> habitStat.longestStreak >= reward.conditionValue
                     "COMPLETIONS" -> habitStat.totalCompletions >= reward.conditionValue
+                    "GOAL_COMPLETE" -> habitStat.habit.isCompletedGoal || reward.unlockedAt > 0L
                     else -> false
                 }
                 

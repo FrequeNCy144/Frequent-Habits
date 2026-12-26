@@ -29,6 +29,7 @@ class ReviewNotificationReceiver : BroadcastReceiver() {
             "ka" -> "მიმოხილვის შეტყობინებები"
             "zh" -> "回顾提醒通知"
             "fr" -> "Notifications de rétrospectives"
+            "ru" -> "Уведомления об итогах"
             else -> "Review Notifications"
         }
         val channelDesc = when (language) {
@@ -36,6 +37,7 @@ class ReviewNotificationReceiver : BroadcastReceiver() {
             "ka" -> "შეხსენება ყოველთვიური და წლიური მიმოხილვებისთვის"
             "zh" -> "提醒查看月度和年度回顾"
             "fr" -> "Rappelle les bilans mensuels et annuels"
+            "ru" -> "Напоминает о месячных и годовых итогах"
             else -> "Reminds of monthly and annual reviews"
         }
 

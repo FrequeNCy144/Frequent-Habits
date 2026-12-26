@@ -2,13 +2,14 @@ package com.example.ui.screens.stats
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material3.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.PerfectDaysStats
 import com.example.tr
 import com.example.ui.components.InfoIconButton
+import com.example.ui.components.StreakFlameIcon
 import com.example.ui.theme.*
 
 @Composable
@@ -28,6 +30,7 @@ fun OverallPerfectDaysCard(
     perfectDaysStats: PerfectDaysStats,
     language: String,
     accentColor: Color = PrimaryViolet,
+    onPendingFlameClick: (() -> Unit)? = null,
     onInfoClick: (String, String) -> Unit
 ) {
     val currentStreakExplanation = tr(
@@ -66,29 +69,33 @@ fun OverallPerfectDaysCard(
         if (perfectDaysStats.perfectDaysStreak == 1) "Jour" else "Jours"
     )
 
-    val isEInk = LocalEInkMode.current
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
 
-    // Row of 2 streak cards (Aktuelle Serie & Beste Serie) matching HabitDetailScreen design
+    // Row of 2 streak cards (Aktuelle Serie & Beste Serie) matching Frequency design
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Current streak card (Flame)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        val hasPendingPast = perfectDaysStats.hasPendingPastDays
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .border(
-                    if (isEInk) 1.5.dp else 1.2.dp,
-                    if (isEInk) Color(0xFF111115) else AppBorder,
-                    RoundedCornerShape(20.dp)
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.CardShape
+                )
+                .then(
+                    if (hasPendingPast && onPendingFlameClick != null) {
+                        Modifier.clickable(onClick = onPendingFlameClick)
+                    } else Modifier
                 )
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(14.dp)
             ) {
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     InfoIconButton(
@@ -101,34 +108,32 @@ fun OverallPerfectDaysCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else ProgressTrack.copy(alpha = 0.35f), CircleShape),
+                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.05f) else palette.elevatedBg, CircleShape)
+                            .border(1.dp, palette.borderSubtle, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.LocalFireDepartment,
+                        StreakFlameIcon(
+                            streak = perfectDaysStats.currentStreak,
+                            hasPendingPastDays = hasPendingPast,
+                            isPerfectDay = true,
                             contentDescription = "Current streak",
-                            tint = when {
-                                isEInk && perfectDaysStats.currentStreak > 0 -> Color(0xFF111115)
-                                isEInk -> Color(0xFF71717A)
-                                perfectDaysStats.currentStreak > 0 -> PerfectStreakFlame
-                                else -> TextSecondary.copy(alpha = 0.4f)
-                            },
-                            modifier = Modifier.size(24.dp)
+                            size = 24.dp
                         )
                     }
 
                     Text(
                         text = tr(language, "Aktuelle Serie", "მიმდინარე სერია", "当前连续", "Current streak", "Série actuelle"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary,
-                        fontWeight = FontWeight.Bold,
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta,
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -136,8 +141,9 @@ fun OverallPerfectDaysCard(
 
                     Text(
                         text = currentDaysText,
-                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
                         fontSize = 22.sp,
+                        letterSpacing = (-0.5).sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center
@@ -147,21 +153,18 @@ fun OverallPerfectDaysCard(
         }
 
         // Best streak card (Trophy)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = AppCard),
-            shape = RoundedCornerShape(20.dp),
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .border(
-                    if (isEInk) 1.5.dp else 1.2.dp,
-                    if (isEInk) Color(0xFF111115) else AppBorder,
-                    RoundedCornerShape(20.dp)
+                .frequencyCardSurface(
+                    palette = palette,
+                    shape = FrequencyShapes.CardShape
                 )
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(14.dp)
             ) {
                 Box(modifier = Modifier.align(Alignment.TopEnd)) {
                     InfoIconButton(
@@ -174,24 +177,23 @@ fun OverallPerfectDaysCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.08f) else ProgressTrack.copy(alpha = 0.35f), CircleShape),
+                            .background(if (isEInk) Color(0xFF111115).copy(alpha = 0.05f) else palette.elevatedBg, CircleShape)
+                            .border(1.dp, palette.borderSubtle, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.EmojiEvents,
                             contentDescription = "Best streak",
                             tint = when {
-                                isEInk && perfectDaysStats.perfectDaysStreak > 0 -> Color(0xFF111115)
-                                isEInk -> Color(0xFF71717A)
-                                perfectDaysStats.perfectDaysStreak > 0 -> PerfectStreakFlame
-                                else -> TextSecondary.copy(alpha = 0.4f)
+                                perfectDaysStats.perfectDaysStreak > 0 -> HabitStreakFlame
+                                else -> palette.mutedMeta.copy(alpha = 0.45f)
                             },
                             modifier = Modifier.size(24.dp)
                         )
@@ -199,9 +201,10 @@ fun OverallPerfectDaysCard(
 
                     Text(
                         text = tr(language, "Beste Serie", "საუკეთესო სერია", "最佳连续", "Best streak", "Meilleure série"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary,
-                        fontWeight = FontWeight.Bold,
+                        fontFamily = FrequencyBodyFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.mutedMeta,
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -209,8 +212,9 @@ fun OverallPerfectDaysCard(
 
                     Text(
                         text = longestDaysText,
-                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FrequencyDisplayFontFamily,
                         fontSize = 22.sp,
+                        letterSpacing = (-0.5).sp,
                         color = TextPrimary,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center

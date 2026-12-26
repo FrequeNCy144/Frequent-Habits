@@ -1,25 +1,18 @@
 package com.example.ui.screens.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.NightsStay
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,17 +33,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val DAY_START_PRESETS = listOf(0, 2, 4, 6)
-
 @Composable
 fun DayStartSettingsCard(
     language: String,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
-    val isEInk = LocalEInkMode.current
-    val strokeWidth = if (isEInk) 1.5.dp else 1.dp
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
-    val accentTint = if (isEInk) Color(0xFF111115) else PrimaryViolet
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val onAccent = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val selectedRim = if (isEInk) lerp(effectiveAccent, Color.Black, 0.35f) else lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    val iconTint = palette.accentLuminous
 
     val dayStartHour by viewModel.dayStartHour.collectAsStateWithLifecycle()
     val todayDateStr by viewModel.todayDateString.collectAsStateWithLifecycle()
@@ -103,9 +97,11 @@ fun DayStartSettingsCard(
                 "de" -> Locale.GERMANY
                 "zh" -> Locale.SIMPLIFIED_CHINESE
                 "fr" -> Locale.FRANCE
+                "ru" -> Locale.forLanguageTag("ru")
                 else -> Locale.US
             }
-            LocalDate.parse(previewTodayDateStr).format(DateTimeFormatter.ofPattern("EEE, d. MMM", loc))
+            val pat = if (language == "ru") "EEE, d MMM" else "EEE, d. MMM"
+            LocalDate.parse(previewTodayDateStr).format(DateTimeFormatter.ofPattern(pat, loc))
         } catch (_: Exception) {
             previewTodayDateStr
         }
@@ -115,9 +111,6 @@ fun DayStartSettingsCard(
         String.format(Locale.US, "%02d:00", previewHour)
     }
     val formattedCutoffLabel = if (language == "de") "$formattedCutoff Uhr" else formattedCutoff
-
-    val decreaseDesc = tr(language, "Stunde verringern", "საათის შემცირება", "减少一小时", "Decrease hour", "Diminuer l'heure")
-    val increaseDesc = tr(language, "Stunde erhöhen", "საათის გაზრდა", "增加一小时", "Increase hour", "Augmenter l'heure")
 
     val cardTitle = tr(
         language,
@@ -137,15 +130,15 @@ fun DayStartSettingsCard(
     )
     val infoExplanation = dayStartInfoExplanation(language)
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = AppCard),
-        shape = RoundedCornerShape(20.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(strokeWidth, borderColor, RoundedCornerShape(20.dp))
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header row: icon + title on left, crisp cutoff pill + info button on right
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -159,11 +152,12 @@ fun DayStartSettingsCard(
                     Icon(
                         imageVector = Icons.Default.NightsStay,
                         contentDescription = null,
-                        tint = accentTint,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = cardTitle,
+                        fontFamily = FrequencyDisplayFontFamily,
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
@@ -180,30 +174,19 @@ fun DayStartSettingsCard(
                 ) {
                     val isOffsetActive = previewHour > 0
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = when {
-                            isOffsetActive && isEInk -> Color(0xFF111115)
-                            isOffsetActive -> PrimaryViolet.copy(alpha = 0.14f)
-                            else -> AppBg
-                        },
+                        shape = FrequencyShapes.ChipShape,
+                        color = if (isOffsetActive) effectiveAccent else palette.elevatedBg,
                         border = BorderStroke(
-                            width = 1.dp,
-                            color = when {
-                                isOffsetActive && isEInk -> Color(0xFF111115)
-                                isOffsetActive -> PrimaryViolet.copy(alpha = 0.45f)
-                                else -> borderColor
-                            }
+                            width = if (isEInk) 1.25.dp else 1.dp,
+                            color = if (isOffsetActive) selectedRim else palette.border
                         )
                     ) {
                         Text(
                             text = formattedCutoffLabel,
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = when {
-                                isOffsetActive && isEInk -> Color.White
-                                isOffsetActive -> PrimaryViolet
-                                else -> TextPrimary
-                            },
+                            color = if (isOffsetActive) onAccent else TextPrimary,
                             modifier = Modifier
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                                 .testTag("day_start_value_label")
@@ -214,6 +197,7 @@ fun DayStartSettingsCard(
                         title = infoTitle,
                         explanation = infoExplanation,
                         onClick = { _, _ -> showInfoDialog = true },
+                        accentColor = effectiveAccent,
                         modifier = Modifier.testTag("day_start_info_btn")
                     )
                 }
@@ -230,122 +214,47 @@ fun DayStartSettingsCard(
                     "Shift when a new habit day begins for late nights (00:00–16:00).",
                     "Décalez le début de votre journée d'habitudes entre 00:00 et 16:00."
                 ),
+                fontFamily = FrequencyBodyFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = palette.mutedMeta
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Quick preset pills matching Settings FilterChip style
+            FrequencySlider(
+                value = sliderHour,
+                onValueChange = { if (!isUpdating) sliderHour = it },
+                onValueChangeFinished = {
+                    requestHourChange(sliderHour.roundToInt())
+                },
+                valueRange = EffectiveDateHelper.MIN_HOUR.toFloat()..EffectiveDateHelper.MAX_HOUR.toFloat(),
+                steps = (EffectiveDateHelper.MAX_HOUR - EffectiveDateHelper.MIN_HOUR) - 1,
+                enabled = !isUpdating,
+                accentColor = accentColor,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "day_start_slider"
+            )
+
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                DAY_START_PRESETS.forEach { presetHour ->
-                    val selected = previewHour == presetHour
-                    val presetText = String.format(Locale.US, "%02d:00", presetHour)
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = when {
-                            selected && isEInk -> Color(0xFF111115)
-                            selected -> PrimaryViolet.copy(alpha = 0.16f)
-                            else -> AppBg
-                        },
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else strokeWidth,
-                            color = when {
-                                selected -> accentTint
-                                else -> borderColor
-                            }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = !isUpdating, role = Role.Button) {
-                                requestHourChange(presetHour)
-                            }
-                            .testTag("day_start_preset_$presetHour")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text(
-                                text = presetText,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = when {
-                                    selected && isEInk -> Color.White
-                                    selected -> PrimaryViolet
-                                    else -> TextPrimary
-                                },
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Fine control: accessible -/+ buttons flanking the Material 3 Slider
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val canMinus = !isUpdating && dayStartHour > EffectiveDateHelper.MIN_HOUR
-                DayStartStepButton(
-                    icon = Icons.Default.Remove,
-                    enabled = canMinus,
-                    contentDesc = decreaseDesc,
-                    strokeWidth = strokeWidth,
-                    borderColor = borderColor,
-                    onClick = { requestHourChange(dayStartHour - 1) },
-                    modifier = Modifier.testTag("day_start_minus_btn")
-                )
-
-                Slider(
-                    value = sliderHour,
-                    onValueChange = { if (!isUpdating) sliderHour = it },
-                    onValueChangeFinished = {
-                        requestHourChange(sliderHour.roundToInt())
-                    },
-                    valueRange = EffectiveDateHelper.MIN_HOUR.toFloat()..EffectiveDateHelper.MAX_HOUR.toFloat(),
-                    steps = (EffectiveDateHelper.MAX_HOUR - EffectiveDateHelper.MIN_HOUR) - 1,
-                    enabled = !isUpdating,
-                    colors = SliderDefaults.colors(
-                        thumbColor = accentTint,
-                        activeTrackColor = accentTint,
-                        inactiveTrackColor = if (isEInk) Color(0xFFD6D6DC) else ProgressTrack,
-                        activeTickColor = Color.Transparent,
-                        inactiveTickColor = Color.Transparent
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("day_start_slider")
-                )
-
-                val canPlus = !isUpdating && dayStartHour < EffectiveDateHelper.MAX_HOUR
-                DayStartStepButton(
-                    icon = Icons.Default.Add,
-                    enabled = canPlus,
-                    contentDesc = increaseDesc,
-                    strokeWidth = strokeWidth,
-                    borderColor = borderColor,
-                    onClick = { requestHourChange(dayStartHour + 1) },
-                    modifier = Modifier.testTag("day_start_plus_btn")
-                )
+                Text(text = "00:00", fontFamily = FrequencyDisplayFontFamily, style = MaterialTheme.typography.labelSmall, color = palette.mutedMeta)
+                Text(text = "08:00", fontFamily = FrequencyDisplayFontFamily, style = MaterialTheme.typography.labelSmall, color = palette.mutedMeta)
+                Text(text = "16:00", fontFamily = FrequencyDisplayFontFamily, style = MaterialTheme.typography.labelSmall, color = palette.mutedMeta)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Soft live preview strip matching BehaviorGameModeCard status pane
             Surface(
-                color = if (isEInk) Color(0xFFF3F3F6) else PrimaryViolet.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(12.dp),
-                border = if (isEInk) BorderStroke(1.dp, Color(0xFF111115)) else null,
+                color = palette.elevatedBg,
+                shape = FrequencyShapes.ControlShape,
+                border = BorderStroke(
+                    if (isEInk) 1.25.dp else 1.dp,
+                    palette.border
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -356,7 +265,7 @@ fun DayStartSettingsCard(
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = accentTint,
+                        tint = iconTint,
                         modifier = Modifier.size(16.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -369,8 +278,9 @@ fun DayStartSettingsCard(
                                 "Active habit day: $formattedPreviewDate",
                                 "Jour actif : $formattedPreviewDate"
                             ),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.labelMedium,
-                            color = accentTint,
+                            color = iconTint,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -396,8 +306,9 @@ fun DayStartSettingsCard(
                                     "Par défaut : chaque nouvelle journée commence à minuit."
                                 )
                             },
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = palette.mutedMeta,
                             fontSize = 12.sp,
                             lineHeight = 16.sp
                         )
@@ -411,6 +322,8 @@ fun DayStartSettingsCard(
         ExplanationDialog(
             title = infoTitle,
             explanation = infoExplanation,
+            language = language,
+            accentColor = accentColor,
             onDismiss = { showInfoDialog = false }
         )
     }
@@ -421,7 +334,8 @@ fun DayStartSettingsCard(
             language = language,
             targetHour = activePending.first,
             impact = activePending.second,
-            accentTint = accentTint,
+            accentTint = effectiveAccent,
+            accentColor = accentColor,
             onDismiss = {
                 pendingChange = null
                 sliderHour = dayStartHour.toFloat()
@@ -449,35 +363,3 @@ fun DayStartSettingsCard(
         )
     }
 }
-
-@Composable
-private fun DayStartStepButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    enabled: Boolean,
-    contentDesc: String,
-    strokeWidth: androidx.compose.ui.unit.Dp,
-    borderColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = AppBg,
-        border = BorderStroke(strokeWidth, if (enabled) borderColor else borderColor.copy(alpha = 0.45f)),
-        modifier = modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = contentDesc }
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.35f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-

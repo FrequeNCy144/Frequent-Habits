@@ -1,1 +1,1 @@
-A beautiful, private & feature-packed open-source habit tracker for Android.
+Clean habit tracking with deep stats, focus tools & open-source privacy.

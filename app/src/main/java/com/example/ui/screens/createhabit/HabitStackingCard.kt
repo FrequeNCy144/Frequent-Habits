@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,11 +54,20 @@ internal fun HabitStackingSelectionDialog(
         }
     }
 
+    val palette = rememberFrequencyPalette(accentColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = accentColor
+    val onAccent = if (effectiveAccent.luminance() > 0.58f) Color.Black else Color.White
+    val selectedRim = if (isEInk) {
+        lerp(effectiveAccent, Color.Black, 0.35f)
+    } else {
+        lerp(effectiveAccent, Color.White, 0.25f).copy(alpha = 0.45f)
+    }
+
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = AppCard,
-            border = BorderStroke(1.dp, AppBorder),
+        FrequencyDialogSurface(
+            accentColor = effectiveAccent,
+            shape = FrequencyShapes.DialogShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.82f)
@@ -75,6 +86,7 @@ internal fun HabitStackingSelectionDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = tr(language, "Anker-Gewohnheit wählen", "ანკერის არჩევა", "选择锚点习惯", "Choose Anchor Habit"),
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
@@ -87,8 +99,9 @@ internal fun HabitStackingSelectionDialog(
                                 "按字母排序（共 ${activeHabits.size} 个）",
                                 "Sorted alphabetically (${activeHabits.size} available)"
                             ),
+                            fontFamily = FrequencyBodyFontFamily,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = palette.mutedMeta
                         )
                     }
                     IconButton(
@@ -98,7 +111,7 @@ internal fun HabitStackingSelectionDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = TextSecondary,
+                            tint = TextPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -112,7 +125,8 @@ internal fun HabitStackingSelectionDialog(
                     onValueChange = { searchQuery = it },
                     placeholderText = tr(language, "Gewohnheit suchen...", "ძებნა...", "搜索习惯...", "Search habit..."),
                     singleLine = true,
-                    containerColor = ProgressTrack,
+                    containerColor = palette.inputBg,
+                    accentColor = effectiveAccent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
@@ -123,9 +137,12 @@ internal fun HabitStackingSelectionDialog(
                 // Option: Standalone / No Anchor
                 Surface(
                     onClick = { onSelectStackedHabit(null) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selectedStackedHabit == null) accentColor.copy(alpha = 0.12f) else ProgressTrack,
-                    border = BorderStroke(1.dp, if (selectedStackedHabit == null) accentColor.copy(alpha = 0.4f) else AppBorder),
+                    shape = FrequencyShapes.ControlShape,
+                    color = if (selectedStackedHabit == null) effectiveAccent else palette.elevatedBg,
+                    border = BorderStroke(
+                        if (isEInk && selectedStackedHabit == null) 1.5.dp else 1.dp,
+                        if (selectedStackedHabit == null) selectedRim else palette.border
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -143,13 +160,16 @@ internal fun HabitStackingSelectionDialog(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(TextSecondary.copy(alpha = 0.15f)),
+                                    .background(
+                                        if (selectedStackedHabit == null) onAccent.copy(alpha = 0.20f)
+                                        else palette.cardBg
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = null,
-                                    tint = TextSecondary,
+                                    tint = if (selectedStackedHabit == null) onAccent else TextPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -161,16 +181,17 @@ internal fun HabitStackingSelectionDialog(
                                     "无锚点习惯（独立）",
                                     "No Anchor Habit (Standalone)"
                                 ),
+                                fontFamily = FrequencyDisplayFontFamily,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (selectedStackedHabit == null) accentColor else TextPrimary,
-                                fontWeight = if (selectedStackedHabit == null) FontWeight.Bold else FontWeight.Medium
+                                color = if (selectedStackedHabit == null) onAccent else TextPrimary,
+                                fontWeight = if (selectedStackedHabit == null) FontWeight.Bold else FontWeight.SemiBold
                             )
                         }
                         if (selectedStackedHabit == null) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = accentColor,
+                                tint = onAccent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -178,7 +199,7 @@ internal fun HabitStackingSelectionDialog(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = AppBorder, thickness = 1.dp)
+                HorizontalDivider(color = palette.borderSubtle, thickness = 1.dp)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // List of habits with 1px divider between each
@@ -191,7 +212,8 @@ internal fun HabitStackingSelectionDialog(
                     ) {
                         Text(
                             text = tr(language, "Keine Gewohnheiten gefunden", "ვერ მოიძებნა", "未找到习惯", "No habits found"),
-                            color = TextSecondary,
+                            fontFamily = FrequencyBodyFontFamily,
+                            color = palette.mutedMeta,
                             fontSize = 14.sp
                         )
                     }
@@ -203,7 +225,8 @@ internal fun HabitStackingSelectionDialog(
                     ) {
                         itemsIndexed(filteredHabits, key = { _, habit -> habit.id }) { index, habit ->
                             val isSelected = habit.id == selectedStackedHabit?.id
-                            val hColor = HabitIconMapping.getColor(habit.color)
+                            val rawHColor = HabitIconMapping.getColor(habit.color)
+                            val hColor = if (isEInk && rawHColor.luminance() > 0.58f) lerp(rawHColor, Color(0xFF0F172A), 0.25f) else rawHColor
                             val folder = allFolders.find { it.id == habit.folderId }
 
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -211,7 +234,7 @@ internal fun HabitStackingSelectionDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isSelected) accentColor.copy(alpha = 0.12f) else Color.Transparent)
+                                        .background(if (isSelected) effectiveAccent else Color.Transparent)
                                         .clickable { onSelectStackedHabit(habit) }
                                         .padding(horizontal = 8.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -227,13 +250,15 @@ internal fun HabitStackingSelectionDialog(
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .clip(CircleShape)
-                                                .background(hColor.copy(alpha = 0.2f)),
+                                                .background(
+                                                    if (isSelected) onAccent.copy(alpha = 0.20f) else hColor.copy(alpha = 0.18f)
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = HabitIconMapping.getIcon(habit.icon),
                                                 contentDescription = null,
-                                                tint = hColor,
+                                                tint = if (isSelected) onAccent else hColor,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -241,17 +266,19 @@ internal fun HabitStackingSelectionDialog(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = habit.name,
+                                                fontFamily = FrequencyDisplayFontFamily,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                                color = if (isSelected) accentColor else TextPrimary,
+                                                color = if (isSelected) onAccent else TextPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             if (folder != null) {
                                                 Text(
                                                     text = folder.name,
+                                                    fontFamily = FrequencyBodyFontFamily,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = TextSecondary,
+                                                    color = if (isSelected) onAccent.copy(alpha = 0.85f) else palette.mutedMeta,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -265,11 +292,21 @@ internal fun HabitStackingSelectionDialog(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         if (folder != null) {
-                                            val fColor = HabitIconMapping.getColor(folder.color)
+                                            val rawFColor = HabitIconMapping.getColor(folder.color)
+                                            val fColor = if (isEInk && rawFColor.luminance() > 0.58f) lerp(rawFColor, Color(0xFF0F172A), 0.25f) else rawFColor
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
-                                                color = fColor.copy(alpha = 0.15f),
-                                                border = BorderStroke(1.dp, fColor.copy(alpha = 0.35f))
+                                                color = when {
+                                                    isSelected -> onAccent.copy(alpha = 0.16f)
+                                                    else -> fColor.copy(alpha = 0.15f)
+                                                },
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    when {
+                                                        isSelected -> onAccent.copy(alpha = 0.40f)
+                                                        else -> fColor.copy(alpha = if (isEInk) 0.70f else 0.35f)
+                                                    }
+                                                )
                                             ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -279,13 +316,14 @@ internal fun HabitStackingSelectionDialog(
                                                     Icon(
                                                         imageVector = HabitIconMapping.getIcon(folder.icon),
                                                         contentDescription = null,
-                                                        tint = fColor,
+                                                        tint = if (isSelected) onAccent else fColor,
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                     Text(
                                                         text = folder.name,
+                                                        fontFamily = FrequencyDisplayFontFamily,
                                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                                        color = fColor,
+                                                        color = if (isSelected) onAccent else fColor,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -297,7 +335,7 @@ internal fun HabitStackingSelectionDialog(
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = "Selected",
-                                                tint = accentColor,
+                                                tint = onAccent,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -307,7 +345,7 @@ internal fun HabitStackingSelectionDialog(
                                 // 1px separator line between rows (as requested by user)
                                 if (index < filteredHabits.lastIndex) {
                                     HorizontalDivider(
-                                        color = AppBorder.copy(alpha = 0.65f),
+                                        color = palette.borderSubtle,
                                         thickness = 1.dp,
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                                     )

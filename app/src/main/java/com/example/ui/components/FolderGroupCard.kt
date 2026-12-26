@@ -1,8 +1,17 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -21,6 +30,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +45,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +53,10 @@ import com.example.data.HabitFolder
 import com.example.data.HabitUiItem
 import com.example.tr
 import com.example.ui.HabitIconMapping
+import androidx.compose.ui.graphics.lerp
+import com.example.ui.screens.today.FrequencyDisplayFontFamily
 import com.example.ui.screens.today.TodayHabitRowItem
+import com.example.ui.screens.today.rememberTodayFrequencyPalette
 import com.example.ui.theme.*
 import com.frequent.habits.R
 
@@ -77,6 +89,10 @@ fun FolderGroupCard(
     onCompleteGoal: (Habit) -> Unit,
     onMoveNestedHabitUp: (habitId: Int) -> Unit,
     onMoveNestedHabitDown: (habitId: Int) -> Unit,
+    isPastDate: Boolean = false,
+    pendingHabitCountInFolder: Int = 0,
+    onPendingFolderClick: (() -> Unit)? = null,
+    onPendingFlameClick: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val themeColor = HabitIconMapping.getColor(folder.color)
@@ -84,62 +100,87 @@ fun FolderGroupCard(
 
     val hasAnyHabits = containedHabits.isNotEmpty()
     val isOnlyOptional = totalCount == 0 && optionalCount > 0
+    val isEInk = LocalEInkMode.current
+    val isLightMode = !isEInk && AppBg.red > 0.5f
+    val palette = rememberTodayFrequencyPalette(PrimaryViolet)
+    val pastPendingAmber = when {
+        isLightMode || isEInk -> Color(0xFFD97706)
+        else -> Color(0xFFFACC15)
+    }
+    val pendingOnSelectedDateCount = containedHabits.count { it.isPendingHighlight }
+    val nonSwappedHabits = containedHabits.filter { !it.isSwappedOutDay }
     val isAllDone = completedCount == totalCount && totalCount > 0
-    val isAllFailed = containedHabits.isNotEmpty() && containedHabits.all { it.isFailed }
+    val isAllFailed = nonSwappedHabits.isNotEmpty() && nonSwappedHabits.all { it.isFailed }
     val isPartiallyDone = completedCount > 0 && !isAllDone
-    val maxStreak = containedHabits.maxOfOrNull { it.streak } ?: 0
+    val isPastPendingFolder = isPastDate && !isAllDone && !isAllFailed && !isOnlyOptional && totalCount > 0
 
-    val targetBgColor = if (coloredFolderCards) {
-        when {
-            isAllDone -> SuccessBg
-            isAllFailed -> FailedBg
-            !isCollapsed -> themeColor.copy(alpha = 0.20f)
-            else -> themeColor.copy(alpha = 0.15f)
+    val targetBgColor = when {
+        isEInk -> when {
+            isAllDone -> lerp(Color.White, SuccessGreen, 0.08f)
+            isAllFailed -> lerp(Color.White, FailedRed, 0.07f)
+            coloredFolderCards -> lerp(Color.White, themeColor, if (!isCollapsed) 0.07f else 0.05f)
+            else -> Color.White
         }
-    } else {
-        when {
-            isAllDone -> SuccessBg
-            isAllFailed -> FailedBg
-            !isCollapsed -> AppCard
-            else -> AppCard
+        coloredFolderCards -> when {
+            isAllDone -> palette.successBg
+            isAllFailed -> palette.failedBg
+            !isCollapsed -> lerp(palette.cardBg, themeColor, if (isLightMode) 0.11f else 0.16f)
+            else -> lerp(palette.cardBg, themeColor, if (isLightMode) 0.08f else 0.12f)
+        }
+        else -> when {
+            isAllDone -> palette.successBg
+            isAllFailed -> palette.failedBg
+            else -> palette.cardBg
         }
     }
 
-    val targetBorderColor = if (coloredFolderCards) {
-        when {
+    val targetBorderColor = when {
+        isEInk -> when {
             isAllDone -> SuccessGreen
             isAllFailed -> FailedRed
-            !isCollapsed -> themeColor.copy(alpha = 0.85f)
-            isPartiallyDone -> themeColor.copy(alpha = 0.70f)
-            else -> themeColor.copy(alpha = 0.50f)
+            coloredFolderCards -> themeColor
+            else -> Color(0xFF111115)
         }
-    } else {
-        when {
-            isAllDone -> SuccessGreen
-            isAllFailed -> FailedRed
-            !isCollapsed -> themeColor.copy(alpha = 0.6f)
-            isPartiallyDone -> themeColor.copy(alpha = 0.4f)
-            else -> AppBorder
+        coloredFolderCards -> when {
+            isAllDone -> SuccessGreen.copy(alpha = 0.78f)
+            isAllFailed -> FailedRed.copy(alpha = 0.78f)
+            !isCollapsed -> themeColor.copy(alpha = 0.65f)
+            isPartiallyDone -> themeColor.copy(alpha = 0.52f)
+            else -> themeColor.copy(alpha = 0.36f)
+        }
+        else -> when {
+            isAllDone -> SuccessGreen.copy(alpha = 0.78f)
+            isAllFailed -> FailedRed.copy(alpha = 0.78f)
+            !isCollapsed -> themeColor.copy(alpha = 0.48f)
+            isPartiallyDone -> themeColor.copy(alpha = 0.34f)
+            else -> palette.border
         }
     }
 
     val animatedBgColor by animateColorAsState(
         targetValue = targetBgColor,
-        animationSpec = tween(120),
+        animationSpec = if (isEInk) snap() else tween(160),
         label = "folderBgColor"
     )
     val animatedBorderColor by animateColorAsState(
         targetValue = targetBorderColor,
-        animationSpec = tween(120),
+        animationSpec = if (isEInk) snap() else tween(160),
         label = "folderBorderColor"
     )
 
     Card(
         modifier = modifier
             .fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = animatedBgColor),
-        border = BorderStroke(if (!isCollapsed) 1.5.dp else 1.dp, animatedBorderColor)
+        border = BorderStroke(
+            width = when {
+                isEInk -> 1.6.dp
+                !isCollapsed -> 1.25.dp
+                else -> 1.dp
+            },
+            color = animatedBorderColor
+        )
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
@@ -181,38 +222,16 @@ fun FolderGroupCard(
 
                 Spacer(modifier = Modifier.width(16.dp))
 
-                // Middle Info Column (strictly numerical info: Flame + 0/1, 2/3 + Mini Bar)
+                // Middle Info Column
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = folder.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(themeColor.copy(alpha = 0.2f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = tr(language, "ORDNER", "საქაღალდე", "文件夹", "FOLDER"),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.6.sp
-                                ),
-                                color = themeColor
-                            )
-                        }
-                    }
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
@@ -221,7 +240,11 @@ fun FolderGroupCard(
                     ) {
                         if (!hasAnyHabits) {
                             Text(
-                                text = tr(language, "Leer (Keine Gewohnheiten)", "ცარიელი (ჩვევების გარეშე)", "空（暂无习惯）", "Empty (No habits)", "Vide (Aucune habitude)"),
+                                text = if (pendingHabitCountInFolder > 0) {
+                                    tr(language, "Heute frei", "დღეს თავისუფალი", "今日休息", "Off today", "Libre aujourd'hui")
+                                } else {
+                                    tr(language, "Keine Gewohnheiten", "ცარიელი", "无习惯", "No habits", "Aucune habitude")
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary.copy(alpha = 0.7f)
                             )
@@ -245,16 +268,23 @@ fun FolderGroupCard(
                                 color = TextSecondary
                             )
                         } else if (totalCount == 0) {
+                            val allSwappedOut = containedHabits.isNotEmpty() && containedHabits.all { it.isSwappedOutDay }
                             Text(
-                                text = tr(language, "Pausiert", "დაპაუზებულია", "已暂停", "Paused", "En pause"),
+                                text = if (allSwappedOut) {
+                                    tr(language, "Verschoben", "გადატანილი", "已调出", "Moved", "Déplacé")
+                                } else {
+                                    tr(language, "Pausiert", "დაპაუზებულია", "已暂停", "Paused", "En pause")
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = HabitOrange
+                                color = if (allSwappedOut) TextSecondary else HabitOrange
                             )
                         } else {
                             Text(
-                                text = "$completedCount/$totalCount " + tr(language, "erledigt", "შესრულებული", "已完成", "done", "terminé"),
+                                text = "$completedCount/$totalCount",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 color = when {
                                     isAllDone -> SuccessGreen
                                     isAllFailed -> FailedRed
@@ -262,19 +292,16 @@ fun FolderGroupCard(
                                     else -> TextSecondary
                                 }
                             )
+                        }
 
-                            LinearProgressIndicator(
-                                progress = { progressPercent.coerceIn(0f, 1f) },
-                                modifier = Modifier
-                                    .width(48.dp)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp)),
-                                color = when {
-                                    isAllDone -> SuccessGreen
-                                    isAllFailed -> FailedRed
-                                    else -> themeColor
-                                },
-                                trackColor = if (coloredFolderCards) Color.Black.copy(alpha = 0.25f) else ProgressTrack
+                        if (isPastDate && pendingOnSelectedDateCount > 0 && !isAllDone) {
+                            FolderPendingCatchUpBadge(
+                                folderId = folder.id,
+                                pendingCount = pendingOnSelectedDateCount,
+                                amberTint = pastPendingAmber,
+                                isLightMode = isLightMode,
+                                language = language,
+                                onClick = onPendingFolderClick
                             )
                         }
                     }
@@ -324,16 +351,23 @@ fun FolderGroupCard(
                             )
                         }
                     } else {
-                        // Chevron Expand/Collapse button
+                        // Chevron Expand/Collapse button with smooth rotation
+                        val chevronRotation by animateFloatAsState(
+                            targetValue = if (isCollapsed) 0f else 180f,
+                            animationSpec = if (isEInk) snap() else tween(220, easing = FastOutSlowInEasing),
+                            label = "folderChevronRotation"
+                        )
                         IconButton(
                             onClick = onToggleCollapse,
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = if (isCollapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                                imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (isCollapsed) "Expand" else "Collapse",
                                 tint = TextSecondary,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .graphicsLayer { rotationZ = chevronRotation }
                             )
                         }
 
@@ -341,7 +375,7 @@ fun FolderGroupCard(
                         val isEmptyFolder = !hasAnyHabits
                         val checkboxScale by animateFloatAsState(
                             targetValue = if (!isEmptyFolder && (isAllDone || isAllFailed)) 1.05f else 1.0f,
-                            animationSpec = tween(100),
+                            animationSpec = if (isEInk) snap() else tween(100),
                             label = "checkboxScale"
                         )
 
@@ -406,6 +440,7 @@ fun FolderGroupCard(
                                         isAllDone -> SuccessGreen
                                         isAllFailed -> FailedRed
                                         isPartiallyDone -> themeColor.copy(alpha = 0.12f)
+                                        isPastPendingFolder -> pastPendingAmber.copy(alpha = 0.14f)
                                         else -> Color.Transparent
                                     },
                                     CircleShape
@@ -417,6 +452,7 @@ fun FolderGroupCard(
                                         isAllDone -> SuccessGreen
                                         isAllFailed -> FailedRed
                                         isOnlyOptional -> Color.Transparent
+                                        isPastPendingFolder -> pastPendingAmber
                                         else -> TextSecondary.copy(alpha = 0.45f)
                                     },
                                     shape = CircleShape
@@ -455,22 +491,42 @@ fun FolderGroupCard(
                 }
             }
 
-            // Contained Nested Habits (when expanded)
-            if (!isCollapsed) {
+            // Contained Nested Habits (animated expand/collapse)
+            AnimatedVisibility(
+                visible = !isCollapsed,
+                enter = if (isEInk) {
+                    EnterTransition.None
+                } else {
+                    expandVertically(
+                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(180))
+                },
+                exit = if (isEInk) {
+                    ExitTransition.None
+                } else {
+                    shrinkVertically(
+                        animationSpec = tween(200, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(140))
+                }
+            ) {
                 if (containedHabits.isNotEmpty()) {
                     // Subtle nesting container inside the folder card
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
                             .background(
-                                color = if (coloredFolderCards) Color.Black.copy(alpha = 0.20f) else themeColor.copy(alpha = 0.04f),
-                                shape = RoundedCornerShape(12.dp)
+                                color = if (isEInk) Color.White else palette.canvasBg.copy(alpha = if (isLightMode) 0.65f else 0.55f),
+                                shape = RoundedCornerShape(14.dp)
                             )
                             .border(
-                                width = if (coloredFolderCards) 1.dp else 0.dp,
-                                color = if (coloredFolderCards) themeColor.copy(alpha = 0.30f) else Color.Transparent,
-                                shape = RoundedCornerShape(12.dp)
+                                width = if (isEInk) 1.dp else 0.85.dp,
+                                color = if (coloredFolderCards) {
+                                    themeColor.copy(alpha = if (isEInk) 0.6f else 0.24f)
+                                } else {
+                                    palette.borderSubtle
+                                },
+                                shape = RoundedCornerShape(14.dp)
                             )
                             .padding(8.dp)
                     ) {
@@ -479,77 +535,39 @@ fun FolderGroupCard(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             containedHabits.forEach { habitUiItem ->
-                                TodayHabitRowItem(
-                                    uiItem = habitUiItem,
-                                    displayedHabits = displayedHabits,
-                                    justCompletedEvent = justCompletedEvent,
-                                    isNested = false,
-                                    isReorderMode = isReorderMode,
-                                    isBeingDragged = false,
-                                    dragTranslationY = 0f,
-                                    listState = listState,
-                                    selectedDate = selectedDate,
-                                    language = language,
-                                    vibrationEnabled = vibrationEnabled,
-                                    onToggle = onToggleHabit,
-                                    onManualAddValue = onManualAddValue,
-                                    onAddQuantity = onAddQuantity,
-                                    onLongClick = onHabitLongClick,
-                                    onCompleteGoal = onCompleteGoal,
-                                    onMoveUp = { onMoveNestedHabitUp(habitUiItem.habit.id) },
-                                    onMoveDown = { onMoveNestedHabitDown(habitUiItem.habit.id) }
-                                )
+                                key(habitUiItem.habit.id) {
+                                    TodayHabitRowItem(
+                                        uiItem = habitUiItem,
+                                        displayedHabits = displayedHabits,
+                                        justCompletedEvent = justCompletedEvent,
+                                        isNested = false,
+                                        isReorderMode = isReorderMode,
+                                        isBeingDragged = false,
+                                        dragTranslationY = 0f,
+                                        listState = listState,
+                                        selectedDate = selectedDate,
+                                        language = language,
+                                        vibrationEnabled = vibrationEnabled,
+                                        onToggle = onToggleHabit,
+                                        onManualAddValue = onManualAddValue,
+                                        onAddQuantity = onAddQuantity,
+                                        onLongClick = onHabitLongClick,
+                                        onCompleteGoal = onCompleteGoal,
+                                        onMoveUp = { onMoveNestedHabitUp(habitUiItem.habit.id) },
+                                        onMoveDown = { onMoveNestedHabitDown(habitUiItem.habit.id) },
+                                        isPastDate = isPastDate,
+                                        onPendingFlameClick = onPendingFlameClick
+                                    )
+                                }
                             }
                         }
                     }
                 } else {
-                    // Friendly Empty State when folder is expanded but has no habits
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                            .background(
-                                color = if (coloredFolderCards) Color.Black.copy(alpha = 0.15f) else themeColor.copy(alpha = 0.03f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = themeColor.copy(alpha = 0.22f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .padding(vertical = 16.dp, horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = HabitIconMapping.getIcon("folder"),
-                                contentDescription = null,
-                                tint = themeColor.copy(alpha = 0.65f),
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Text(
-                                text = tr(language, "Dieser Ordner ist noch leer", "ეს საქაღალდე ჯერ ცარიელია", "此文件夹仍为空", "This folder is empty"),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Weise Gewohnheiten beim Erstellen oder Bearbeiten diesem Ordner zu.",
-                                    "მიაკუთვნეთ ჩვევები ამ საქაღალდეს მათი შექმნისას ან რედაქტირებისას.",
-                                    "在创建或编辑习惯时将其分配到此文件夹。",
-                                    "Assign habits to this folder when creating or editing them."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
+                    FolderEmptyBodyCard(
+                        themeColor = themeColor,
+                        coloredFolderCards = coloredFolderCards,
+                        language = language
+                    )
                 }
             }
         }

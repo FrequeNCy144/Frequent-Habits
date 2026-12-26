@@ -50,6 +50,17 @@ class HabitRepository(private val habitDao: HabitDao, private val context: Conte
         habitDao.updateHabit(prepared)
         onDataChanged?.invoke()
     }
+
+    suspend fun updateHabits(habits: List<Habit>) {
+        if (habits.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val prepared = habits.map { habit ->
+            val uuid = if (habit.syncUuid.isNotBlank()) habit.syncUuid else UUID.randomUUID().toString()
+            habit.copy(syncUuid = uuid, updatedAt = now)
+        }
+        habitDao.updateHabits(prepared)
+        onDataChanged?.invoke()
+    }
     
     suspend fun updateHabitSortOrders(orders: List<Pair<Int, Int>>) {
         val now = System.currentTimeMillis()
@@ -83,6 +94,9 @@ class HabitRepository(private val habitDao: HabitDao, private val context: Conte
     suspend fun getLogsForHabitOnDate(habitId: Int, date: String): List<HabitLog> =
         habitDao.getLogsForHabitOnDate(habitId, date)
 
+    suspend fun getLogsForDateRaw(date: String): List<HabitLog> =
+        habitDao.getLogsForDateRaw(date)
+
     suspend fun logHabit(habitId: Int, date: String, value: Float) {
         val habit = habitDao.getHabitByIdSuspend(habitId)
         if (habit != null && context != null) {
@@ -100,6 +114,11 @@ class HabitRepository(private val habitDao: HabitDao, private val context: Conte
 
     suspend fun setPauseStateForHabit(habitId: Int, date: String, shouldPause: Boolean) {
         habitDao.setPauseStateForHabit(habitId, date, shouldPause)
+        onDataChanged?.invoke()
+    }
+
+    suspend fun setSickStateForHabit(habitId: Int, date: String, isSick: Boolean) {
+        habitDao.setSickStateForHabit(habitId, date, isSick)
         onDataChanged?.invoke()
     }
 

@@ -1,14 +1,15 @@
 <div align="center">
 
   <!-- Header Banner -->
-  <img width="100%" alt="github-banner" src="https://github.com/user-attachments/assets/4f523688-6d23-479e-8a7e-b7818d7bbab7" />
+  <img width="100%" alt="Frequent Habits Banner" src="assets/readme/github-banner.png" />
 
   <br><br>
 
   <!-- Title & Slogan -->
   <h1>FREQUENT HABITS</h1>
   <p>
-    <i>A beautiful, private & feature-packed open-source habit tracker for Android.</i>
+    <b>Frequent Habits. Steady growth.</b><br>
+    <i>Clean habit tracking with deep statistics, thoughtful focus tools, and open-source privacy you own.</i>
   </p>
 
   <!-- Tags / Badges -->
@@ -27,7 +28,7 @@
 
   <!-- Navigation Links -->
   <sub>
-    <a href="#-about">About</a> •
+    <a href="#-a-personal-message">About</a> •
     <a href="#-key-features">Features</a> •
     <a href="#-screenshots">Screenshots</a> •
     <a href="#-installation">Installation</a> •
@@ -39,63 +40,49 @@
 
 <br>
 
+## ✉️ A Personal Message
+
 > [!IMPORTANT]
-> ✉️ **A Personal Message**
-> 
-> Hey, I just wanted to welcome you personally! This is Frequent Habits—the habit tracker I built after searching high and low for an app with the exact feature set I wanted. As you can probably guess, I never found one. But I’m actually glad I didn't! It gave me the chance to build my very first app, and it has been an absolute blast.
-> 
-> Frequent Habits has everything I always wished for: an ultra-clean design, deep analytics (so I can really dive into all the quirks of my behavior), an interactive widget, local exports so I don't have to sync personal data to Big Tech, and gamification to keep me motivated!
-> 
-> I hope you enjoy using it as much as I loved creating it. If you have any feedback or feature requests, feel free to reach out via [Issues](https://github.com/FrequeNCy144/Frequent-Habits/issues/new/choose) or through the email address in the app—I’m always open to suggestions, though I can’t promise every feature will make it in!
-> 
-> Enjoy! ❤️  
+> Hey,
+>
+> I just wanted to welcome you personally. I'm **FrequeNCy**, the person behind this app. I built it after searching high and low — and testing more habit trackers than I can count — to find one that actually clicks with me. As you can probably guess, I never found one. So here we are!
+>
+> My goal was simple: build something that actually makes showing up easier. A lot of it comes from years of learning from books like *Atomic Habits*, science voices like Andrew Huberman, and even spiritual teachers. I don't know what it is — the ultra-clean design, the deep statistics, or the science-based features — but this just works for me. Maybe for you too!
+>
+> You still have to take the steps yourself, of course — but I'm rooting for you.
+>
+> Thanks for reading,  
 > @FrequeNCy144
 
 <br>
 
 ---
 
-### ✨ Key Features
-
+## ✨ Key Features
 
 - 🎯 **Track at Your Frequency** — Build any habit imaginable with flexible targets, rolling time windows & color-coded folders.
-
 - 📊 **Unrivaled Statistics** — Yearly heatmaps, discipline scores, streak records, completion trends, and much more...
-
-- 📝 **Seamless Obsidian Daily Notes** — Auto-export daily habit reviews, callouts & statistics directly into your Obsidian vault.
-
-- ☁️ **Self-Hosted WebDAV Sync** — Keep your devices in sync privately using your own Nextcloud, Synology, or WebDAV server.
-
-- 🏆 **Celebrate Your Milestones** — Stay motivated with streak badges and treat yourself to real-life personal rewards.
-
-- 📜 **Reflect Your Journey** — Look back on your greatest achievements, daily reflection notes, and write notes to your future self.
-
-- 🎨 **Your App. Your Style.** — True black AMOLED, clean light mode, E-Ink paper theme & custom accent colors.
-
-- 🧠 **Science-Based Habit Principles** — Master habit stacking, minimum viable mode, and structured routines.
-
+- 🏆 **Meet the Award Universe** — Interactive star map, Frequency Seals, streak badges & real-life personal rewards.
+- 📜 **Reflect Your Journey** — Monthly & yearly reviews, daily reflection notes, and time capsules to your future self.
+- 🎨 **Your App. Your Style.** — Obsidian dark mode, clean light mode, E-Ink paper theme & custom accent colors.
+- 🧠 **Science-Based Habit Principles** — Habit stacking, minimum viable mode, discipline presets & structured routines.
 - 🎧 **In-App Focus Timer** — Deep work timer with ambient soundscapes and custom audio import.
-
-- 💡 **Algorithmic Smart Insights** — Discover meaningful patterns and trends in your daily routine.
-
-- 💾 **Local JSON Backup & Restore** — Full data ownership via Android's Storage Access Framework.
-
-- 📥 **1-Click Habit Import** — Switch seamlessly from other habit trackers without losing your history.
-
-- ⚡ **Homescreen Widgets** — Check off habits right from your home screen with customizable scales.
-
-- 🔒 **100% Private, No Ads, No Tracking** — Everything stays strictly under your control. Offline-first & local-first by default.
+- 💡 **Algorithmic Smart Insights** — Swipeable on-device trend detection and proactive catch-up prompts.
+- ☁️ **Self-Hosted WebDAV Sync** — Keep your devices in sync privately using your own Nextcloud, Synology, or WebDAV server.
+- 💾 **Local Backup, Obsidian & Import** — Full data ownership via local JSON backups, Obsidian export & CSV/Loop import.
+- ⚡ **Homescreen Widgets** — Check off habits and navigate folders right from your home screen.
+- 🔒 **100% Private, No Ads, No Tracking** — Offline-first, GPLv3 open-source, zero Google Play Services — available in 6 languages (EN, DE, FR, KA, RU, ZH).
 
 ---
 
 ## 📸 Screenshots
 
 <div align="center">
-  <img width="19%" alt="01 Track at Your Frequency" src="https://github.com/user-attachments/assets/7b0837f7-9561-42f7-9f7e-eef8b0082d7f" />
-  <img width="19%" alt="02 Unrivaled Statistics" src="https://github.com/user-attachments/assets/3be54648-ab1b-4925-9a95-3508aeb6b83f" />
-  <img width="19%" alt="03 Celebrate Your Milestones" src="https://github.com/user-attachments/assets/11c6fb8f-336b-4010-a06b-1f8dd84cb113" />
-  <img width="19%" alt="04 Reflect Your Journey" src="https://github.com/user-attachments/assets/deafba0d-66b2-45d4-8a55-3a6991a9d347" />
-  <img width="19%" alt="05 Your App Your Style" src="https://github.com/user-attachments/assets/4ffae975-0e40-448a-bf01-d8287da10109" />
+  <img width="19%" alt="01 Track at Your Frequency" src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_track_at_your_frequency_1242x2688_en.png" />
+  <img width="19%" alt="02 Unrivaled Statistics" src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_unrivaled_statistics_1242x2688_en.png" />
+  <img width="19%" alt="03 Meet the Award Universe" src="fastlane/metadata/android/en-US/images/phoneScreenshots/03_meet_the_award_universe_1242x2688_en.png" />
+  <img width="19%" alt="04 Reflect Your Journey" src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_reflect_your_journey_1242x2688_en.png" />
+  <img width="19%" alt="05 Your App Your Style" src="fastlane/metadata/android/en-US/images/phoneScreenshots/05_your_app_your_style_1242x2688_en.png" />
 </div>
 
 ---

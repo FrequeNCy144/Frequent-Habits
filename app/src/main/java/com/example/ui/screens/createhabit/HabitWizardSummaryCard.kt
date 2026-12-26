@@ -1,10 +1,9 @@
 package com.example.ui.screens.createhabit
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,6 +14,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.HabitSchedulePatternHelper
+import com.example.data.IntervalSpec
+import com.example.data.IntervalUnit
+import com.example.data.MonthWeekdayRule
 import com.example.tr
 import com.example.ui.HabitIconMapping
 import com.example.ui.theme.*
@@ -39,11 +42,25 @@ fun HabitWizardSummaryCard(
     selectedYearDays: Set<String>,
     intervalDays: Int,
     startDateStr: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    monthSubMode: String = "CALENDAR",
+    selectedMonthWeekdayRules: List<MonthWeekdayRule> = emptyList(),
+    intervalSubMode: String = "EVERY",
+    intervalUnit: IntervalUnit = IntervalUnit.DAY,
+    cycleActiveDays: Int = 5,
+    cycleRestDays: Int = 2,
+    weekInterval: Int = 1,
+    periodMultiplier: Int = 1,
+    yearSubMode: String = "FIXED",
+    selectedYearRelativeRules: List<com.example.data.YearRelativeRule> = emptyList(),
+    periodicMode: String? = null,
+    isFlexibleInterval: Boolean = true,
+    packageCState: SchedulePackageCState? = null
 ) {
-    val isEInk = LocalEInkMode.current
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else activeColor.copy(alpha = 0.4f)
+    val palette = rememberFrequencyPalette(activeColor)
+    val isEInk = palette.isEInk
+    val effectiveAccent = palette.accentLuminous
+    val borderColor = if (isEInk) activeColor.copy(alpha = 0.72f) else activeColor.copy(alpha = 0.45f)
 
     val dayShortLabels = mapOf(
         1 to tr(language, "Mo", "ორშ", "一", "Mon", "Lu"),
@@ -58,15 +75,94 @@ fun HabitWizardSummaryCard(
     val frequencySummary = when (frequency) {
         "DAILY" -> tr(language, "Täglich", "ყოველდღე", "每天", "Daily", "Quotidien")
         "SPECIFIC" -> when (specificType) {
-            "MONTH" -> tr(language, "${selectedMonthDays.size} Monatstag(e)", "${selectedMonthDays.size} დღე თვეში", "每月 ${selectedMonthDays.size} 天", "${selectedMonthDays.size} month day(s)", "${selectedMonthDays.size} jour(s)/mois")
-            "YEAR" -> tr(language, "${selectedYearDays.size} Jahrestag(e)", "${selectedYearDays.size} დღე წელში", "每年 ${selectedYearDays.size} 天", "${selectedYearDays.size} year date(s)", "${selectedYearDays.size} date(s)/an")
-            else -> specificDaysSet.sorted().mapNotNull { dayShortLabels[it] }.joinToString(", ")
-                .ifBlank { tr(language, "Wochentage", "დღეები", "固定日期", "Weekdays", "Jours") }
+            "MONTH" -> {
+                val monthSpec = com.example.data.MonthSpecificSpec(
+                    calendarDays = selectedMonthDays,
+                    weekdayRules = selectedMonthWeekdayRules,
+                    intervalMonths = packageCState?.monthInterval ?: 1
+                )
+                if (monthSpec.hasAnySelection) {
+                    HabitSchedulePatternHelper.formatMonthSpecificSummary(monthSpec, language)
+                } else {
+                    tr(language, "Monatstage", "თვის დღეები", "每月日期", "Month days", "Jours/mois")
+                }
+            }
+            "YEAR" -> if (yearSubMode == "RELATIVE") {
+                if (selectedYearRelativeRules.size <= 2) {
+                    selectedYearRelativeRules.joinToString(", ") {
+                        com.example.data.HabitSchedulePackageBHelper.formatYearRelativeRule(it, language)
+                    }.ifBlank { tr(language, "Relative Jahrestage", "ფარდობითი", "相对规则", "Relative Dates", "Dates relatives") }
+                } else {
+                    tr(
+                        language,
+                        "${selectedYearRelativeRules.size} Jahrestag(e)",
+                        "${selectedYearRelativeRules.size} დღე წელში",
+                        "每年 ${selectedYearRelativeRules.size} 天",
+                        "${selectedYearRelativeRules.size} year date(s)",
+                        "${selectedYearRelativeRules.size} date(s)/an"
+                    )
+                }
+            } else {
+                tr(language, "${selectedYearDays.size} Jahrestag(e)", "${selectedYearDays.size} დღე წელში", "每年 ${selectedYearDays.size} 天", "${selectedYearDays.size} year date(s)", "${selectedYearDays.size} date(s)/an")
+            }
+            else -> if (weekInterval > 1) {
+                com.example.data.HabitSchedulePackageBHelper.formatWeekSpecificSummary(
+                    com.example.data.WeekSpecificSpec(weekInterval, specificDaysSet),
+                    language
+                )
+            } else {
+                specificDaysSet.sorted().mapNotNull { dayShortLabels[it] }.joinToString(", ")
+                    .ifBlank { tr(language, "Wochentage", "დღეები", "固定日期", "Weekdays", "Jours") }
+            }
         }
-        "TIMES_WEEKLY" -> tr(language, "$timesWeekly× / Woche", "$timesWeekly× კვირაში", "每周 $timesWeekly 次", "$timesWeekly× / week", "$timesWeekly× / sem.")
-        "TIMES_MONTHLY" -> tr(language, "$targetDaysPerMonth× / Monat", "$targetDaysPerMonth× თვეში", "每月 $targetDaysPerMonth 次", "$targetDaysPerMonth× / month", "$targetDaysPerMonth× / mois")
-        "TIMES_YEARLY" -> tr(language, "$targetDaysPerYear× / Jahr", "$targetDaysPerYear× წელში", "每年 $targetDaysPerYear 次", "$targetDaysPerYear× / year", "$targetDaysPerYear× / an")
-        "INTERVAL" -> tr(language, "Alle $intervalDays Tage", "ყოველ $intervalDays დღეში", "每 $intervalDays 天", "Every $intervalDays days", "Tous les $intervalDays j.")
+        "TIMES_WEEKLY" -> if (periodMultiplier > 1) {
+            com.example.data.HabitSchedulePackageBHelper.formatPeriodicSummary(
+                "TIMES_WEEKLY",
+                com.example.data.PeriodicSpec(timesWeekly, periodMultiplier, false),
+                language
+            )
+        } else {
+            tr(language, "$timesWeekly× / Woche", "$timesWeekly× კვირაში", "每周 $timesWeekly 次", "$timesWeekly× / week", "$timesWeekly× / sem.")
+        }
+        "TIMES_MONTHLY" -> if (periodMultiplier > 1) {
+            com.example.data.HabitSchedulePackageBHelper.formatPeriodicSummary(
+                "TIMES_MONTHLY",
+                com.example.data.PeriodicSpec(targetDaysPerMonth, periodMultiplier, false),
+                language
+            )
+        } else {
+            tr(language, "$targetDaysPerMonth× / Monat", "$targetDaysPerMonth× თვეში", "每月 $targetDaysPerMonth 次", "$targetDaysPerMonth× / month", "$targetDaysPerMonth× / mois")
+        }
+        "TIMES_YEARLY" -> if (periodMultiplier > 1) {
+            com.example.data.HabitSchedulePackageBHelper.formatPeriodicSummary(
+                "TIMES_YEARLY",
+                com.example.data.PeriodicSpec(targetDaysPerYear, periodMultiplier, false),
+                language
+            )
+        } else {
+            tr(language, "$targetDaysPerYear× / Jahr", "$targetDaysPerYear× წელში", "每年 $targetDaysPerYear 次", "$targetDaysPerYear× / year", "$targetDaysPerYear× / an")
+        }
+        com.example.data.HabitSchedulePackageCHelper.FREQUENCY_TIMES_CUSTOM -> {
+            com.example.data.HabitSchedulePackageCHelper.formatCustomPeriodicSummary(
+                packageCState?.toCustomSpec(periodicMode) ?: com.example.data.CustomPeriodicSpec(),
+                language
+            )
+        }
+        "INTERVAL" -> {
+            val spec = packageCState?.buildIntervalSpec(
+                intervalSubMode = intervalSubMode,
+                intervalAmount = intervalDays,
+                intervalUnit = intervalUnit,
+                isFlexible = isFlexibleInterval,
+                cycleActiveDays = cycleActiveDays,
+                cycleRestDays = cycleRestDays
+            ) ?: if (intervalSubMode == "CYCLE") {
+                IntervalSpec.ActiveRest(cycleActiveDays, cycleRestDays)
+            } else {
+                IntervalSpec.Every(intervalDays, intervalUnit, isFlexibleInterval)
+            }
+            HabitSchedulePatternHelper.formatIntervalSummary(spec, language, short = false)
+        }
         else -> frequency
     }
 
@@ -84,14 +180,17 @@ fun HabitWizardSummaryCard(
         tr(language, "Aufbauen", "აშენება", "养成", "Build", "Construire")
     }
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (isEInk) AppCard else activeColor.copy(alpha = 0.08f)
-        ),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(if (isEInk) 1.5.dp else 1.2.dp, borderColor),
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .frequencyCardSurface(
+                palette = palette,
+                shape = FrequencyShapes.HeroCardShape,
+                accentTint = activeColor,
+                tintStrength = if (isEInk) 0f else 0.055f,
+                borderColor = borderColor,
+                borderWidth = if (isEInk) 1.5.dp else 1.2.dp
+            )
             .testTag("habit_wizard_summary_card")
     ) {
         Row(
@@ -105,13 +204,18 @@ fun HabitWizardSummaryCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(if (isEInk) Color(0xFF111115) else activeColor.copy(alpha = 0.2f)),
+                    .background(activeColor.copy(alpha = 0.18f))
+                    .border(
+                        if (isEInk) 1.25.dp else 1.dp,
+                        activeColor.copy(alpha = if (isEInk) 0.72f else 0.38f),
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = HabitIconMapping.getIcon(selectedIcon),
                     contentDescription = null,
-                    tint = if (isEInk) Color.White else activeColor,
+                    tint = palette.accentLuminous,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -122,6 +226,7 @@ fun HabitWizardSummaryCard(
             ) {
                 Text(
                     text = name.ifBlank { tr(language, "Deine Gewohnheit", "შენი ჩვევა", "你的习惯", "Your Habit", "Votre habitude") },
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
@@ -130,6 +235,7 @@ fun HabitWizardSummaryCard(
                 )
                 Text(
                     text = "$directionText · $targetSummary",
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.bodySmall,
                     color = effectiveAccent,
                     fontWeight = FontWeight.SemiBold,
@@ -138,8 +244,9 @@ fun HabitWizardSummaryCard(
                 )
                 Text(
                     text = "$frequencySummary · ${tr(language, "ab", "დან", "自", "from", "dès")} $startDateStr",
+                    fontFamily = FrequencyBodyFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = palette.mutedMeta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

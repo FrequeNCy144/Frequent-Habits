@@ -24,6 +24,8 @@ class WidgetMidnightWorker(
 
     override suspend fun doWork(): Result {
         return try {
+            com.example.data.EffectiveDateHelper.reload(applicationContext)
+            com.example.data.PendingWindowPreferences.reload(applicationContext)
             val todayStr = com.example.data.EffectiveDateHelper.todayString(applicationContext)
             if (WidgetAlarmHelper.isWidgetDateStale(applicationContext, todayStr)) {
                 HabitWidgetProvider.refreshWidgetsNowSuspend(applicationContext)

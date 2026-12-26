@@ -41,8 +41,10 @@ fun WidgetAddValueDialog(
     habitId: Int,
     viewModel: HabitsViewModel,
     language: String,
+    accentColor: Color = PrimaryViolet,
     onDismiss: () -> Unit
 ) {
+    val palette = rememberFrequencyPalette(accentColor)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -169,18 +171,10 @@ fun WidgetAddValueDialog(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
-            containerColor = AppCard,
+            containerColor = palette.cardBg,
             contentColor = TextPrimary,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .width(40.dp)
-                        .height(4.dp)
-                        .background(Color(0xFF3E4050), RoundedCornerShape(2.dp))
-                )
-            }
+            shape = FrequencyShapes.SheetShape,
+            dragHandle = { StandardSheetDragHandle() }
         ) {
             Column(
                 modifier = Modifier
@@ -196,14 +190,14 @@ fun WidgetAddValueDialog(
                     },
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Top Title: "Log: <HabitName>"
                 Text(
                     text = "Log: ${habit.name}",
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color.White,
+                    color = TextPrimary,
                     modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                 )
 
@@ -248,7 +242,8 @@ fun WidgetAddValueDialog(
                         manualInputValue = manualInputValue,
                         viewModel = viewModel,
                         onResetTimerDuration = { timerDurationSeconds = it },
-                        onDismiss = onDismiss
+                        onDismiss = onDismiss,
+                        accentColor = accentColor
                     )
 
                     // 3. BACKGROUND AUDIO SECTION
@@ -264,7 +259,8 @@ fun WidgetAddValueDialog(
                             } catch (e: Exception) {
                                 e.printStackTrace()
                             }
-                        }
+                        },
+                        accentColor = accentColor
                     )
                 }
 
@@ -273,7 +269,8 @@ fun WidgetAddValueDialog(
                     habit = habit,
                     language = language,
                     manualInputValue = manualInputValue,
-                    onValueChange = { manualInputValue = it }
+                    onValueChange = { manualInputValue = it },
+                    accentColor = accentColor
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -288,7 +285,8 @@ fun WidgetAddValueDialog(
                     isCurrentHabitInTimer = isCurrentHabitInTimer,
                     viewModel = viewModel,
                     language = language,
-                    onDismiss = onDismiss
+                    onDismiss = onDismiss,
+                    accentColor = accentColor
                 )
             }
         }

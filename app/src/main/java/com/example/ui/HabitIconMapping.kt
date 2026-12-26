@@ -5,8 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.example.ui.theme.*
 import com.example.tr
 import com.frequent.habits.R
@@ -17,13 +16,15 @@ data class IconCategory(
     val nameEn: String,
     val nameKa: String = nameEn,
     val nameZh: String = nameEn,
+    val nameRu: String = nameEn,
     val keys: List<String>
 ) {
     fun getLocalizedName(language: String): String = when (language) {
         "de" -> nameDe
         "ka" -> nameKa
         "zh" -> nameZh
-        else -> nameEn
+        "ru" -> nameRu
+        else -> tr(language, nameDe, nameKa, nameZh, nameEn)
     }
 }
 
@@ -54,6 +55,7 @@ object HabitIconMapping {
             nameEn = "All",
             nameKa = "ყველა",
             nameZh = "全部",
+            nameRu = "Все",
             keys = emptyList()
         ),
         IconCategory(
@@ -62,10 +64,11 @@ object HabitIconMapping {
             nameEn = "Sport & Health",
             nameKa = "სპორტი და ჯანმრთელობა",
             nameZh = "运动与健康",
+            nameRu = "Спорт и здоровье",
             keys = listOf(
-                "dumbbell", "run", "bicycle", "pool", "heart", "meditation", "bed", "spa", "scale", "fire", "pill", 
-                "sport", "soccer", "trophy", "target", "yoga", "teeth", "footsteps", "shower", "no_food", "pray", 
-                "mountain", "vibration", "medical", "beer", "fastfood", "walk", "water_drop",
+                "dumbbell", "run", "bicycle", "pool", "heart", "meditation", "bed", "spa", "scale", "fire", "pill",
+                "sport", "soccer", "trophy", "target", "yoga", "teeth", "footsteps", "shower", "no_food", "pray",
+                "mountain", "vibration", "medical", "beer", "fastfood", "walk",
                 "cold_shower", "supplements", "breathwork", "posture"
             )
         ),
@@ -75,11 +78,12 @@ object HabitIconMapping {
             nameEn = "Daily & Nature",
             nameKa = "ყოველდღიურობა და ბუნება",
             nameZh = "日常与自然",
+            nameRu = "Быт и природа",
             keys = listOf(
-                "sparkle", "sun", "moon", "water", "coffee", "tea", "food", "apple", "smile", "smoke_free", 
-                "no_cell", "plant", "pet", "leaf", "drink", "cake", "fruit", "eco", "eco_leaf", "recycle", 
-                "touch_app", "all_inclusive", "no_sugar", "cookie", "sad", "forest", "restaurant", "alarm",
-                "sleep_early", "morning_sun", "salad", "water_plants"
+                "sparkle", "sun", "morning_sun", "moon", "sleep_early", "water", "coffee", "tea", "food",
+                "restaurant", "salad", "smile", "sad", "smoke_free", "no_cell", "digital_detox", "plant",
+                "water_plants", "pet", "leaf", "eco", "recycle", "drink", "cake", "cookie", "no_sugar",
+                "touch_app", "all_inclusive", "forest", "alarm"
             )
         ),
         IconCategory(
@@ -88,11 +92,11 @@ object HabitIconMapping {
             nameEn = "Learning & Work",
             nameKa = "სწავლა და სამუშაო",
             nameZh = "学习与工作",
+            nameRu = "Учёба и работа",
             keys = listOf(
-                "book", "school", "code", "work", "laptop", "pencil", "brush", "palette", "brain", "language", 
-                "lightbulb", "camera", "music", "headphones", "graduation", "chess", "description", "analytics", 
-                "bug_report", "task", "hourglass", "key", "guitar", "piano", "mic",
-                "journal", "audiobook", "digital_detox"
+                "book", "journal", "school", "graduation", "code", "work", "laptop", "pencil", "brush", "palette",
+                "brain", "language", "lightbulb", "camera", "music", "headphones", "audiobook", "chess",
+                "description", "analytics", "bug_report", "task", "hourglass", "key", "guitar", "piano", "mic"
             )
         ),
         IconCategory(
@@ -101,12 +105,12 @@ object HabitIconMapping {
             nameEn = "Home & Finance",
             nameKa = "საოჯახო და ფინანსები",
             nameZh = "居家与财务",
+            nameRu = "Дом и финансы",
             keys = listOf(
-                "clean", "home", "money", "piggy", "shopping", "clock", "timer", "calendar", "phone", "car", 
-                "travel", "bell", "party", "star", "shield", "wallet", "cleaning", "chat", "gamepad", "gift", 
-                "diamond", "trending_up", "trending_down", "backup", "bar_chart", "check_circle", "person", 
-                "archive", "add_circle", "info", "lock", "lock_open", "notification", "open_in_new", "settings",
-                "laundry", "flight", "movie", "people"
+                "clean", "cleaning", "home", "money", "piggy", "wallet", "shopping", "clock", "timer", "calendar",
+                "phone", "car", "travel", "flight", "bell", "party", "star", "shield", "chat", "gamepad", "gift",
+                "diamond", "trending_up", "trending_down", "backup", "bar_chart", "check_circle", "person", "people",
+                "archive", "add_circle", "info", "lock", "lock_open", "open_in_new", "settings", "laundry", "movie"
             )
         )
     )
@@ -137,28 +141,36 @@ object HabitIconMapping {
         "vibration" to R.drawable.ic_vibration,
         "sparkle" to R.drawable.ic_sparkle,
         "sun" to R.drawable.ic_sun,
+        "morning_sun" to R.drawable.ic_morning_sun,
         "moon" to R.drawable.ic_moon,
+        "sleep_early" to R.drawable.ic_sleep_early,
         "water" to R.drawable.ic_water,
         "coffee" to R.drawable.ic_coffee,
         "tea" to R.drawable.ic_tea,
         "food" to R.drawable.ic_food,
-        "apple" to R.drawable.ic_apple,
+        "restaurant" to R.drawable.ic_restaurant,
+        "salad" to R.drawable.ic_salad,
         "smile" to R.drawable.ic_smile,
+        "sad" to R.drawable.ic_sad,
         "smoke_free" to R.drawable.ic_smoke_free,
         "no_cell" to R.drawable.ic_no_cell,
+        "digital_detox" to R.drawable.ic_digital_detox,
         "plant" to R.drawable.ic_plant,
+        "water_plants" to R.drawable.ic_water_plants,
         "pet" to R.drawable.ic_pet,
         "leaf" to R.drawable.ic_leaf,
+        "eco" to R.drawable.ic_eco,
+        "recycle" to R.drawable.ic_recycle,
         "drink" to R.drawable.ic_drink,
         "cake" to R.drawable.ic_cake,
-        "fruit" to R.drawable.ic_fruit,
-        "eco" to R.drawable.ic_eco,
-        "eco_leaf" to R.drawable.ic_eco_leaf,
-        "recycle" to R.drawable.ic_recycle,
+        "cookie" to R.drawable.ic_cookie,
+        "no_sugar" to R.drawable.ic_no_sugar,
         "touch_app" to R.drawable.ic_touch_app,
         "all_inclusive" to R.drawable.ic_all_inclusive,
         "book" to R.drawable.ic_book,
+        "journal" to R.drawable.ic_journal,
         "school" to R.drawable.ic_school,
+        "graduation" to R.drawable.ic_graduation,
         "code" to R.drawable.ic_code,
         "work" to R.drawable.ic_work,
         "laptop" to R.drawable.ic_laptop,
@@ -171,29 +183,31 @@ object HabitIconMapping {
         "camera" to R.drawable.ic_camera,
         "music" to R.drawable.ic_music,
         "headphones" to R.drawable.ic_headphones,
-        "graduation" to R.drawable.ic_graduation,
+        "audiobook" to R.drawable.ic_audiobook,
         "chess" to R.drawable.ic_chess,
         "description" to R.drawable.ic_description,
         "analytics" to R.drawable.ic_analytics,
         "bug_report" to R.drawable.ic_bug_report,
         "task" to R.drawable.ic_task,
         "clean" to R.drawable.ic_clean,
+        "cleaning" to R.drawable.ic_cleaning,
         "home" to R.drawable.ic_home,
         "money" to R.drawable.ic_money,
         "piggy" to R.drawable.ic_piggy,
+        "wallet" to R.drawable.ic_wallet,
         "shopping" to R.drawable.ic_shopping,
         "clock" to R.drawable.ic_clock,
         "timer" to R.drawable.ic_timer,
+        "alarm" to R.drawable.ic_alarm,
         "calendar" to R.drawable.ic_calendar,
         "phone" to R.drawable.ic_phone,
         "car" to R.drawable.ic_car,
         "travel" to R.drawable.ic_travel,
+        "flight" to R.drawable.ic_flight,
         "bell" to R.drawable.ic_bell,
         "party" to R.drawable.ic_party,
         "star" to R.drawable.ic_star,
         "shield" to R.drawable.ic_shield,
-        "wallet" to R.drawable.ic_wallet,
-        "cleaning" to R.drawable.ic_cleaning,
         "chat" to R.drawable.ic_chat,
         "gamepad" to R.drawable.ic_gamepad,
         "gift" to R.drawable.ic_gift,
@@ -204,45 +218,30 @@ object HabitIconMapping {
         "bar_chart" to R.drawable.ic_bar_chart,
         "check_circle" to R.drawable.ic_check_circle,
         "person" to R.drawable.ic_person,
+        "people" to R.drawable.ic_people,
         "archive" to R.drawable.ic_archive,
         "add_circle" to R.drawable.ic_add_circle,
         "info" to R.drawable.ic_info,
         "lock" to R.drawable.ic_lock,
         "lock_open" to R.drawable.ic_lock_open,
-        "notification" to R.drawable.ic_notification,
         "open_in_new" to R.drawable.ic_open_in_new,
         "settings" to R.drawable.ic_settings,
         "laundry" to R.drawable.ic_laundry,
         "hourglass" to R.drawable.ic_hourglass,
-        "no_sugar" to R.drawable.ic_no_sugar,
         "medical" to R.drawable.ic_medical,
-        "cookie" to R.drawable.ic_cookie,
         "beer" to R.drawable.ic_beer,
         "fastfood" to R.drawable.ic_fastfood,
-        "sad" to R.drawable.ic_sad,
         "forest" to R.drawable.ic_forest,
         "key" to R.drawable.ic_key,
-        "flight" to R.drawable.ic_flight,
         "movie" to R.drawable.ic_movie,
         "guitar" to R.drawable.ic_guitar,
         "piano" to R.drawable.ic_piano,
         "walk" to R.drawable.ic_walk,
-        "water_drop" to R.drawable.ic_water_drop,
-        "restaurant" to R.drawable.ic_restaurant,
-        "alarm" to R.drawable.ic_alarm,
-        "people" to R.drawable.ic_people,
         "mic" to R.drawable.ic_mic,
         "cold_shower" to R.drawable.ic_cold_shower,
-        "journal" to R.drawable.ic_journal,
         "supplements" to R.drawable.ic_supplements,
-        "digital_detox" to R.drawable.ic_digital_detox,
-        "sleep_early" to R.drawable.ic_sleep_early,
-        "morning_sun" to R.drawable.ic_morning_sun,
-        "salad" to R.drawable.ic_salad,
-        "water_plants" to R.drawable.ic_water_plants,
         "breathwork" to R.drawable.ic_breathwork,
-        "posture" to R.drawable.ic_posture,
-        "audiobook" to R.drawable.ic_audiobook
+        "posture" to R.drawable.ic_posture
     )
 
     val colorList = listOf(
@@ -263,12 +262,12 @@ object HabitIconMapping {
 
     @Composable
     fun getIcon(name: String): ImageVector {
-        return ImageVector.vectorResource(id = getIconDrawableId(name))
+        return HabitMaterialIcons.get(name)
     }
 
     @Composable
     fun getPainter(name: String): Painter {
-        return painterResource(id = getIconDrawableId(name))
+        return rememberVectorPainter(image = getIcon(name))
     }
 
     fun getDrawableId(name: String): Int = getIconDrawableId(name)

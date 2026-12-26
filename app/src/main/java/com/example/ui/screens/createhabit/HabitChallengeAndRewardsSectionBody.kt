@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,8 +49,9 @@ internal fun HabitChallengeAndRewardsSectionBody(
     onRemoveReward: (MilestoneReward) -> Unit,
     onShowInfoDialog: (String, String) -> Unit
 ) {
-    val effectiveAccent = if (isEInk) Color(0xFF111115) else activeColor
-    val borderColor = if (isEInk) Color(0xFF111115) else AppBorder
+    val palette = rememberFrequencyPalette(activeColor)
+    val effectiveAccent = activeColor
+    val borderColor = palette.border
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 1. Goal Horizon: Routine vs Challenge / Finishable Goal
@@ -62,33 +62,24 @@ internal fun HabitChallengeAndRewardsSectionBody(
             ) {
                 Text(
                     text = tr(language, "Ziel-Horizont", "მიზნის ტიპი", "目标周期", "Goal Horizon", "Horizon d'objectif"),
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
+                    color = palette.mutedMeta,
                     fontWeight = FontWeight.SemiBold
                 )
-                IconButton(
-                    onClick = {
-                        onShowInfoDialog(
-                            tr(language, "Ziel-Horizont & Abschließbare Ziele", "მიზნის ჰორიზონტი", "目标周期与可达成目标", "Goal Horizon & Finishable Goals", "Horizon et objectifs atteignables"),
-                            tr(
-                                language,
-                                "• Dauerhafte Routine: Für fortlaufende Gewohnheiten ohne festes Enddatum.\n\n• Abschließbares Ziel / Challenge: Sammle z. B. 30 erfolgreiche Tage oder 300 Seiten insgesamt. Sobald erreicht, wandert das Ziel in deine Ruhmeshalle!",
-                                "• მუდმივი ჩვევა: უვადო ჩვევებისთვის.\n\n• დასრულებადი მიზანი / გამოწვევა: მიაღწიეთ კონკრეტულ მიზანს (მაგ. 30 დღე).",
-                                "• 持续习惯：无固定结束日期的长期习惯。\n\n• 可达成目标/挑战：累计达到设定天数或总量后自动封存至成就馆！",
-                                "• Ongoing Routine: Continuous habits with no end date.\n\n• Finishable Goal / Challenge: Accumulate target days or total units (e.g. 30 days or 300 pages) to master and archive into your Hall of Fame!",
-                                "• Routine continue : habitudes sans date de fin.\n\n• Défi / Objectif final : atteignez un total de jours ou d'unités pour entrer au Panthéon !"
-                            )
-                        )
-                    },
-                    modifier = Modifier.size(20.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = tr(language, "Info", "ინფო", "说明", "Info", "Info"),
-                        tint = TextSecondary.copy(alpha = 0.7f),
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                InfoIconButton(
+                    title = tr(language, "Ziel-Horizont & Abschließbare Ziele", "მიზნის ჰორიზონტი", "目标周期与可达成目标", "Goal Horizon & Finishable Goals", "Horizon et objectifs atteignables"),
+                    explanation = tr(
+                        language,
+                        "• Dauerhafte Routine: Für fortlaufende Gewohnheiten ohne festes Enddatum.\n\n• Abschließbares Ziel / Challenge: Sammle z. B. 30 erfolgreiche Tage oder 300 Seiten insgesamt. Sobald erreicht, wandert das Ziel in deine Ruhmeshalle!",
+                        "• მუდმივი ჩვევა: უვადო ჩვევებისთვის.\n\n• დასრულებადი მიზანი / გამოწვევა: მიაღწიეთ კონკრეტულ მიზანს (მაგ. 30 დღე).",
+                        "• 持续习惯：无固定结束日期的长期习惯。\n\n• 可达成目标/挑战：累计达到设定天数或总量后自动封存至成就馆！",
+                        "• Ongoing Routine: Continuous habits with no end date.\n\n• Finishable Goal / Challenge: Accumulate target days or total units (e.g. 30 days or 300 pages) to master and archive into your Hall of Fame!",
+                        "• Routine continue : habitudes sans date de fin.\n\n• Défi / Objectif final : atteignez un total de jours ou d'unités pour entrer au Panthéon !"
+                    ),
+                    onClick = onShowInfoDialog,
+                    accentColor = effectiveAccent
+                )
             }
 
             AppSegmentedButton(
@@ -108,8 +99,8 @@ internal fun HabitChallengeAndRewardsSectionBody(
 
             AnimatedVisibility(visible = isFinishable) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isEInk) AppCard else ProgressTrack.copy(alpha = 0.55f),
+                    shape = FrequencyShapes.ControlShape,
+                    color = palette.elevatedBg,
                     border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -128,6 +119,7 @@ internal fun HabitChallengeAndRewardsSectionBody(
                                     tr(language, "Gesamtziel$u", "საერთო მიზანი$u", "总目标$u", "Total Target$u", "Objectif total$u")
                                 }
                             },
+                            fontFamily = FrequencyDisplayFontFamily,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold
@@ -154,14 +146,16 @@ internal fun HabitChallengeAndRewardsSectionBody(
                             challengeSuccessRate = challengeSuccessRate,
                             onChallengeSuccessRateChange = onChallengeSuccessRateChange,
                             isNegative = isNegative,
-                            onShowInfoDialog = onShowInfoDialog
+                            onShowInfoDialog = onShowInfoDialog,
+                            activeColor = activeColor
                         )
 
                         HabitDifficultySection(
                             language = language,
                             difficulty = difficulty,
                             onDifficultyChange = onDifficultyChange,
-                            onShowInfoDialog = onShowInfoDialog
+                            onShowInfoDialog = onShowInfoDialog,
+                            activeColor = activeColor
                         )
                     }
                 }
@@ -169,40 +163,61 @@ internal fun HabitChallengeAndRewardsSectionBody(
         }
 
         HorizontalDivider(
-            color = if (isEInk) Color(0xFF111115).copy(alpha = 0.35f) else AppBorder.copy(alpha = 0.6f),
+            color = if (isEInk) Color(0xFF111115).copy(alpha = 0.35f) else palette.borderSubtle,
             thickness = 1.dp
         )
 
-        // 2. Milestone Rewards
+        // 2. Milestone / Goal Rewards
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = tr(language, "Meilenstein-Belohnungen", "ჯილდოები", "里程碑奖励", "Milestone Rewards", "Récompenses d'étape"),
+                    text = if (isFinishable) {
+                        tr(language, "Belohnung bei Zielerreichung (optional)", "ჯილდო მიზნისთვის", "目标达成奖励", "Reward on Goal Completion", "Récompense d'objectif")
+                    } else {
+                        tr(language, "Meilenstein-Belohnungen (optional)", "ეტაპის ჯილდოები", "里程碑奖励", "Milestone Rewards", "Récompenses d'étape")
+                    },
+                    fontFamily = FrequencyDisplayFontFamily,
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
+                    color = palette.mutedMeta,
                     fontWeight = FontWeight.SemiBold
                 )
                 InfoIconButton(
-                    title = tr(language, "Meilenstein-Belohnungen", "ჯილდოები", "里程碑奖励", "Milestone Rewards", "Récompenses"),
-                    explanation = tr(
-                        language,
-                        "Verknüpfe persönliche Belohnungen direkt mit Meilensteinen (z. B. 30 Tage Serie = neues Buch). Sobald erreicht, schaltet sich deine Belohnung frei!",
-                        "დააკავშირეთ ჯილდოები მიღწევებთან (მაგ. 30-დღიანი სერია).",
-                        "将个人奖励与里程碑绑定（如连续 30 天 = 买一本新书）。达成目标后立即解锁！",
-                        "Link personal rewards directly to milestones (e.g. 30-day streak = new book). Unlocked automatically when hit!",
-                        "Associez des récompenses personnelles à vos paliers (ex. série de 30 jours)."
-                    ),
-                    onClick = { t, e -> onShowInfoDialog(t, e) }
+                    title = if (isFinishable) {
+                        tr(language, "Belohnung bei Zielerreichung", "ჯილდო მიზნისთვის", "目标达成奖励", "Goal Reward", "Récompense d'objectif")
+                    } else {
+                        tr(language, "Meilenstein-Belohnungen", "ჯილდოები", "里程碑奖励", "Milestone Rewards", "Récompenses")
+                    },
+                    explanation = if (isFinishable) {
+                        tr(
+                            language,
+                            "Belohne deinen Erfolg: Sobald dein Gesamtziel erreicht ist und als gemeistert in deine Ruhmeshalle wandert, wird diese Belohnung freigeschaltet!",
+                            "დააჯილდოვეთ თავი მიზნის მიღწევისას!",
+                            "犒劳自己的坚持：一旦总目标达成并荣耀封存至成就馆，此奖励将立即解锁！",
+                            "Reward yourself: once your total goal is achieved and honored in your Hall of Fame, this reward is unlocked!",
+                            "Récompensez votre réussite : dès que l'objectif est atteint, votre récompense est débloquée !"
+                        )
+                    } else {
+                        tr(
+                            language,
+                            "Verknüpfe persönliche Belohnungen mit Meilensteinen (z. B. 30 Tage Serie = neues Buch). Sobald erreicht, schaltet sich deine Belohnung frei!",
+                            "დააკავშირეთ ჯილდოები მიღწევებთან (მაგ. 30-დღიანი სერია).",
+                            "将个人奖励与里程碑绑定（如连续 30 天 = 买一本新书）。达成目标后立即解锁！",
+                            "Link personal rewards directly to milestones (e.g. 30-day streak = new book). Unlocked automatically when hit!",
+                            "Associez des récompenses personnelles à vos paliers (ex. série de 30 jours)."
+                        )
+                    },
+                    onClick = { t, e -> onShowInfoDialog(t, e) },
+                    accentColor = effectiveAccent
                 )
             }
 
             milestoneRewards.forEach { reward ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isEInk) AppCard else ProgressTrack,
+                    shape = FrequencyShapes.ControlShape,
+                    color = palette.elevatedBg,
                     border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -216,6 +231,7 @@ internal fun HabitChallengeAndRewardsSectionBody(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = reward.rewardText,
+                                fontFamily = FrequencyDisplayFontFamily,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -226,22 +242,24 @@ internal fun HabitChallengeAndRewardsSectionBody(
                                 "TROPHY_COUPLED" -> {
                                     val trophy = STANDARD_TROPHIES.find { it.id == reward.trophyId }
                                     trophy?.let {
-                                        tr(language, "Trophäe: ${it.titleDe}", "ტროფი: ${it.titleKa}", "奖杯：${it.titleZh}", "Trophy: ${it.titleEn}", "Trophée : ${it.titleEn}")
+                                        tr(language, "Meilenstein: ${it.titleDe}", "ეტაპი: ${it.titleKa}", "里程碑：${it.titleZh}", "Milestone: ${it.titleEn}", "Étape : ${it.titleEn}")
                                     } ?: (reward.trophyId ?: "")
                                 }
-                                else -> ""
+                                else -> if (isFinishable) {
+                                    tr(language, "Bei 100% Zielabschluss", "მიზნის დასრულებისას", "达成 100% 目标时", "On 100% goal completion", "À 100% de l'objectif")
+                                } else ""
                             }
                             if (condText.isNotEmpty()) {
                                 Text(
                                     text = condText,
+                                    fontFamily = FrequencyBodyFontFamily,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    color = palette.mutedMeta
                                 )
                             }
                         }
                         IconButton(
-                            onClick = { onRemoveReward(reward) },
-                            modifier = Modifier.size(32.dp)
+                            onClick = { onRemoveReward(reward) }
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -254,30 +272,18 @@ internal fun HabitChallengeAndRewardsSectionBody(
                 }
             }
 
-            OutlinedButton(
+            FrequencySecondaryButton(
+                text = if (isFinishable && milestoneRewards.isEmpty()) {
+                    tr(language, "Ziel-Belohnung festlegen", "დაამატე ჯილდო", "设置目标奖励", "Set Goal Reward", "Définir la récompense")
+                } else {
+                    tr(language, "Belohnung hinzufügen", "დაამატე ჯილდო", "添加奖励", "Add Reward", "Ajouter une récompense")
+                },
                 onClick = onAddRewardClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, borderColor),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = ProgressTrack.copy(alpha = 0.5f),
-                    contentColor = TextPrimary
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = tr(language, "Belohnung hinzufügen", "დაამატე ჯილდო", "添加奖励", "Add Reward", "Ajouter une récompense"),
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
+                accentColor = activeColor,
+                iconVector = Icons.Default.Add,
+                minHeight = 46.dp,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

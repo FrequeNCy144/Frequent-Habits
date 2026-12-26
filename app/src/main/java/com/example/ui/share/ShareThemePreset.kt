@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.frequencySwitchColors
 
 // Theme presets for share cards
 data class ShareThemePreset(
@@ -117,10 +118,7 @@ fun DensityToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean)
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Color(0xFFA855F7)
-            )
+            colors = frequencySwitchColors(Color(0xFFA855F7))
         )
     }
 }

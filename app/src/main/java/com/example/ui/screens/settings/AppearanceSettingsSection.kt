@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.ui.HabitsViewModel
+import com.example.ui.theme.PrimaryViolet
 
 /**
- * Settings section for App Appearance, E-Ink mode, Languages, Accent Colors, Widgets, and Folder Tinting.
+ * Settings section for App Appearance, E-Ink mode, Languages, Accent Colors, and Folder Tinting.
  * Behavior/logic settings (Day Start, Game Mode, Haptics, Info Cards, Onboarding) live in BehaviorSettingsSection.
  */
 fun LazyListScope.appearanceSettingsSection(
@@ -16,14 +18,19 @@ fun LazyListScope.appearanceSettingsSection(
     themeMode: String,
     isDark: Boolean,
     coloredFolderCardsEnabled: Boolean = true,
-    widgetOpacity: Float,
+    christmasDecorEnabled: Boolean = true,
+    showChristmasDecorSetting: Boolean = false,
+    newYearsEveDecorEnabled: Boolean = true,
+    showNewYearsEveDecorSetting: Boolean = false,
     accentColorName: String,
+    accentColor: Color = PrimaryViolet,
     viewModel: HabitsViewModel
 ) {
     // 1. Sprache & Region
     item {
         AppearanceLanguageCard(
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
@@ -36,6 +43,7 @@ fun LazyListScope.appearanceSettingsSection(
             themeMode = themeMode,
             isDark = isDark,
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
@@ -46,6 +54,7 @@ fun LazyListScope.appearanceSettingsSection(
     item {
         AppearanceEInkCard(
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
@@ -57,29 +66,48 @@ fun LazyListScope.appearanceSettingsSection(
         AppearanceAccentColorCard(
             accentColorName = accentColorName,
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
     }
 
     item { Spacer(modifier = Modifier.height(10.dp)) }
 
-    // 5. Homescreen-Widget (Transparenz & Tablet/E-Ink Skalierung)
-    item {
-        AppearanceWidgetCard(
-            widgetOpacity = widgetOpacity,
-            language = language,
-            viewModel = viewModel
-        )
-    }
-
-    item { Spacer(modifier = Modifier.height(10.dp)) }
-
-    // 6. Gefärbte Ordner
+    // 5. Gefärbte Ordner
     item {
         AppearanceColoredFoldersCard(
             coloredFolderCardsEnabled = coloredFolderCardsEnabled,
             language = language,
+            accentColor = accentColor,
             viewModel = viewModel
         )
+    }
+
+    // 6. Weihnachts-Deko (nur vom 1.–30. Dezember sichtbar)
+    if (showChristmasDecorSetting) {
+        item { Spacer(modifier = Modifier.height(10.dp)) }
+
+        item {
+            AppearanceChristmasDecorCard(
+                christmasDecorEnabled = christmasDecorEnabled,
+                language = language,
+                accentColor = accentColor,
+                viewModel = viewModel
+            )
+        }
+    }
+
+    // 7. Silvester- & Neujahrs-Feuerwerk (am 31. Dezember & 1. Januar sichtbar)
+    if (showNewYearsEveDecorSetting) {
+        item { Spacer(modifier = Modifier.height(10.dp)) }
+
+        item {
+            AppearanceNewYearsEveDecorCard(
+                newYearsEveDecorEnabled = newYearsEveDecorEnabled,
+                language = language,
+                accentColor = accentColor,
+                viewModel = viewModel
+            )
+        }
     }
 }

@@ -17,10 +17,15 @@ object FolderStorageHelper {
 
     fun init(context: Context) {
         if (!isInitialized) {
-            val list = loadFolders(context)
-            _foldersFlow.value = list
-            isInitialized = true
+            reload(context)
         }
+    }
+
+    fun reload(context: Context): List<HabitFolder> {
+        val list = loadFolders(context)
+        _foldersFlow.value = list
+        isInitialized = true
+        return list
     }
 
     fun loadFolders(context: Context): List<HabitFolder> {

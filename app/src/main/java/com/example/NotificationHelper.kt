@@ -37,7 +37,16 @@ object NotificationHelper {
         }
     }
 
+    private fun areHabitRemindersEnabled(context: Context): Boolean {
+        return context.getSharedPreferences("habits_settings", Context.MODE_PRIVATE)
+            .getBoolean("notifications_enabled", true)
+    }
+
     fun scheduleReminder(context: Context, hour: Int, minute: Int) {
+        if (!areHabitRemindersEnabled(context)) {
+            cancelReminder(context)
+            return
+        }
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, HabitReminderReceiver::class.java).apply {
             putExtra("reminderHour", hour)
@@ -121,7 +130,7 @@ object NotificationHelper {
             // First cancel all previous alarms for this habit
             cancelAllHabitReminders(context, habit)
 
-            if (habit.isArchived) return
+            if (habit.isArchived || !areHabitRemindersEnabled(context)) return
 
             // 1. Schedule main/default reminder if enabled
             if (habit.reminderEnabled) {
@@ -263,7 +272,19 @@ object NotificationHelper {
         )
         alarmManager.cancel(pendingIntent)
 
-        if (prefs.getBoolean("insight_notifications_enabled", true)) {
+        val strictEveningIntent = Intent(context, SmartInsightNotificationReceiver::class.java).apply {
+            putExtra("strict_evening_check", true)
+        }
+        val strictEveningPendingIntent = PendingIntent.getBroadcast(
+            context,
+            88004,
+            strictEveningIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(strictEveningPendingIntent)
+
+        val insightsEnabled = prefs.getBoolean("insight_notifications_enabled", true)
+        if (insightsEnabled) {
             val calendar = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 10)
                 set(Calendar.MINUTE, 0)
@@ -274,6 +295,21 @@ object NotificationHelper {
                 }
             }
             setExactOrAllowWhileIdle(alarmManager, calendar.timeInMillis, pendingIntent)
+
+            val catchUpEnabled = prefs.getBoolean("catch_up_insights_enabled", true)
+            val windowDays = com.example.data.PendingWindowPreferences.getWindowDays(context)
+            if (catchUpEnabled && windowDays == 1) {
+                val eveningCalendar = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 20)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                }
+                setExactOrAllowWhileIdle(alarmManager, eveningCalendar.timeInMillis, strictEveningPendingIntent)
+            }
         }
     }
 
@@ -287,6 +323,32 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarmManager.cancel(pendingIntent)
+
+        val strictEveningIntent = Intent(context, SmartInsightNotificationReceiver::class.java).apply {
+            putExtra("strict_evening_check", true)
+        }
+        val strictEveningPendingIntent = PendingIntent.getBroadcast(
+            context,
+            88004,
+            strictEveningIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(strictEveningPendingIntent)
+    }
+
+    fun cancelAllScheduledHabitAlarms(context: Context) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                cancelReminder(context)
+                val db = com.example.data.AppDatabase.getDatabase(context)
+                val habits = db.habitDao().getAllHabitsRaw()
+                for (habit in habits) {
+                    cancelAllHabitReminders(context, habit)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
     }
 
     fun rescheduleAllAlarms(context: Context) {

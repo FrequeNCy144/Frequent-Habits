@@ -160,12 +160,15 @@ fun MainNavHost(
                     navController.navigate("REORDER") {
                         launchSingleTop = true
                     }
-                }
+                },
+                listState = todayListState
             )
         }
         composable("CREATE") {
             val allFolders by viewModel.allFolders.collectAsStateWithLifecycle()
             val allMilestoneRewards by viewModel.allMilestoneRewards.collectAsStateWithLifecycle(initialValue = emptyList())
+            val appAccentColorName by viewModel.accentColorName.collectAsStateWithLifecycle()
+            val disciplineSettings by viewModel.disciplineSettings.collectAsStateWithLifecycle()
             val habitMilestones = remember(editingHabit?.id, allMilestoneRewards) {
                 if (editingHabit != null) {
                     allMilestoneRewards.filter { it.habitId == editingHabit.id }
@@ -175,10 +178,16 @@ fun MainNavHost(
             }
             CreateHabitScreen(
                 language = language,
+                appAccentColorName = appAccentColorName,
                 editingHabit = editingHabit,
                 initialMilestoneRewards = habitMilestones,
                 activeHabits = allHabitsForPopup.filter { !it.isArchived },
                 allFolders = allFolders,
+                defaultCarryOverEnabled = disciplineSettings.defaultCarryOverEnabled,
+                minimalViablePromptEnabled = disciplineSettings.minimalViablePromptEnabled,
+                defaultChallengeSuccessRate = disciplineSettings.defaultChallengeSuccessRate,
+                defaultChallengeModeEnabled = disciplineSettings.defaultChallengeModeEnabled,
+                requireWhyOnCreate = disciplineSettings.requireWhyOnCreate,
                 onCreateFolder = { name, icon, color -> viewModel.addFolder(name, icon, color) },
                 onDismiss = {
                     onSetEditingHabit(null)
