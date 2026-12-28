@@ -490,6 +490,18 @@ class HabitWidgetProvider : AppWidgetProvider() {
             )
         }
 
+        /** Keeps tapped habits in place on widgets that hide by status, then refreshes. Call before changing logs. */
+        internal suspend fun keepVisibleAfterTap(context: Context, appWidgetIds: IntArray, habitIds: List<Int>, date: String) {
+            val hidesByStatus = appWidgetIds.any {
+                com.example.widget.WidgetConfigPreferences.getWidgetConfig(context, it).hiddenStatuses.isNotEmpty()
+            }
+            if (!hidesByStatus) return
+            val appContext = context.applicationContext
+            val dayLogs = AppDatabase.getDatabase(context).habitDao().getLogsForDateRaw(date)
+            // Runs in widgetScope: waiting inside the broadcast would hold up the next tap
+            com.example.widget.RecentWidgetTaps.record(habitIds, dayLogs, widgetScope) { triggerUpdate(appContext) }
+        }
+
         fun triggerUpdate(context: Context, fullUpdate: Boolean = false) {
             val appContext = context.applicationContext
             widgetScope.launch {

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LowPriority
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -183,6 +184,7 @@ private fun WidgetConfigScreen(
     var useCustomOpacity by remember { mutableStateOf(initialConfig.opacity != null) }
     var customOpacity by remember { mutableFloatStateOf(initialConfig.opacity ?: globalDefaultOpacity) }
     var selectedSort by remember { mutableStateOf(initialConfig.sortCompletedToBottom) }
+    var hiddenStatuses by remember { mutableStateOf(initialConfig.hiddenStatuses) }
     var isSaving by remember { mutableStateOf(false) }
 
     val effectiveOpacity = if (useCustomOpacity) customOpacity else globalDefaultOpacity
@@ -246,6 +248,7 @@ private fun WidgetConfigScreen(
                     themeMode = selectedTheme,
                     effectiveOpacity = effectiveOpacity,
                     sortCompletedToBottom = effectiveSortBottom,
+                    hideCompleted = WidgetHiddenStatus.COMPLETED in hiddenStatuses,
                     appDarkMode = appDarkMode,
                     appEInkMode = appEInkMode,
                     accentColor = accentColor,
@@ -301,7 +304,7 @@ private fun WidgetConfigScreen(
                                 WidgetThemeOverride.SYSTEM to tr(language, "System", "სისტემა", "跟随系统", "System", "Système"),
                                 WidgetThemeOverride.E_INK to tr(language, "Color E-Ink", "Color E-Ink", "彩色墨水屏", "Color E-Ink", "E-Ink Couleur")
                             ),
-                            selected = selectedTheme,
+                            selected = setOf(selectedTheme),
                             onSelect = { selectedTheme = it },
                             accentColor = accentColor,
                             palette = palette,
@@ -446,11 +449,75 @@ private fun WidgetConfigScreen(
                                 WidgetSortOverride.ON to tr(language, "An", "ჩართ.", "开启", "On", "Oui"),
                                 WidgetSortOverride.OFF to tr(language, "Aus", "გამორთ.", "关闭", "Off", "Non")
                             ),
-                            selected = selectedSort,
+                            selected = setOf(selectedSort),
                             onSelect = { selectedSort = it },
                             accentColor = accentColor,
                             palette = palette,
                             testTagPrefix = "widget_cfg_sort_"
+                        )
+                    }
+                }
+
+                // Status Filter Section
+                FrequencyCard(accentColor = accentColor, shape = FrequencyShapes.HeroCardShape) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VisibilityOff,
+                                contentDescription = null,
+                                tint = palette.accentLuminous,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Nach Status ausblenden",
+                                        "დამალვა სტატუსით",
+                                        "按状态隐藏",
+                                        "Hide by Status",
+                                        "Masquer par statut"
+                                    ),
+                                    fontFamily = FrequencyDisplayFontFamily,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Blendet Gewohnheiten mit diesem Status nur in diesem Widget aus",
+                                        "მალავს ამ სტატუსის ჩვევებს მხოლოდ ამ ვიჯეტში",
+                                        "仅在此微件中隐藏处于这些状态的习惯",
+                                        "Hides habits with these statuses in this widget only",
+                                        "Masque les habitudes ayant ces statuts uniquement dans ce widget"
+                                    ),
+                                    fontFamily = FrequencyBodyFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedMeta
+                                )
+                            }
+                        }
+
+                        WidgetOptionChipGrid(
+                            options = listOf(
+                                WidgetHiddenStatus.COMPLETED to tr(language, "Erledigt", "დასრულებული", "已完成", "Completed", "Terminées"),
+                                WidgetHiddenStatus.FAILED to tr(language, "Fehlgeschlagen", "ჩაშლილი", "失败", "Failed", "Échouées"),
+                                WidgetHiddenStatus.PAUSED to tr(language, "Pausiert", "დაპაუზებული", "已暂停", "Paused", "En pause")
+                            ),
+                            selected = hiddenStatuses,
+                            onSelect = {
+                                hiddenStatuses = if (it in hiddenStatuses) hiddenStatuses - it else hiddenStatuses + it
+                            },
+                            accentColor = accentColor,
+                            palette = palette,
+                            testTagPrefix = "widget_cfg_hide_"
                         )
                     }
                 }
@@ -469,7 +536,8 @@ private fun WidgetConfigScreen(
                             widgetId = widgetId,
                             themeMode = selectedTheme,
                             opacity = if (useCustomOpacity) customOpacity.coerceIn(0f, 1f) else null,
-                            sortCompletedToBottom = selectedSort
+                            sortCompletedToBottom = selectedSort,
+                            hiddenStatuses = hiddenStatuses
                         )
                     )
                 },
@@ -487,7 +555,7 @@ private fun WidgetConfigScreen(
 @Composable
 private fun <T : Enum<T>> WidgetOptionChipGrid(
     options: List<Pair<T, String>>,
-    selected: T,
+    selected: Set<T>,
     onSelect: (T) -> Unit,
     accentColor: Color,
     palette: FrequencyPalette,
@@ -500,7 +568,7 @@ private fun <T : Enum<T>> WidgetOptionChipGrid(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { (value, label) ->
-            val isSelected = value == selected
+            val isSelected = value in selected
             Surface(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

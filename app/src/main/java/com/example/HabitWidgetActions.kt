@@ -24,6 +24,7 @@ internal object HabitWidgetActions {
                 logs = allLogs
             )
 
+            HabitWidgetProvider.keepVisibleAfterTap(context, ids, listOf(habitId), todayStr)
             db.habitDao().toggleHabitTransaction(
                 habitId = habitId,
                 selectedDate = todayStr,
@@ -59,6 +60,7 @@ internal object HabitWidgetActions {
             val db = AppDatabase.getDatabase(context)
             val habit = db.habitDao().getHabitByIdSuspend(habitId) ?: return@withLock
             val todayStr = com.example.data.EffectiveDateHelper.todayString(context)
+            HabitWidgetProvider.keepVisibleAfterTap(context, ids, listOf(habitId), todayStr)
             db.habitDao().deltaHabitTransaction(
                 habitId = habitId,
                 selectedDate = todayStr,
@@ -102,6 +104,7 @@ internal object HabitWidgetActions {
             if (activeUiItems.isEmpty()) return@withLock
 
             val activeHabits = activeUiItems.map { it.habit }
+            HabitWidgetProvider.keepVisibleAfterTap(context, ids, activeHabits.map { it.id }, todayStr)
             val allCompleted = activeUiItems.all {
                 !it.isFailed && (it.isCompleted || it.isRest || it.isWeeklyTargetReached || it.isMonthlyTargetReached || it.isYearlyTargetReached || it.isCustomTargetReached)
             }
