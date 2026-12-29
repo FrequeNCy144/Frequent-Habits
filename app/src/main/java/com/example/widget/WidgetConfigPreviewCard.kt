@@ -41,6 +41,7 @@ fun WidgetConfigPreviewCard(
     themeMode: WidgetThemeOverride,
     effectiveOpacity: Float,
     sortCompletedToBottom: Boolean,
+    hideCompleted: Boolean,
     appDarkMode: Boolean,
     appEInkMode: Boolean,
     accentColor: Color,
@@ -166,10 +167,10 @@ fun WidgetConfigPreviewCard(
         accent = Color(0xFF10B981),
         isDone = true
     )
-    val previewRows = if (sortCompletedToBottom) {
-        listOf(openHabit, doneHabit)
-    } else {
-        listOf(doneHabit, openHabit)
+    val previewRows = when {
+        hideCompleted -> listOf(openHabit)
+        sortCompletedToBottom -> listOf(openHabit, doneHabit)
+        else -> listOf(doneHabit, openHabit)
     }
 
     Column(

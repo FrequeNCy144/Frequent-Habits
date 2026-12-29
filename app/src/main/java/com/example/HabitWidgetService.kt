@@ -34,6 +34,9 @@ sealed class WidgetListItem {
         val folderAllCompleted: Boolean = false,
         val folderAllFailed: Boolean = false
     ) : WidgetListItem()
+
+    /** Shown instead of a blank list when the status filter hides every habit. */
+    object AllHidden : WidgetListItem()
 }
 
 class HabitWidgetService : RemoteViewsService() {
@@ -74,65 +77,45 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
                 val widgetLogs = db.habitDao().getLogsForDateRaw(selectedDate)
                 logsMap = widgetLogs.associateBy { it.habitId }
 
-                val activeUiItems = com.example.ui.HabitUiEngine.calculateActiveHabitUiItems(allHabits, allLogsList, selectedDate)
-                    .filter { !it.isSwappedOutDay }
+                fun activeUiItems(logs: List<HabitLog>) =
+                    com.example.ui.HabitUiEngine.calculateActiveHabitUiItems(allHabits, logs, selectedDate)
+                        .filter { !it.isSwappedOutDay }
+                val activeUiItems = activeUiItems(allLogsList)
 
                 val allFolders = FolderStorageHelper.loadFolders(context)
                 val nonEmptyFolderIds = activeUiItems.mapNotNull { it.habit.folderId }.toSet()
                 val visibleFolders = allFolders.filter { it.id in nonEmptyFolderIds }
                 val moveCompletedToBottom = com.example.widget.WidgetConfigPreferences.shouldMoveCompletedToBottom(context, widgetId)
 
-                val displayItems = com.example.ui.screens.today.buildTodayDisplayItems(
-                    displayedHabits = activeUiItems,
+                fun displayItems(uiItems: List<HabitUiItem>) = com.example.ui.screens.today.buildTodayDisplayItems(
+                    displayedHabits = uiItems,
                     allFolders = visibleFolders,
                     isToday = false,
                     moveCompletedToBottom = moveCompletedToBottom
                 )
+                var displayItems = displayItems(activeUiItems)
 
-                val items = mutableListOf<WidgetListItem>()
-
-                displayItems.forEach { displayItem ->
-                    when (displayItem) {
-                        is com.example.ui.screens.today.TodayDisplayItem.FolderGroup -> {
-                            val folder = displayItem.folder
-                            val contained = displayItem.containedHabits
-                            val required = contained.filter { !it.isPaused && !it.isPeriodicBufferOptional }
-                            val isAllCompleted = displayItem.totalCount > 0 && displayItem.completedCount == displayItem.totalCount
-                            val isAllFailed = displayItem.totalCount > 0 && required.all { it.isFailed }
-
-                            val hasVisibleChildren = !folder.isCollapsed && contained.isNotEmpty()
-                            items.add(
-                                WidgetListItem.FolderHeader(
-                                    folder = folder,
-                                    totalCount = displayItem.totalCount,
-                                    completedCount = displayItem.completedCount,
-                                    isAllCompleted = isAllCompleted,
-                                    isAllFailed = isAllFailed,
-                                    hasVisibleChildren = hasVisibleChildren
-                                )
-                            )
-
-                            if (hasVisibleChildren) {
-                                contained.forEachIndexed { index, uiItem ->
-                                    items.add(
-                                        WidgetListItem.HabitItem(
-                                            uiItem = uiItem,
-                                            isNested = true,
-                                            isLastInFolder = (index == contained.lastIndex),
-                                            folderAllCompleted = isAllCompleted,
-                                            folderAllFailed = isAllFailed
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        is com.example.ui.screens.today.TodayDisplayItem.LooseHabit -> {
-                            items.add(WidgetListItem.HabitItem(uiItem = displayItem.uiItem, isNested = false))
-                        }
-                    }
+                val hiddenStatuses = com.example.widget.WidgetConfigPreferences.getWidgetConfig(context, widgetId).hiddenStatuses
+                val recentTaps = com.example.widget.RecentWidgetTaps.current()
+                if (moveCompletedToBottom && hiddenStatuses.isNotEmpty() && recentTaps.isNotEmpty()) {
+                    // Order the list as it was before the taps, so tapped habits don't jump to the bottom yet
+                    val logsBeforeTaps = allLogsList.filterNot { it.date == selectedDate && it.habitId in recentTaps } +
+                        recentTaps.values.flatten()
+                    displayItems = com.example.widget.WidgetListBuilder.inOrderOf(
+                        displayItems, displayItems(activeUiItems(logsBeforeTaps))
+                    )
                 }
+                val items = com.example.widget.WidgetListBuilder.build(
+                    displayItems = displayItems,
+                    hiddenStatuses = hiddenStatuses,
+                    keepVisibleIds = recentTaps.keys
+                )
 
-                widgetItems = items
+                widgetItems = if (items.isEmpty() && displayItems.isNotEmpty()) {
+                    listOf(WidgetListItem.AllHidden)
+                } else {
+                    items
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -160,11 +143,32 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
             return when (val item = widgetItems[position]) {
                 is WidgetListItem.FolderHeader -> renderFolderHeader(item, isDark, isEInk, cardFraction)
                 is WidgetListItem.HabitItem -> renderHabitItem(item, isDark, isEInk, cardFraction)
+                is WidgetListItem.AllHidden -> renderAllHidden(isDark, isEInk)
             }
         } catch (e: Exception) {
             e.printStackTrace()
             return null
         }
+    }
+
+    private fun renderAllHidden(isDark: Boolean, isEInk: Boolean): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_all_hidden_item)
+        views.setTextViewText(
+            R.id.widget_all_hidden_text,
+            tr(
+                getConfiguredLanguage(context),
+                "Alle Gewohnheiten sind ausgeblendet",
+                "ყველა ჩვევა დამალულია",
+                "所有习惯均已隐藏",
+                "All habits are hidden",
+                "Toutes les habitudes sont masquées"
+            )
+        )
+        views.setTextColor(
+            R.id.widget_all_hidden_text,
+            if (isEInk) 0xFF222226.toInt() else if (isDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
+        )
+        return views
     }
 
     private fun renderFolderHeader(
@@ -502,7 +506,7 @@ class HabitWidgetFactory(private val context: Context, intent: Intent) : RemoteV
 
     override fun getLoadingView(): RemoteViews? = null
 
-    override fun getViewTypeCount(): Int = 4
+    override fun getViewTypeCount(): Int = 5
 
     override fun getItemId(position: Int): Long = position.toLong()
 

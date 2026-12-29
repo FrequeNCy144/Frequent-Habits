@@ -28,11 +28,29 @@ enum class WidgetSortOverride(val key: String) {
     }
 }
 
+/** Habit statuses that a single widget can hide from its list. */
+enum class WidgetHiddenStatus(val key: String) {
+    COMPLETED("COMPLETED"),
+    FAILED("FAILED"),
+    PAUSED("PAUSED");
+
+    companion object {
+        fun fromKeys(raw: String?): Set<WidgetHiddenStatus> {
+            val keys = raw.orEmpty().split(",")
+            return entries.filter { it.key in keys }.toSet()
+        }
+
+        fun toKeys(statuses: Set<WidgetHiddenStatus>): String =
+            entries.filter { it in statuses }.joinToString(",") { it.key }
+    }
+}
+
 data class WidgetInstanceConfig(
     val widgetId: Int,
     val themeMode: WidgetThemeOverride = WidgetThemeOverride.FOLLOW_APP,
     val opacity: Float? = null,
-    val sortCompletedToBottom: WidgetSortOverride = WidgetSortOverride.FOLLOW_APP
+    val sortCompletedToBottom: WidgetSortOverride = WidgetSortOverride.FOLLOW_APP,
+    val hiddenStatuses: Set<WidgetHiddenStatus> = emptySet()
 )
 
 object WidgetConfigPreferences {
@@ -42,6 +60,7 @@ object WidgetConfigPreferences {
     private const val KEY_PREFIX_THEME = "widget_cfg_theme_"
     private const val KEY_PREFIX_OPACITY = "widget_cfg_opacity_"
     private const val KEY_PREFIX_SORT = "widget_cfg_sort_"
+    private const val KEY_PREFIX_HIDDEN = "widget_cfg_hidden_"
     private const val KEY_WIDGET_IDS = "widget_cfg_known_ids"
 
     fun getWidgetConfig(context: Context, widgetId: Int): WidgetInstanceConfig {
@@ -58,7 +77,8 @@ object WidgetConfigPreferences {
             widgetId = widgetId,
             themeMode = theme,
             opacity = opacity,
-            sortCompletedToBottom = sort
+            sortCompletedToBottom = sort,
+            hiddenStatuses = WidgetHiddenStatus.fromKeys(prefs.getString("$KEY_PREFIX_HIDDEN$widgetId", null))
         )
     }
 
@@ -77,6 +97,7 @@ object WidgetConfigPreferences {
                 remove("$KEY_PREFIX_OPACITY${config.widgetId}")
             }
             putString("$KEY_PREFIX_SORT${config.widgetId}", config.sortCompletedToBottom.key)
+            putString("$KEY_PREFIX_HIDDEN${config.widgetId}", WidgetHiddenStatus.toKeys(config.hiddenStatuses))
             commit()
         }
     }
@@ -91,6 +112,7 @@ object WidgetConfigPreferences {
             remove("$KEY_PREFIX_THEME$widgetId")
             remove("$KEY_PREFIX_OPACITY$widgetId")
             remove("$KEY_PREFIX_SORT$widgetId")
+            remove("$KEY_PREFIX_HIDDEN$widgetId")
             apply()
         }
     }
@@ -141,6 +163,7 @@ object WidgetConfigPreferences {
                     put("opacity", cfg.opacity.toDouble())
                 }
                 put("sortCompletedToBottom", cfg.sortCompletedToBottom.key)
+                put("hiddenStatuses", WidgetHiddenStatus.toKeys(cfg.hiddenStatuses))
             }
             arr.put(obj)
         }
@@ -156,6 +179,7 @@ object WidgetConfigPreferences {
             editor.remove("$KEY_PREFIX_THEME$idStr")
             editor.remove("$KEY_PREFIX_OPACITY$idStr")
             editor.remove("$KEY_PREFIX_SORT$idStr")
+            editor.remove("$KEY_PREFIX_HIDDEN$idStr")
         }
         val newIds = mutableSetOf<String>()
         for (i in 0 until array.length()) {
@@ -170,6 +194,8 @@ object WidgetConfigPreferences {
                 editor.putFloat("$KEY_PREFIX_OPACITY$wId", obj.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f))
             }
             editor.putString("$KEY_PREFIX_SORT$wId", sort.key)
+            val hidden = WidgetHiddenStatus.fromKeys(obj.optString("hiddenStatuses", ""))
+            editor.putString("$KEY_PREFIX_HIDDEN$wId", WidgetHiddenStatus.toKeys(hidden))
         }
         editor.putStringSet(KEY_WIDGET_IDS, newIds)
         editor.commit()
